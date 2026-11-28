@@ -1,0 +1,490 @@
+import { ar, en } from './copy.js'
+
+const app = document.querySelector('#app')
+const toast = document.querySelector('#notice')
+const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
+const statuses = ['submitted', 'needs_info', 'approved']
+const coverage = new Map([
+  [1, 'partial'], [2, 'supported'], [4, 'partial'], [8, 'partial'], [13, 'partial'],
+  [16, 'partial'], [20, 'partial'], [22, 'partial'], [23, 'partial'], [26, 'partial'],
+  [113, 'partial'], [130, 'partial'], [141, 'partial'], [142, 'partial'], [148, 'partial']
+])
+const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷' }
+const session = { user: null, demo: false }
+let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
+let renderId = 0
+let toastTimer
+let cache
+let auditTrail = []
+let auditBefore = null
+let filters = { q: '', status: '', service: '', page: 1 }
+let catalogFilters = { q: '', coverage: '', page: 1 }
+
+const t = (key) => (lang === 'ar' ? ar : en)[key] ?? en[key] ?? key
+const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char])
+const number = (value) => new Intl.NumberFormat(lang).format(value)
+const date = (value) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+const patient = () => session.user?.role === 'patient'
+const showAudit = () => ['reviewer', 'auditor'].includes(session.user?.role)
+const option = (value, label, selected) =>
+  `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(label)}</option>`
+const facilityLabel = () => session.demo ? t(session.user.facility) : session.user.facilityName
+const badge = status => `<span class="badge ${escape(status)}">${t(status)}</span>`
+const button = (label, classes, attributes = '') => `<button type="button" class="button ${classes}" ${attributes}>${t(label)}</button>`
+
+function notify(message, error = false) {
+  clearTimeout(toastTimer)
+  toast.textContent = message
+  toast.classList.toggle('problem', error)
+  toast.classList.add('visible')
+  toastTimer = setTimeout(() => toast.classList.remove('visible'), 4900)
+}
+
+async function request(url, payload, file = false) {
+  const options = payload === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  }
+  const response = await fetch(url, options).catch(() => { throw new Error('server_error') })
+  if (response.status === 401) {
+    session.user = null
+    render()
+    throw new Error('sessionExpired')
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.error || 'server_error')
+  }
+  return file ? response.blob() : response.json()
+}
+
+function showError(error, form) {
+  const translation = t(error.message)
+  const message = translation === error.message ? t('server_error') : translation
+  const dialog = form?.closest('dialog[open]')
+  if (!dialog) return notify(message, true)
+  const alert = dialog.querySelector('.form-error')
+  alert.hidden = false
+  alert.textContent = message
+  alert.focus()
+}
+
+async function commit(form, run) {
+  const controls = Array.from(form.querySelectorAll('button, input, textarea, select')).filter(control => !control.disabled)
+  for (const control of controls) control.disabled = true
+  const alert = form.closest('dialog')?.querySelector('.form-error')
+  if (alert) alert.hidden = true
+  form.setAttribute('aria-busy', 'true')
+  try { await run() } catch (error) { showError(error, form) }
+  finally {
+    for (const control of controls) control.disabled = false
+    form.removeAttribute('aria-busy')
+  }
+}
+
+function go(route) {
+  if (location.hash === '#' + route) render()
+  else location.hash = route
+}
+
+function brand() {
+  return `<div class="brand"><span class="mark" aria-hidden="true"></span><span><strong>CareOps</strong><small>${t('brandLine')}</small></span></div>`
+}
+
+function language() {
+  return `<button type="button" data-language class="button language" aria-label="${lang === 'ar' ? 'English' : 'العربية'}" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button>`
+}
+
+function signIn() {
+  const signin = { failed: 'signInFailed', expired: 'signInExpired', access: 'signInAccess' }[new URLSearchParams(location.search).get('signin')]
+  app.innerHTML = `
+    <div class="sign-layout">
+      <section class="sign-brand">
+        ${brand()}
+        <div class="sign-art" aria-hidden="true"><div class="orbit one"></div><div class="orbit two"></div><div class="orbit three"></div><div class="orbit-center"><span class="mark"></span></div></div>
+        <h1>${t('operations')}</h1>
+        <p>${t('workspace')} · ${t('patientPortal')}</p>
+      </section>
+      <main class="sign-panel" id="main" tabindex="-1">
+        <div class="sign-tools">${language()}</div>
+        <div class="sign-copy">
+          <span class="eyebrow"><i></i>${session.demo ? t('demo') : t('brandLine')}</span>
+          <h2>${t('workspaceSignIn')}</h2>
+          <p>${t('signInIntro')}</p>
+          ${signin ? `<p class="inline-error" role="alert">${t(signin)}</p>` : ''}
+          ${session.demo ? `
+            <form id="demo-form" class="stack">
+              <div class="form-grid">
+                <label>${t('facility')}<select name="facility">${['meridian', 'harbor'].map(id => option(id, t(id), 'meridian')).join('')}</select></label>
+                <label>${t('role')}<select name="role">${['reviewer', 'coordinator', 'auditor', 'patient'].map(id => option(id, t(id), 'reviewer')).join('')}</select></label>
+              </div>
+              <button class="button primary" type="submit">${t('demoAccess')}</button>
+              <span class="muted">${t('synthetic')}</span>
+            </form>` : `<form method="post" action="/auth/start"><button class="button primary" type="submit">${t('continue')}</button></form>`}
+        </div>
+      </main>
+    </div>`
+  document.querySelector('#demo-form')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form))
+    commit(form, async () => {
+      await request('/auth/demo', values)
+      Object.assign(session, await request('/api/session'))
+      history.replaceState(null, '', '/')
+      render()
+      document.querySelector('#main').focus()
+    })
+  })
+}
+
+function navItem(key, active, label = key) {
+  return `<a href="#${key}" class="nav-item${key === active ? ' active' : ''}" ${key === active ? 'aria-current="page"' : ''}>
+    <span aria-hidden="true">${symbols[label]}</span>${t(label)}</a>`
+}
+
+function shell(route) {
+  const title = route === 'overview' ? (patient() ? 'patientPortal' : 'operations')
+    : route === 'queue' && patient() ? 'myReferrals' : route
+  const name = session.user.name
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase()
+  app.innerHTML = `
+    <div class="layout">
+      <aside class="sidebar">
+        ${brand()}
+        <nav aria-label="${t('workspace')}">
+          <div class="nav-group"><span class="nav-label">${t('workspace')}</span>
+          ${navItem('overview', route)}${navItem('queue', route, patient() ? 'myReferrals' : 'queue')}</div>
+          ${patient() ? '' : `<div class="nav-group"><span class="nav-label">${t('portfolio')}</span>${navItem('capabilities', route)}</div>`}
+          ${showAudit() ? `<div class="nav-group"><span class="nav-label">${t('security')}</span>${navItem('audit', route)}</div>` : ''}
+        </nav>
+        <div class="profile">
+          <span class="avatar" aria-hidden="true">${escape(initials)}</span>
+          <span><strong>${escape(name)}</strong><small>${t(session.user.role)}</small></span>
+          ${button('signOut', 'text sidebar-exit', 'id="sign-out"')}
+        </div>
+      </aside>
+      <div class="workspace">
+        <header class="topbar">
+          <div class="location"><span class="facility-icon" aria-hidden="true">✚</span><strong>${escape(facilityLabel())}</strong></div>
+          <div class="header-actions">${session.demo ? `<span class="demo-pill" title="${t('synthetic')}"><i></i>${t('demo')}</span>` : ''}${language()}</div>
+        </header>
+        <main class="content" id="main" tabindex="-1">
+          <div class="page-title"><div><h1>${t(title)}</h1></div>
+          ${patient() && ['queue', 'overview'].includes(route) ? button('newReferral', 'primary', 'data-new') : ''}</div>
+          <div id="view" aria-busy="true"><p class="loading" role="status">${t('loading')}</p></div>
+        </main>
+      </div>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialog-title"></dialog>`
+}
+
+function table(rows) {
+  if (!rows.length) return `<p class="empty">${t('empty')}</p>`
+  return `<div class="table-scroll"><table><thead><tr>
+      ${['reference', 'service', 'status', 'updated'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
+      ${session.user.role === 'auditor' ? '' : `<th scope="col">${t('action')}</th>`}
+    </tr></thead><tbody>${rows.map(row => `<tr>
+      <td class="ref"><span dir="ltr" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</span></td>
+      <td>${t(row.service)}</td><td>${badge(row.status)}</td><td class="muted">${date(row.updated)}</td>
+      ${session.user.role === 'auditor' ? '' : `<td>${button('view', 'text', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}</td>`}
+    </tr>`).join('')}</tbody></table></div>`
+}
+
+function pager(page, hasNext) {
+  return `<div class="pager">
+    ${button('previous', 'secondary', `data-page="previous" ${page === 1 ? 'disabled' : ''}`)}
+    <span>${t('page')} ${number(page)}</span>
+    ${button('next', 'secondary', `data-page="next" ${hasNext ? '' : 'disabled'}`)}
+  </div>`
+}
+
+function filtersBar() {
+  return `<form class="filters" id="queue-filters">
+    <label>${t('searchRef')}<input name="q" type="search" maxlength="36" pattern="[A-Fa-f0-9\\-]*" dir="ltr" value="${escape(filters.q)}" placeholder="e.g. 3d7a"></label>
+    <label>${t('status')}<select name="status">${option('', t('allStatuses'), filters.status)}${statuses.map(key => option(key, t(key), filters.status)).join('')}</select></label>
+    <label>${t('service')}<select name="service">${option('', t('allServices'), filters.service)}${services.map(key => option(key, t(key), filters.service)).join('')}</select></label>
+    <button class="button secondary" type="submit">${t('search')}</button>
+  </form>`
+}
+
+function charts(data) {
+  const dayCounts = new Map(data.days.map(({ day, count }) => [day, count]))
+  const today = new Date()
+  today.setUTCHours(0, 0, 0, 0)
+  const weekdays = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' })
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(today.valueOf() - (6 - index) * 86400000)
+    return { name: weekdays.format(day), count: dayCounts.get(day.toISOString().slice(0, 10)) ?? 0 }
+  })
+  const high = Math.max(1, ...days.map(day => day.count))
+  const highService = Math.max(1, ...data.byService.map(entry => entry.count))
+  return `<div class="charts">
+    <section class="card trend"><div class="card-head"><h2>${t('trends')}</h2><span class="tag">${t('lastSeven')}</span></div>
+      <div class="bar-chart">${days.map(day => `<div class="bar-item">
+        <span aria-hidden="true">${number(day.count)}</span>
+        <progress class="vertical" max="${high}" value="${day.count}" aria-label="${escape(day.name)}: ${number(day.count)}"></progress>
+        <span aria-hidden="true">${escape(day.name)}</span>
+      </div>`).join('')}</div>
+    </section>
+    <section class="card services"><div class="card-head"><h2>${t('services')}</h2><span class="tag">${t('allTime')}</span></div>
+      ${data.byService.length ? data.byService.map(entry => `<div class="service-line">
+        <div><span>${t(entry.service)}</span><strong>${number(entry.count)}</strong></div>
+        <progress max="${highService}" value="${entry.count}" aria-label="${t(entry.service)}: ${number(entry.count)}"></progress>
+      </div>`).join('') : `<p class="empty">${t('emptyChart')}</p>`}
+    </section>
+  </div>`
+}
+
+async function overviewView() {
+  const [data, list] = await Promise.all([request('/api/overview'), request('/api/referrals')])
+  const counts = new Map(data.counts.map(row => [row.status, row.count]))
+  const total = data.counts.reduce((sum, row) => sum + row.count, 0)
+  return `
+    <section class="hero">
+      <div><div class="hero-eyebrow"><span></span>${t(patient() ? 'portal' : 'workspace')}</div>
+      <h2>${t('welcome')}, ${escape(session.user.name.trim().split(/\s+/)[0])}</h2>
+      <p>${t(patient() ? 'patientIntro' : 'staffIntro')}</p>
+      <a class="button hero-button" href="#queue">${t(patient() ? 'viewReferrals' : 'openQueue')}</a></div>
+      <div class="hero-art" aria-hidden="true"><span class="mark"></span></div>
+    </section>
+    <div class="metrics">
+      ${[['total', total, '▤'], ['submitted', counts.get('submitted') ?? 0, '◷'],
+        ['needs_info', counts.get('needs_info') ?? 0, '…'], ['approved', counts.get('approved') ?? 0, '✓']]
+        .map(([key, value, icon]) => `<section class="card metric"><span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
+          <h2>${t(key)}</h2><strong>${number(value)}</strong></section>`).join('')}
+    </div>
+    ${patient() ? '' : charts(data)}
+    <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
+      ${table(list.rows.slice(0, 5))}
+    </section>`
+}
+
+async function queueView() {
+  const { rows, hasNext } = await request('/api/referrals?' + new URLSearchParams(filters))
+  return `<p class="page-intro">${t(patient() ? 'myReferralsIntro' : 'queueIntro')}</p>
+    <section class="card">${filtersBar()}${table(rows)}${pager(filters.page, hasNext)}</section>`
+}
+
+async function catalogView() {
+  cache ??= await request('/capabilities.json')
+  const query = catalogFilters.q.trim().toLocaleLowerCase()
+  const found = cache.filter(({ id, title }) =>
+    (!query || (query.startsWith('#') ? String(id) === query.slice(1) : String(id) === query || title.toLocaleLowerCase().includes(query))) &&
+    (!catalogFilters.coverage || (coverage.get(id) ?? 'planned') === catalogFilters.coverage))
+  const offset = (catalogFilters.page - 1) * 14
+  return `<p class="page-intro">${t('catalogIntro')}</p>
+    <div class="catalog-stats">${['supported', 'partial', 'planned'].map(key => `<div>${badge(key)}<strong>${number(cache.filter(({ id }) => (coverage.get(id) ?? 'planned') === key).length)}</strong></div>`).join('')}</div>
+    <section class="card">
+      <form class="filters catalog-filters" id="catalog-filters">
+        <label>${t('catalogSearch')}<input name="q" type="search" value="${escape(catalogFilters.q)}" maxlength="140"></label>
+        <label>${t('coverage')}<select name="coverage">${option('', t('allCoverage'), catalogFilters.coverage)}${['supported', 'partial', 'planned'].map(key => option(key, t(key), catalogFilters.coverage)).join('')}</select></label>
+        <button class="button secondary" type="submit">${t('search')}</button>
+      </form>
+      <div class="catalog-note"><strong>${number(found.length)} ${t('entries')}</strong>${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
+      ${found.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">${t('title')}</th><th scope="col">${t('coverage')}</th></tr></thead>
+        <tbody>${found.slice(offset, offset + 14).map(({ id, title }) => `<tr>
+          <td class="ref">#${number(id)}</td><td><bdi lang="en">${escape(title)}</bdi></td><td>${badge(coverage.get(id) ?? 'planned')}</td></tr>`).join('')}</tbody></table></div>`
+        : `<p class="empty">${t('noCapabilities')}</p>`}
+      ${pager(catalogFilters.page, found.length > offset + 14)}
+    </section>`
+}
+
+async function auditView() {
+  const query = auditBefore ? '?before=' + auditBefore : ''
+  const { rows, next } = await request('/api/audit' + query)
+  return `<p class="page-intro">${t('auditIntro')}</p><section class="card">
+    ${rows.length ? `<div class="table-scroll"><table><thead><tr>
+      ${['event', 'actor', 'reference', 'time'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
+      </tr></thead><tbody>${rows.map(row => `<tr>
+        <td>${escape(t(row.action))}</td><td>${escape(row.actor)}</td>
+        <td class="ref"><bdi>${row.referral ? '#' + escape(row.referral.slice(0, 8).toUpperCase()) : '—'}</bdi></td>
+        <td class="muted">${date(row.occurred)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('noEvents')}</p>`}
+      <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
+      <span>${t('page')} ${number(auditTrail.length + 1)}</span>
+      ${button('next', 'secondary', `data-page="next" data-before="${next ?? ''}" ${next ? '' : 'disabled'}`)}</div>
+    </section>`
+}
+
+const views = { overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView }
+
+function modal(title, html) {
+  const dialog = document.querySelector('#dialog')
+  if (!dialog) return null
+  dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${t(title)}</h2>
+    <form method="dialog"><button class="button secondary" type="submit">${t('close')}</button></form>
+  </div><div class="dialog-content"><p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>${html}</div>`
+  if (!dialog.open) dialog.showModal()
+  return dialog
+}
+
+function newReferral() {
+  const id = crypto.randomUUID()
+  const dialog = modal('newReferral', `<p class="muted">${t('referralIntro')}</p>
+    <form id="new-referral" class="stack">
+      <label>${t('service')}<select name="service" required>${option('', t('choose'), '')}${services.map(key => option(key, t(key))).join('')}</select></label>
+      <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto"></textarea></label>
+      <button class="button primary" type="submit">${t('submit')}</button>
+    </form>`)
+  dialog.querySelector('#new-referral').addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = Object.fromEntries(new FormData(form))
+    commit(form, async () => {
+      await request('/api/referrals', { id, ...data })
+      dialog.close()
+      notify(t('createdNotice'))
+      filters = { q: '', status: '', service: '', page: 1 }
+      go('queue')
+    })
+  })
+}
+
+async function openReferral(id) {
+  const frame = renderId
+  const dialog = modal('details', `<p role="status">${t('loading')}</p>`)
+  const row = await request('/api/referrals/' + id).catch(error => {
+    dialog?.close()
+    throw error
+  })
+  if (frame !== renderId || !dialog.open) return
+  const review = !patient() && row.status === 'submitted'
+  const approve = review && session.user.role === 'reviewer'
+  const exportable = session.user.role === 'reviewer' && row.status === 'approved'
+  const resubmit = patient() && row.status === 'needs_info'
+  modal('details', `
+    <div class="detail-meta"><span class="ref" dir="ltr">#${escape(row.id)}</span>${badge(row.status)}</div>
+    <dl class="detail"><div><dt>${t('service')}</dt><dd>${t(row.service)}</dd></div>
+      <div><dt>${t('created')}</dt><dd>${date(row.created)}</dd></div></dl>
+    <h3>${t('reason')}</h3><p class="entered" dir="auto">${escape(row.reason)}</p>
+    ${row.request ? `<h3>${t('requestLabel')}</h3><p class="entered" dir="auto">${escape(row.request)}</p>` : ''}
+    ${review ? `<details><summary>${t('requestInformation')}</summary><form class="stack transition" data-transition="request_information">
+      <label>${t('requestLabel')}<textarea name="request" required maxlength="500" rows="3" dir="auto"></textarea></label>
+      <button class="button secondary" type="submit">${t('sendRequest')}</button></form></details>` : ''}
+    ${approve ? `<form class="stack transition approval" data-transition="approve">
+      <label class="check"><input type="checkbox" required> ${t('confirmApprove')}</label>
+      <button class="button primary" type="submit">${t('approve')}</button></form>` : ''}
+    ${resubmit ? `<form class="stack transition" data-transition="resubmit">
+      <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto">${escape(row.reason)}</textarea></label>
+      <button class="button primary" type="submit">${t('resubmit')}</button></form>` : ''}
+    ${exportable ? `<form id="export" class="stack"><p class="muted">${t('exportIntro')}</p>
+      <button class="button primary" type="submit">${t('export')}</button></form>` : ''}`)
+  for (const form of dialog.querySelectorAll('.transition')) {
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      const data = Object.fromEntries(new FormData(form))
+      commit(form, async () => {
+        await request('/api/referrals/' + id + '/transition', { ...data, action: form.dataset.transition, version: row.version })
+        dialog.close()
+        notify(t('saved'))
+        render()
+      })
+    })
+  }
+  dialog.querySelector('#export')?.addEventListener('submit', event => {
+    event.preventDefault()
+    commit(event.currentTarget, async () => {
+      const blob = await request('/api/referrals/' + id + '/fhir', {}, true)
+      const url = URL.createObjectURL(blob)
+      const link = Object.assign(document.createElement('a'), { href: url, download: `referral-${id}.json` })
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      notify(t('downloadNotice'))
+    })
+  })
+}
+
+function updatePage(route, control) {
+  const next = control.dataset.page === 'next'
+  if (route === 'queue' || route === 'capabilities') {
+    const state = route === 'queue' ? filters : catalogFilters
+    state.page += next ? 1 : -1
+  } else if (route === 'audit') {
+    if (next) { auditTrail.push(auditBefore); auditBefore = control.dataset.before }
+    else auditBefore = auditTrail.pop()
+  }
+  render()
+}
+
+async function render() {
+  const frame = ++renderId
+  document.documentElement.lang = lang
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
+  document.querySelector('#skip').textContent = t('skip')
+  if (!session.user) return signIn()
+  let route = location.hash.slice(1)
+  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'audit' && !showAudit())) {
+    route = 'overview'
+  }
+  shell(route)
+  const view = document.querySelector('#view')
+  try {
+    const content = await views[route]()
+    if (frame !== renderId) return
+    view.innerHTML = content
+  } catch (error) {
+    if (frame !== renderId) return
+    const key = ['invalid_filter', 'forbidden'].includes(error.message) ? error.message : 'server_error'
+    view.innerHTML = `<p class="inline-error" role="alert">${t(key)}</p>${button('retry', 'secondary', 'data-retry')}`
+  } finally {
+    view.setAttribute('aria-busy', 'false')
+  }
+  view.querySelector('#queue-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    filters = { ...Object.fromEntries(new FormData(event.currentTarget)), page: 1 }
+    render()
+  })
+  view.querySelector('#catalog-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    catalogFilters = { ...Object.fromEntries(new FormData(event.currentTarget)), page: 1 }
+    render()
+  })
+  for (const control of view.querySelectorAll('[data-page]')) {
+    control.addEventListener('click', () => updatePage(route, control))
+  }
+}
+
+app.addEventListener('click', async event => {
+  const control = event.target.closest('button')
+  if (!control) return
+  try {
+    if (control.matches('[data-language]')) {
+      lang = lang === 'en' ? 'ar' : 'en'
+      localStorage.setItem('careops-language', lang)
+      render()
+      document.querySelector('[data-language]').focus()
+    } else if (control.id === 'sign-out') {
+      control.disabled = true
+      try { await request('/api/signout', {}) } finally { control.disabled = false }
+      session.user = null
+      filters = { q: '', status: '', service: '', page: 1 }
+      auditTrail = []
+      auditBefore = null
+      history.replaceState(null, '', '/')
+      render()
+    } else if (control.matches('[data-new]')) {
+      newReferral()
+    } else if (control.dataset.open) {
+      await openReferral(control.dataset.open)
+    } else if (control.matches('[data-retry]')) {
+      location.reload()
+    }
+  } catch (error) { showError(error) }
+})
+
+document.querySelector('#skip').addEventListener('click', event => {
+  event.preventDefault()
+  document.querySelector('#main')?.focus()
+})
+
+window.addEventListener('hashchange', () => {
+  render()
+  document.querySelector('#main')?.focus()
+})
+try {
+  Object.assign(session, await request('/api/session'))
+  render()
+} catch (error) {
+  app.innerHTML = `<main id="main" class="content"><p role="alert">${t('server_error')}</p>${button('retry', 'secondary', 'data-retry')}</main>`
+}

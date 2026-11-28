@@ -1,0 +1,112 @@
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { randomUUID } from 'node:crypto'
+
+export const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
+export const roles = ['coordinator', 'reviewer', 'auditor', 'patient']
+
+export function transaction(db, run) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = run()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export function openDatabase(path, mode) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
+  try {
+    transaction(db, () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS instance (mode TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS facilities (
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, patient_system TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS users (
+          id TEXT PRIMARY KEY, issuer TEXT NOT NULL, subject TEXT NOT NULL,
+          facility TEXT NOT NULL REFERENCES facilities(id), name TEXT NOT NULL,
+          role TEXT NOT NULL CHECK(role IN ('coordinator','reviewer','auditor','patient')),
+          patient_identifier TEXT, active INTEGER NOT NULL DEFAULT 1,
+          UNIQUE(issuer,subject), UNIQUE(facility,patient_identifier),
+          UNIQUE(id, facility)
+        );
+        CREATE TABLE IF NOT EXISTS sessions (
+          digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+          expires INTEGER NOT NULL, last_seen INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS oidc_flows (
+          digest TEXT PRIMARY KEY, state TEXT NOT NULL, verifier TEXT NOT NULL,
+          nonce TEXT NOT NULL, expires INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS referrals (
+          id TEXT PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id), patient TEXT NOT NULL,
+          service TEXT NOT NULL CHECK(service IN ('cardiology','orthopedics','neurology','endocrinology','general')),
+          reason TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('submitted','needs_info','approved')),
+          request TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL, created TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          FOREIGN KEY(patient,facility) REFERENCES users(id,facility)
+        );
+        CREATE TABLE IF NOT EXISTS referral_submissions (
+          referral TEXT PRIMARY KEY REFERENCES referrals(id), fingerprint TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS referral_queue ON referrals(facility,updated DESC,id);
+        CREATE INDEX IF NOT EXISTS patient_queue ON referrals(facility,patient,updated DESC,id);
+        CREATE TABLE IF NOT EXISTS audit (
+          id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
+          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
+        CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
+        BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
+        BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
+      `)
+      const instance = db.prepare('SELECT mode FROM instance').get()
+      if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
+      if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)
+    })
+  } catch (error) {
+    db.close()
+    throw error
+  }
+  return db
+}
+
+export function audit(db, user, action, referral = null) {
+  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred) VALUES(?,?,?,?,?)')
+    .run(user.facility, user.id, action, referral, new Date().toISOString())
+}
+
+export function seedDemo(db) {
+  transaction(db, () => {
+    for (const [id, name] of [['meridian', 'Meridian Medical Center'], ['harbor', 'Harbor Specialty Clinic']]) {
+      if (db.prepare('SELECT id FROM facilities WHERE id=?').get(id)) continue
+      db.prepare('INSERT INTO facilities VALUES(?,?,?)').run(id, name, `https://demo.invalid/${id}/patient-id`)
+      const profiles = [
+        ['reviewer', 'Dana Morgan'], ['coordinator', 'Noor Haddad'],
+        ['auditor', 'Avery Brooks'], ['patient', 'Sam Lee']
+      ]
+      for (const [role, name] of profiles) {
+        db.prepare('INSERT INTO users(id,issuer,subject,facility,name,role,patient_identifier) VALUES(?,?,?,?,?,?,?)')
+          .run(`${id}-${role}`, 'demo', `${id}-${role}`, id, name, role, role === 'patient' ? `DEMO-${id}` : null)
+      }
+
+      const count = id === 'meridian' ? 32 : 10
+      for (let i = 0; i < count; i++) {
+        const status = i % 7 < 3 ? 'submitted' : i % 7 < 5 ? 'needs_info' : 'approved'
+        const created = new Date(Date.now() - (Math.floor(i / 3) * 86400000 + (i % 3 + 1) * 3600000)).toISOString()
+        const service = services[i % services.length]
+        db.prepare('INSERT INTO referrals(id,facility,patient,service,reason,status,request,updated,created) VALUES(?,?,?,?,?,?,?,?,?)')
+          .run(randomUUID(), id, `${id}-patient`, service, 'Synthetic referral for a specialty appointment.',
+            status, status === 'needs_info' ? 'Please confirm the referring clinic and preferred time of day.' : '', created, created)
+      }
+    }
+  })
+}

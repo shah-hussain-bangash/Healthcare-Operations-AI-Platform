@@ -1,0 +1,35 @@
+name: Validate healthcare portal
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: sudo apt-get update && sudo apt-get install --yes poppler-utils
+      - run: npm run catalog:generate && git diff --exit-code -- public/capabilities.json
+      - run: docker build -t careops-ci .
+      - name: Check container starts as its runtime user
+        run: |
+          docker run --rm --entrypoint node careops-ci --input-type=module -e '
+            import { once } from "node:events";
+            import { buildServer } from "./src/server.js";
+            const app = await buildServer({ APP_MODE: "demo", DB_PATH: "/app/data/smoke.sqlite" });
+            app.listen(0, "127.0.0.1");
+            await once(app, "listening");
+            try {
+              const response = await fetch("http://127.0.0.1:" + app.address().port + "/healthz");
+              if (!response.ok) throw new Error("Container health check failed");
+            } finally {
+              app.close();
+            }'

@@ -1,0 +1,19 @@
+{
+  "name": "healthcare-operations-ai-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "demo": "node --env-file=.env.demo src/server.js",
+    "provision": "node src/provision.js",
+    "test": "node --test",
+    "catalog:generate": "python3 scripts/generate-catalog.py"
+  },
+  "dependencies": {
+    "openid-client": "6.8.2"
+  }
+}
