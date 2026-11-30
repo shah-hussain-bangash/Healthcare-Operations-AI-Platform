@@ -284,3 +284,20 @@ details .stack { margin-top: .65rem; }
 @media (max-width: 420px) {
   .catalog-library-filters { grid-template-columns: 1fr; }
 }
+
+.hero-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.service-directory { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.service-profile { display: flex; flex-direction: column; gap: .8rem; padding: 1.05rem; }
+.service-profile-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.service-profile dl { display: grid; gap: .3rem; margin: 0; }
+.service-profile dt { margin-block-start: .2rem; font-size: .85rem; color: var(--muted); font-weight: 650; }
+.service-profile dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.service-profile-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .65rem; margin-block-start: auto; }
+.service-profile-footer span { margin-inline-end: auto; font-size: .84rem; }
+.service-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-inline-size: 0; gap: .65rem; padding: .65rem; border: 1px solid var(--line); border-radius: .6rem; }
+.service-fields legend { padding-inline: .35rem; font-size: .9rem; font-weight: 650; }
+.badge.serviceIntakeOpen { background: #dcf5e9; color: #106141; }
+.badge.serviceIntakePaused { background: #fff0d3; color: #754704; }
+@media (max-width: 500px) {
+  .service-fields { grid-template-columns: 1fr; }
+}

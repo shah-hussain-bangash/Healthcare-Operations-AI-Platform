@@ -5,11 +5,13 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | PDF IDs | Coverage | Current source |
 | --- | --- | --- |
 | 2 | Supported workflow | Provisioned workforce accounts, OIDC SSO, and server-side role checks. MFA policy is configured at the identity provider. |
-| 1, 4 | Partial | Facility-scoped accounts and records, and a defined service list. Provisioning runs through a CLI. |
+| 1 | Partial | Facility-scoped accounts and records. Provisioning runs through a CLI. |
+| 4 | Partial | Staff maintain facility service listings in two languages with locations, accessibility details, and intake availability. |
 | 5 | Partial | Patients explicitly grant or withdraw sharing consent per referral for a configured receiving clinic. |
 | 8 | Partial | Audited FHIR R4 draft downloads and consent-gated delivery of a ServiceRequest to one configured recipient. |
 | 13 | Partial | Referral submission deduplication, stale-write checks, and FHIR conditional creation with a stable referral identifier. |
 | 16, 20 | Partial | Responsive Arabic–English patient referral portal and structured intake. |
+| 17 | Partial | Patients browse their facility’s services, review access details, and start a referral with the service preselected. |
 | 22, 23 | Partial | Input validation, human review and approval, requests for information, and patient resubmission. |
 | 26 | Partial | Status tracking through approval and outbound delivery, including the receiving system reference when available. |
 | 27 | Supported workflow | Patients book from approved referrals and can reschedule or cancel future appointments. Coordinators and reviewers manage facility slots. |

@@ -204,6 +204,68 @@ test('referral threads persist messages and restrict access to the patient and f
   assert.ok(!JSON.stringify(events).includes(answer.text))
 })
 
+test('facility service settings scope discovery and prevent only new submissions when paused', async t => {
+  const { call, login } = await demoClient(t)
+  const patient = { cookie: await login('patient') }
+  const staff = { cookie: await login('coordinator') }
+  const auditor = { cookie: await login('auditor') }
+  const outside = { cookie: await login('patient', 'harbor') }
+  const service = 'cardiology'
+  const directory = '/api/directory'
+  const readCardiology = async identity => (await call(directory, identity)).json.profiles.find(row => row.service === service)
+  const first = { id: randomUUID(), service, reason: 'Synthetic referral for existing intake' }
+  const second = { ...first, id: randomUUID() }
+  await call('/api/referrals', { ...patient, data: first, expected: 201 })
+  const original = await readCardiology(staff)
+  const harbor = await readCardiology(outside)
+  const paused = {
+    ...original, intakeOpen: false, locationEn: '  Reception B  ', locationAr: 'الاستقبال ب',
+    accessEn: 'Step-free access from the east entrance.'
+  }
+  await call(directory, { ...patient, data: paused, expected: 403 })
+  await call(directory, { ...auditor, data: paused, expected: 403 })
+  await call(directory, { ...staff, data: { ...paused, locationEn: 'x'.repeat(121) }, expected: 400 })
+  const saved = (await call(directory, { ...staff, data: paused })).json
+  assert.equal(saved.version, original.version + 1)
+  assert.equal((await call(directory, { ...staff, data: paused, expected: 409 })).json.error, 'service_changed')
+  const published = await readCardiology(patient)
+  assert.equal(published.locationEn, 'Reception B')
+  assert.equal(published.locationAr, 'الاستقبال ب')
+  assert.equal(published.intakeOpen, false)
+  assert.deepEqual(await readCardiology(outside), harbor)
+
+  assert.equal((await call('/api/referrals/' + first.id, patient)).json.status, 'submitted')
+  await call('/api/referrals', { ...patient, data: first, expected: 201 })
+  assert.equal((await call('/api/referrals', { ...patient, data: second, expected: 409 })).json.error, 'service_closed')
+  await call('/api/referrals', { ...outside, data: { ...first, id: randomUUID() }, expected: 201 })
+  await call(directory, { ...staff, data: { ...published, intakeOpen: true } })
+  await call('/api/referrals', { ...patient, data: second, expected: 201 })
+
+  const events = (await call('/api/audit', auditor)).json.rows.filter(row => row.service === service)
+  assert.deepEqual(events.map(row => row.action), [
+    'service_intake_opened', 'service_directory_updated', 'service_intake_paused', 'service_directory_updated'
+  ])
+  assert.ok(!JSON.stringify(events).includes(published.locationEn))
+})
+
+test('legacy audit rows remain readable after the service directory migration', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'careops-directory-'))
+  try {
+    const file = join(dir, 'data.sqlite')
+    const previous = openDatabase(file, 'production')
+    previous.exec(`ALTER TABLE audit DROP COLUMN service;
+      INSERT INTO facilities VALUES('central','Central Clinic','https://clinic.example.org/patient-id');
+      INSERT INTO audit(facility,actor,action,occurred) VALUES('central','previous-user','signed_in','2030-01-01T00:00:00.000Z');`)
+    previous.close()
+    const upgraded = openDatabase(file, 'production')
+    try {
+      const priorEvent = upgraded.prepare('SELECT action,service FROM audit').get()
+      assert.equal(priorEvent.action, 'signed_in')
+      assert.equal(priorEvent.service, null)
+    } finally { upgraded.close() }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('demo database cannot be opened in production mode', () => {
   const dir = mkdtempSync(join(tmpdir(), 'careops-mode-'))
   try {
@@ -221,7 +283,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 19, planned: 469 })
+  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 20, planned: 468 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   assert.equal(search('size=all').length, 490)
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })

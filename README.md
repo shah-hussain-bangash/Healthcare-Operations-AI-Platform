@@ -1,6 +1,6 @@
 # Healthcare Operations AI Platform
 
-CareOps is an Arabic–English operations dashboard and patient portal for referral intake, staff review, appointment scheduling, care-team messaging, and auditable HL7 FHIR draft export. It includes a searchable catalog of all 490 requirements from the [source PDF](docs/healthcare-ai-capabilities-490.pdf) and records the [coverage of this release](docs/capability-coverage.md).
+CareOps is a bilingual healthcare operations dashboard and patient portal. It supports referral intake and review, a facility service directory, appointment scheduling, referral messaging, and consent-gated FHIR R4 delivery. The [capability catalog](docs/capability-coverage.md) tracks implementation against the [490 requirements](docs/healthcare-ai-capabilities-490.pdf).
 
 ## Explore the capabilities
 
@@ -25,6 +25,12 @@ Open [http://localhost:3000](http://localhost:3000). Choose a demo facility and 
 | Auditor | View facility activity, queue and appointment metadata, and audit events |
 
 A typical workflow starts with a patient submitting a referral. A coordinator or reviewer can request information before a reviewer approves it. The patient sees each status change. After approval, a reviewer can download a FHIR R4 `ServiceRequest` with `status=draft` and `intent=proposal`. Downloads and changes are recorded in the audit log.
+
+## Publish and browse services
+
+Coordinators and reviewers can open **Service directory** and edit their facility’s service locations, descriptions, and accessibility information in English and Arabic. Changes appear in the patient portal and are logged by facility and service.
+
+Patients can open **Browse services** from their overview and start a referral with a service already selected. Pausing intake prevents new submissions for the service. Existing referrals and appointments retain their current status.
 
 ## Schedule an appointment
 
