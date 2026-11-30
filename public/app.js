@@ -173,7 +173,8 @@ function shell(route) {
         </header>
         <main class="content" id="main" tabindex="-1">
           <div class="page-title"><div><h1>${t(title)}</h1></div>
-          ${patient() && ['queue', 'overview'].includes(route) ? button('newReferral', 'primary', 'data-new') : ''}</div>
+          ${patient() && ['queue', 'overview'].includes(route) ? button('newReferral', 'primary', 'data-new') : ''}
+          ${!patient() && route === 'overview' ? `<a class="button secondary" href="${catalogURL()}">${t('browseCapabilities')}</a>` : ''}</div>
           <div id="view" aria-busy="true"><p class="loading" role="status">${t('loading')}</p></div>
         </main>
       </div>
@@ -293,8 +294,7 @@ function currentCatalogFilters() {
 
 function capabilitySummary(entries, overview = false) {
   const title = overview ? 'capabilityPortfolio' : 'capabilityCoverage'
-  const link = overview ? `<a class="button primary" href="${catalogURL()}">${t('browseCapabilities')}</a>`
-    : `<a class="button secondary" href="/api/capabilities/source" target="_blank" rel="noopener">${t('openRequirements')}</a>`
+  const link = overview ? '' : `<a class="button secondary" href="/api/capabilities/source" target="_blank" rel="noopener">${t('openRequirements')}</a>`
   const counts = entries && coverageCounts(entries)
   return `<section class="card capability-summary">
     <div class="card-head"><div><h2>${t(title)}</h2>${entries ? `<p class="muted">${number(entries.length)} ${t('entries')}</p>` : ''}</div>${link}</div>
@@ -321,12 +321,14 @@ async function catalogView() {
         <label>${t('coverage')}<select name="coverage">${option('', t('allCoverage'), filters.coverage)}
           ${coverageStates.map(key => option(key, t(key), filters.coverage)).join('')}</select></label>
         <label>${t('sourcePage')}<select name="source">${option('', t('allSourcePages'), filters.source)}${pageLabels}</select></label>
-        <label>${t('rowsPerPage')}<select name="size">${option('24', number(24), filters.size)}${option('48', number(48), filters.size)}
-          ${option('all', t('showAllRows'), filters.size)}</select></label>
+        <label>${t('rowsPerPage')}<select name="size">${option('all', t('showAllRows'), filters.size)}
+          ${option('24', number(24), filters.size)}${option('48', number(48), filters.size)}</select></label>
         <div class="catalog-actions"><button class="button primary" type="submit">${t('search')}</button>
           <a class="button text" href="${catalogURL()}">${t('resetFilters')}</a></div>
       </form>
-      <div class="catalog-note" role="status"><strong>${number(found.length)} ${t('entries')}</strong>${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
+      <div class="catalog-note" role="status"><strong>${number(found.length)} ${t('entries')}</strong>
+        ${found.length > size ? `<span>${t('catalogRows')} ${number(offset + 1)}–${number(offset + visible.length)}</span>` : ''}
+        ${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
       ${visible.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">${t('title')}</th>
         <th scope="col">${t('coverage')}</th><th scope="col">${t('action')}</th></tr></thead>
         <tbody>${visible.map(({ id, title }) => `<tr>

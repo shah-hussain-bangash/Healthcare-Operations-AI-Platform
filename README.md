@@ -4,7 +4,7 @@ CareOps is a bilingual healthcare operations dashboard and patient portal. It su
 
 ## Explore the capabilities
 
-From the staff dashboard, open **Browse all capabilities**. Search by title or ID and filter by coverage or page of the source PDF. Select **Show all** in the rows-per-page menu to display the complete inventory. Open an entry to see its current implementation status, the source page, and a workspace link where one applies.
+From the staff dashboard, open **Browse all capabilities**. Search by title or ID and filter by coverage or page of the source PDF. The complete inventory appears by default. Use **Rows per page** to switch to a 24- or 48-row view. Open an entry to see its current implementation status, the source page, and a workspace link where one applies.
 
 ## Run the demo
 
