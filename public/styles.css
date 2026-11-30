@@ -88,34 +88,38 @@ small { font-size: .8rem; }
   background: #e6f6f1; color: #115645;
 }
 .demo-pill { display: flex; align-items: center; gap: .4rem; }
-.demo-pill i, .eyebrow i { display: inline-block; width: .43rem; height: .43rem; background: #13806b; border-radius: 50%; }
+.demo-pill i { display: inline-block; width: .43rem; height: .43rem; background: #13806b; border-radius: 50%; }
 .tag { color: #4d607a; background: #edf2f8; }
 .content { max-width: 110rem; margin-inline: auto; padding: 1.65rem clamp(1rem, 3vw, 2rem) 2.3rem; }
 .content:focus, .sign-panel:focus { outline: none; }
 .page-title { display: flex; justify-content: space-between; align-items: center; gap: .7rem; margin-bottom: 1.2rem; }
 .page-intro { color: var(--muted); margin-block: -.35rem 1.25rem; }
-.hero {
-  position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between;
-  gap: clamp(.8rem, 4vw, 2rem); min-height: 10rem; padding: clamp(1rem, 3vw, 1.75rem);
-  overflow: hidden; border-radius: 1rem; color: #fff;
-  background: radial-gradient(ellipse at 85% 0%, #285864 0, transparent 65%), #142d42;
+.portal-hero {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+  min-height: 16rem; overflow: hidden; border-radius: 1rem; border: 1px solid #c8ddd6;
+  background: linear-gradient(135deg, #f4fcf8, #e6f2ec); box-shadow: 0 3px 14px #1736300a;
 }
-.hero h2 { font-size: clamp(1.65rem, 3vw, 2.25rem); letter-spacing: -.04em; margin-block-end: .35rem; }
-.hero p { color: #d8e7ed; line-height: 1.55; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .9rem; }
-.hero-button { background: #fff; color: #16384a; min-height: 2.4rem; }
-.hero-button:hover { background: #e8f4f4; }
-.hero-secondary { border-color: #829ea4; color: #fff; }
-.hero-secondary:hover { background: #204456; }
+.portal-hero-copy { display: grid; align-content: center; justify-items: start; gap: .6rem; padding: clamp(1rem, 3vw, 2rem); }
+.portal-hero h2 { font-size: clamp(1.7rem, 3.2vw, 2.55rem); letter-spacing: -.045em; line-height: 1.1; }
+.portal-hero p { color: #395952; line-height: 1.55; max-width: 38ch; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .3rem; }
+.portal-hero-image { position: relative; min-width: 0; background: #d4e8e1; }
+.portal-hero-image img { display: block; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; object-position: center 42%; }
 .hero-priority {
-  flex: 0 0 min(25%, 12.5rem); min-width: 9.1rem; display: grid; gap: .35rem;
-  text-decoration: none; color: #eaf7f4; background: #173d49; border: 1px solid #5b8185;
-  border-radius: .8rem; padding: .8rem 1rem;
+  display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-block-start: .3rem;
+  padding: .42rem .6rem; border: 1px solid #a3c2b4; border-radius: .55rem; background: #f7fcf8;
+  text-decoration: none; color: #275449; font-size: .9rem;
 }
-.hero-priority:hover { background: #235462; }
-.hero-priority strong { color: #fff; font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.hero-priority-icon { color: #a1e9d4; font-size: 1.15rem; }
-.hero-priority span:last-child { font-size: .88rem; font-weight: 600; }
+.hero-priority:hover { background: #dcefe4; }
+.hero-priority strong { color: #163f35; font-size: 1.12rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.hero-priority span:last-child { font-weight: 650; }
+.patient-overview-grid { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); align-items: start; gap: 1rem; }
+.next-appointment-body { padding: 0 1.15rem 1rem; display: grid; gap: .85rem; justify-items: start; }
+.next-appointment-body p { line-height: 1.55; }
+.appointment-date { display: flex; align-items: center; gap: .7rem; }
+.appointment-date > span { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem;
+  color: #175a4b; background: #e5f4ed; border-radius: .65rem; }
+.appointment-date time { display: block; margin-block-start: .25rem; color: var(--muted); }
 .metrics, .charts, .catalog-stats { display: grid; gap: 1rem; margin-block: 1rem; }
 .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .card { min-width: 0; border: 1px solid var(--line); background: #fff; border-radius: .9rem; box-shadow: 0 2px 7px #15345509; }
@@ -198,24 +202,41 @@ details .stack { margin-top: .65rem; }
 }
 .notice.visible { display: block; }
 .notice.problem { background: #842a21; }
-.sign-layout { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: #fff; }
-.sign-brand { position: relative; isolation: isolate; padding: clamp(1.5rem, 5vw, 5rem); display: flex; flex-direction: column; justify-content: end; min-height: 32rem; color: #fff; overflow: hidden; background: radial-gradient(ellipse at 75% 45%, #244f80 0%, #142b53 47%, #111d32 82%); }
-.sign-brand .brand { position: absolute; inset-inline-start: clamp(1.5rem, 5vw, 5rem); inset-block-start: clamp(1.5rem, 4vw, 4rem); }
-.sign-brand h1 { position: relative; font-size: clamp(1.9rem, 4.25vw, 4.15rem); max-width: 14ch; }
-.sign-brand p { position: relative; color: #d6e5f8; margin-top: .75rem; }
-.sign-art { position: absolute; inset: 43% auto auto 50%; transform: translate(-50%,-50%); display: grid; place-items: center; width: min(62%, 28rem); aspect-ratio: 1; }
-.orbit { position: absolute; inset: 0; border: 1px solid #9ad7f36b; border-radius: 50%; }
-.orbit.two { inset: 13%; }
-.orbit.three { inset: 26%; }
-.orbit-center { display: grid; place-items: center; width: 36%; aspect-ratio: 1; border: 1px solid #a9dfff80; background: #214975; border-radius: 50%; }
-.orbit-center .mark { width: 63%; height: 63%; border-radius: 32%; transform: rotate(-12deg); }
-.sign-panel { position: relative; display: grid; align-items: center; padding: 5rem clamp(1.2rem, 6vw, 6rem) 3rem; }
-.sign-tools { position: absolute; inset-inline-end: 1.4rem; inset-block-start: 1.15rem; }
-.sign-copy { width: min(100%, 29rem); margin-inline: auto; }
-.sign-copy h2 { font-size: clamp(1.65rem, 3vw, 2.5rem); letter-spacing: -.045em; margin-top: .65rem; }
-.sign-copy p { color: var(--muted); margin-block: .55rem 1.3rem; line-height: 1.6; }
-.eyebrow { display: inline-flex; align-items: center; gap: .4rem; color: #176958; font-size: .87rem; font-weight: 700; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.sign-layout { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); background: #f8faf9; }
+.sign-panel { min-width: 0; display: grid; grid-template-rows: auto 1fr; padding: clamp(1rem, 3vw, 2.15rem); background: #fff; }
+.sign-panel .brand strong { color: var(--ink); }
+.sign-panel .brand small { color: var(--muted); }
+.sign-panel .mark { background: #daf0e8; box-shadow: none; }
+.sign-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.sign-copy { width: min(100%, 27rem); padding-block: 2.5rem; margin-inline: auto; align-self: center; }
+.sign-copy h1 { font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.05; margin-block: 0 .75rem; }
+.sign-copy > p { color: var(--muted); line-height: 1.6; margin-block: 0 1.4rem; }
+.sign-copy > .inline-error { color: #842a21; }
+.sign-demo { display: inline-flex; align-items: center; margin-block-end: .8rem; }
+.sign-form { gap: .95rem; }
+.sign-form > .button { width: 100%; min-height: 3rem; }
+.sign-form .form-help { color: var(--muted); line-height: 1.5; font-size: .86rem; }
+.workspace-picker { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
+.workspace-picker legend { font-size: .88rem; font-weight: 650; padding: 0; margin-block-end: .44rem; }
+.workspace-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; }
+.workspace-options label { display: flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .6rem;
+  border: 1px solid #bacbe0; border-radius: .62rem; cursor: pointer; }
+.workspace-options label:has(input:checked) { background: #eaf6ef; color: #133f33; border-color: #709f8c; }
+.workspace-options input { accent-color: var(--accent); margin: 0; }
+.sign-form [hidden] { display: none; }
+.sign-brand {
+  position: relative; isolation: isolate; min-height: 32rem; margin: clamp(.65rem, 1.65vw, 1.6rem);
+  display: flex; align-items: end; overflow: hidden; border-radius: 1.1rem;
+  color: #fff; background: #163b43;
+}
+.sign-brand::after { content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(0deg, #08252ced 0%, #0b2e367a 34%, transparent 67%); }
+.sign-photo { position: absolute; z-index: -2; inset: 0; display: block; width: 100%; height: 100%;
+  object-fit: cover; object-position: center 35%; }
+.sign-story { min-width: 0; padding: clamp(1.2rem, 3.7vw, 3.75rem); }
+.sign-story h2 { font-size: clamp(1.65rem, 3.4vw, 3.2rem); line-height: 1.12; letter-spacing: -.036em; max-width: 19ch; }
+.sign-story p { color: #e6f4ef; line-height: 1.6; max-width: 42ch; margin-block-start: .55rem; }
+.sidebar-menu { display: none; }
 :root[lang="ar"] h1, :root[lang="ar"] h2, :root[lang="ar"] .metric strong { letter-spacing: normal; }
 @media (max-width: 1030px) {
   .layout { grid-template-columns: 12.5rem minmax(0, 1fr); }
@@ -225,9 +246,13 @@ details .stack { margin-top: .65rem; }
 }
 @media (max-width: 800px) {
   .layout { display: block; }
-  .sidebar { position: static; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; padding: .8rem 1rem; }
+  .sidebar { position: static; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .6rem; padding: .8rem 1rem; }
   .sidebar .brand { margin-bottom: 0; padding-inline: 0; }
-  .sidebar nav { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .3rem; }
+  .sidebar nav { grid-row: 2; grid-column: 1 / -1; display: none; flex-wrap: wrap; gap: .45rem; }
+  .sidebar nav.nav-open { display: flex; }
+  .sidebar-menu { display: inline-flex; color: #fff; border-color: #557784; min-height: 2.45rem; }
+  .sidebar-menu:hover, .sidebar-menu[aria-expanded="true"] { background: #204654; }
+  .sidebar-exit { min-height: 2.45rem; }
   .nav-group { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0; }
   .nav-label { display: none; }
   .profile { margin: 0; border: 0; padding: 0; display: block; }
@@ -238,18 +263,15 @@ details .stack { margin-top: .65rem; }
 @media (max-width: 600px) {
   .metrics, .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .charts { grid-template-columns: 1fr; }
-  .hero { padding: 1.05rem; }
-  .hero { align-items: flex-start; flex-direction: column; }
-  .hero-priority { width: 100%; grid-template-columns: auto auto 1fr; align-items: center; gap: .65rem; }
+  .portal-hero { grid-template-columns: 1fr; }
+  .portal-hero-image { min-height: clamp(9rem, 38vw, 14rem); }
+  .patient-overview-grid { grid-template-columns: 1fr; }
   .header-actions { flex-wrap: wrap; justify-content: end; gap: .35rem; }
   .demo-pill { padding: .25rem .48rem; }
   .catalog-stats { grid-template-columns: 1fr; gap: .45rem; }
   .sign-layout { display: block; }
-  .sign-brand { min-height: 13.5rem; }
-  .sign-art { inset: 53% auto auto 78%; width: 11.5rem; opacity: .65; }
-  :root[dir="rtl"] .sign-art { left: 21%; }
-  .sign-panel { padding-top: 4.35rem; }
-  .form-grid { grid-template-columns: 1fr; }
+  .sign-brand { min-height: 14rem; margin: .75rem; }
+  .sign-copy { padding-block: 2rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .button, .nav-item { transition: background-color .16s ease; }
