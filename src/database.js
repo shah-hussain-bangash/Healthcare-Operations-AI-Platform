@@ -103,10 +103,19 @@ export function openDatabase(path, mode) {
           PRIMARY KEY(referral,recipient)
         );
         CREATE INDEX IF NOT EXISTS referral_delivery_queue ON referral_deliveries(recipient,updated DESC,referral);
+        CREATE TABLE IF NOT EXISTS patient_inbox_reads (
+          patient TEXT NOT NULL REFERENCES users(id), event TEXT NOT NULL, read_at TEXT NOT NULL,
+          PRIMARY KEY(patient,event)
+        );
+        CREATE TABLE IF NOT EXISTS patient_inbox_preferences (
+          patient TEXT PRIMARY KEY REFERENCES users(id),
+          appointment_reminders INTEGER NOT NULL CHECK(appointment_reminders IN (0,1))
+        );
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
           actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT
         );
+        CREATE INDEX IF NOT EXISTS referral_activity ON audit(referral,occurred DESC);
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
         CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
         BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
@@ -147,14 +156,21 @@ export function seedDemo(db) {
         }
 
         const count = id === 'meridian' ? 32 : 10
+        const sampleEvents = []
         for (let i = 0; i < count; i++) {
           const status = i % 7 < 3 ? 'submitted' : i % 7 < 5 ? 'needs_info' : 'approved'
           const created = new Date(Date.now() - (Math.floor(i / 3) * 86400000 + (i % 3 + 1) * 3600000)).toISOString()
           const service = services[i % services.length]
+          const referral = randomUUID()
           db.prepare('INSERT INTO referrals(id,facility,patient,service,reason,status,request,updated,created) VALUES(?,?,?,?,?,?,?,?,?)')
-            .run(randomUUID(), id, `${id}-patient`, service, 'Synthetic referral for a specialty appointment.',
+            .run(referral, id, `${id}-patient`, service, 'Synthetic referral for a specialty appointment.',
               status, status === 'needs_info' ? 'Please confirm the referring clinic and preferred time of day.' : '', created, created)
+          if (status !== 'submitted') {
+            sampleEvents.push([id, `${id}-reviewer`, status === 'approved' ? 'referral_approved' : 'information_requested', referral, created])
+          }
         }
+        const addEvent = db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred) VALUES(?,?,?,?,?)')
+        for (const event of sampleEvents.reverse()) addEvent.run(...event)
       }
       const directory = [
         ['cardiology', 'Heart and circulation referrals.', 'إحالات أمراض القلب والدورة الدموية.'],

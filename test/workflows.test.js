@@ -248,6 +248,54 @@ test('facility service settings scope discovery and prevent only new submissions
   assert.ok(!JSON.stringify(events).includes(published.locationEn))
 })
 
+test('patient inbox scopes events and follows reminder preferences and appointment changes', async t => {
+  const { call, login } = await demoClient(t)
+  const patient = { cookie: await login('patient') }
+  const staff = { cookie: await login('reviewer') }
+  const outside = { cookie: await login('patient', 'harbor') }
+  const path = '/api/inbox'
+  const get = async (identity = patient, query = '') => (await call(path + query, identity)).json
+  const id = randomUUID()
+  const referral = '/api/referrals/' + id
+  await call(path, { ...staff, expected: 403 })
+  await call('/api/referrals', { ...patient, data: { id, service: 'general', reason: 'Synthetic inbox test' }, expected: 201 })
+  await call(referral + '/transition', { ...staff, data: { action: 'request_information', version: 1, request: 'Which day works?' } })
+  await call(referral + '/transition', { ...patient, data: { action: 'resubmit', version: 2, reason: 'Synthetic date confirmed' } })
+  await call(referral + '/transition', { ...staff, data: { action: 'approve', version: 3 } })
+  await call(referral + '/messages', { ...patient, data: { id: randomUUID(), text: 'Patient-authored synthetic note' }, expected: 201 })
+  await call(referral + '/messages', { ...staff, data: { id: randomUUID(), text: 'Staff-authored synthetic reply' }, expected: 201 })
+  const recent = (await get()).rows.filter(row => row.referral === id)
+  assert.deepEqual(recent.map(row => row.kind).sort(), ['information_requested', 'referral_approved', 'referral_message_sent'])
+  assert.equal(JSON.stringify(recent).includes('synthetic reply'), false)
+  assert.equal((await get(outside)).rows.some(row => row.referral === id), false)
+  await call(path, { ...outside, data: { action: 'read', id: recent[0].id }, expected: 404 })
+  await call(path, { ...patient, data: { action: 'read', id: recent[0].id } })
+  await call(path, { ...patient, data: { action: 'read', id: recent[0].id } })
+  assert.equal((await get(patient, '?filter=unread')).rows.some(row => row.id === recent[0].id), false)
+  assert.equal((await get()).rows.find(row => row.id === recent[0].id).hasRead, 1)
+  await call(path, { ...patient, data: { action: 'read_all' } })
+  assert.equal((await get()).unread, 0)
+
+  const start = new Date(Math.ceil(Date.now() / 1800000) * 1800000 + 1800000).toISOString()
+  const slot = (await call('/api/appointment-slots', { ...staff, data: { action: 'create', service: 'general', starts: start } })).json.id
+  const appointment = randomUUID()
+  await call('/api/appointments', { ...patient, data: { action: 'book', id: appointment, referral: id, slot } })
+  let state = await get()
+  assert.equal(state.rows[0].kind, 'appointment_reminder')
+  assert.equal(state.rows[0].starts, start)
+  assert.equal(state.unread, 2)
+  await call(path, { ...patient, data: { action: 'preferences', appointmentReminders: false } })
+  state = await get()
+  assert.equal(state.rows.some(row => row.kind === 'appointment_reminder'), false)
+  assert.equal(state.appointmentReminders, false)
+  assert.equal((await get(outside)).appointmentReminders, true)
+  await call(path, { ...patient, data: { action: 'preferences', appointmentReminders: true } })
+  assert.equal((await get()).rows[0].kind, 'appointment_reminder')
+  await call('/api/appointments', { ...patient, data: { action: 'cancel', id: appointment, referral: id } })
+  assert.equal((await get()).rows.some(row => row.kind === 'appointment_reminder'), false)
+  assert.equal((await get()).rows.some(row => row.kind === 'appointment_cancelled'), true)
+})
+
 test('legacy audit rows remain readable after the service directory migration', () => {
   const dir = mkdtempSync(join(tmpdir(), 'careops-directory-'))
   try {
@@ -283,7 +331,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 20, planned: 468 })
+  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 22, planned: 466 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   assert.equal(search('size=all').length, 490)
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })

@@ -16,6 +16,7 @@ const implemented = new Map([
   [26, ['partial', 'capDelivery', 'exchange']],
   [27, ['supported', 'capAppointments', 'appointments']],
   [28, ['partial', 'capWaitlist', 'appointments']],
+  [29, ['partial', 'capReminders']],
   [113, ['partial', 'capQueue', 'queue']],
   [130, ['partial', 'capApproval', 'queue']],
   [141, ['partial', 'capAudit', 'audit']],
@@ -23,6 +24,7 @@ const implemented = new Map([
   [143, ['partial', 'capRecovery', 'exchange']],
   [148, ['partial', 'capMetrics', 'overview']],
   [153, ['partial', 'capWithdrawal', 'queue']],
+  [154, ['partial', 'capPreferences']],
   [155, ['partial', 'capMessages', 'queue']]
 ])
 

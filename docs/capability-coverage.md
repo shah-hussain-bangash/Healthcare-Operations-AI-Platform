@@ -16,12 +16,14 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 26 | Partial | Status tracking through approval and outbound delivery, including the receiving system reference when available. |
 | 27 | Supported workflow | Patients book from approved referrals and can reschedule or cancel future appointments. Coordinators and reviewers manage facility slots. |
 | 28 | Partial | Patients can opt in to a waitlist. Staff see candidate referrals in order of joining and book eligible freed slots by service. |
+| 29 | Partial | The patient inbox reminds signed-in patients about scheduled appointments within 48 hours. |
 | 113 | Partial | Filterable facility referral queue. |
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |
 | 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
 | 148 | Partial | Referral counts, seven-day intake activity, and service breakdown. |
 | 153 | Partial | Withdrawal blocks new sends and retries through CareOps. Management of previously delivered copies is handled by the recipient. |
+| 154 | Partial | Patients can enable or disable appointment reminders in their portal. |
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral, with access and send events recorded in the audit log. |
 | All other IDs | Planned | Catalog entries available for future implementation. |
 
