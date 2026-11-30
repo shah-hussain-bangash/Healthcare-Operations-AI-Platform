@@ -1,26 +1,21 @@
 import { ar, en } from './copy.js'
+import { capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
 import { scheduling } from './scheduling.js'
 
 const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
 const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
 const statuses = ['submitted', 'needs_info', 'approved']
-const coverage = new Map([
-  [1, 'partial'], [2, 'supported'], [4, 'partial'], [5, 'partial'], [153, 'partial'], [8, 'partial'], [13, 'partial'],
-  [16, 'partial'], [27, 'supported'], [28, 'partial'], [20, 'partial'], [22, 'partial'], [23, 'partial'], [26, 'partial'],
-  [113, 'partial'], [130, 'partial'], [141, 'partial'], [142, 'partial'], [143, 'partial'], [148, 'partial'], [155, 'partial']
-])
 const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷', appointments: '▣', exchange: '⇄' }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
 let renderId = 0
 let toastTimer
-let cache
+let catalogCache
 let auditTrail = []
 let auditBefore = null
 let exchangeFilters = { status: '', page: 1 }
 let filters = { q: '', status: '', service: '', page: 1 }
-let catalogFilters = { q: '', coverage: '', page: 1 }
 
 const t = (key) => (lang === 'ar' ? ar : en)[key] ?? en[key] ?? key
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -242,7 +237,10 @@ function charts(data) {
 }
 
 async function overviewView() {
-  const [data, list] = await Promise.all([request('/api/overview'), request('/api/referrals')])
+  const [data, list, capabilities] = await Promise.all([
+    request('/api/overview'), request('/api/referrals'),
+    patient() ? null : loadCatalog().catch(() => null)
+  ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
   return `
@@ -259,7 +257,7 @@ async function overviewView() {
         .map(([key, value, icon]) => `<section class="card metric"><span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
           <h2>${t(key)}</h2><strong>${number(value)}</strong></section>`).join('')}
     </div>
-    ${patient() ? '' : charts(data)}
+    ${patient() ? '' : capabilitySummary(capabilities, true) + charts(data)}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
     </section>`
@@ -271,28 +269,77 @@ async function queueView() {
     <section class="card">${filtersBar()}${table(rows)}${pager(filters.page, hasNext)}</section>`
 }
 
+async function loadCatalog() {
+  catalogCache ??= await request('/capabilities.json')
+  return catalogCache
+}
+
+function currentCatalogFilters() {
+  return catalogFilters(new URLSearchParams(location.hash.split('?')[1]))
+}
+
+function capabilitySummary(entries, overview = false) {
+  const title = overview ? 'capabilityPortfolio' : 'capabilityCoverage'
+  const link = overview ? `<a class="button primary" href="${catalogURL()}">${t('browseCapabilities')}</a>`
+    : `<a class="button secondary" href="/api/capabilities/source" target="_blank" rel="noopener">${t('openRequirements')}</a>`
+  const counts = entries && coverageCounts(entries)
+  return `<section class="card capability-summary">
+    <div class="card-head"><div><h2>${t(title)}</h2>${entries ? `<p class="muted">${number(entries.length)} ${t('entries')}</p>` : ''}</div>${link}</div>
+    ${counts ? `<div class="catalog-stats">${coverageStates.map(key =>
+      `<a href="${catalogURL({ coverage: key })}">${badge(key)}<strong>${number(counts[key])}</strong></a>`).join('')}</div>` : ''}
+  </section>`
+}
+
 async function catalogView() {
-  cache ??= await request('/capabilities.json')
-  const query = catalogFilters.q.trim().toLocaleLowerCase()
-  const found = cache.filter(({ id, title }) =>
-    (!query || (query.startsWith('#') ? String(id) === query.slice(1) : String(id) === query || title.toLocaleLowerCase().includes(query))) &&
-    (!catalogFilters.coverage || (coverage.get(id) ?? 'planned') === catalogFilters.coverage))
-  const offset = (catalogFilters.page - 1) * 14
+  const entries = await loadCatalog()
+  const filters = currentCatalogFilters()
+  const found = selectCapabilities(entries, filters)
+  const size = filters.size === 'all' ? Math.max(1, found.length) : Number(filters.size)
+  const page = Math.min(filters.page, Math.max(1, Math.ceil(found.length / size)))
+  const offset = (page - 1) * size
+  const visible = found.slice(offset, offset + size)
+  const pageLabels = catalogSourcePages(entries).map(group => option(group.page,
+    `${t('page')} ${number(group.page)} · ${number(group.first)}–${number(group.last)}`, Number(filters.source))).join('')
   return `<p class="page-intro">${t('catalogIntro')}</p>
-    <div class="catalog-stats">${['supported', 'partial', 'planned'].map(key => `<div>${badge(key)}<strong>${number(cache.filter(({ id }) => (coverage.get(id) ?? 'planned') === key).length)}</strong></div>`).join('')}</div>
-    <section class="card">
-      <form class="filters catalog-filters" id="catalog-filters">
-        <label>${t('catalogSearch')}<input name="q" type="search" value="${escape(catalogFilters.q)}" maxlength="140"></label>
-        <label>${t('coverage')}<select name="coverage">${option('', t('allCoverage'), catalogFilters.coverage)}${['supported', 'partial', 'planned'].map(key => option(key, t(key), catalogFilters.coverage)).join('')}</select></label>
-        <button class="button secondary" type="submit">${t('search')}</button>
+    ${capabilitySummary(entries)}
+    <section class="card capability-results">
+      <form class="filters catalog-library-filters" id="catalog-filters">
+        <label>${t('catalogSearch')}<input name="q" type="search" value="${escape(filters.q)}" maxlength="140"></label>
+        <label>${t('coverage')}<select name="coverage">${option('', t('allCoverage'), filters.coverage)}
+          ${coverageStates.map(key => option(key, t(key), filters.coverage)).join('')}</select></label>
+        <label>${t('sourcePage')}<select name="source">${option('', t('allSourcePages'), filters.source)}${pageLabels}</select></label>
+        <label>${t('rowsPerPage')}<select name="size">${option('24', number(24), filters.size)}${option('48', number(48), filters.size)}
+          ${option('all', t('showAllRows'), filters.size)}</select></label>
+        <div class="catalog-actions"><button class="button primary" type="submit">${t('search')}</button>
+          <a class="button text" href="${catalogURL()}">${t('resetFilters')}</a></div>
       </form>
-      <div class="catalog-note"><strong>${number(found.length)} ${t('entries')}</strong>${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
-      ${found.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">${t('title')}</th><th scope="col">${t('coverage')}</th></tr></thead>
-        <tbody>${found.slice(offset, offset + 14).map(({ id, title }) => `<tr>
-          <td class="ref">#${number(id)}</td><td><bdi lang="en">${escape(title)}</bdi></td><td>${badge(coverage.get(id) ?? 'planned')}</td></tr>`).join('')}</tbody></table></div>`
+      <div class="catalog-note" role="status"><strong>${number(found.length)} ${t('entries')}</strong>${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
+      ${visible.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">${t('title')}</th>
+        <th scope="col">${t('coverage')}</th><th scope="col">${t('action')}</th></tr></thead>
+        <tbody>${visible.map(({ id, title }) => `<tr>
+          <td class="ref">#${number(id)}</td><td><bdi lang="en">${escape(title)}</bdi></td><td>${badge(capabilityCoverage(id).status)}</td>
+          <td>${button('view', 'text', `data-capability="${id}" aria-label="${t('view')} #${number(id)}"`)}</td></tr>`).join('')}</tbody></table></div>`
         : `<p class="empty">${t('noCapabilities')}</p>`}
-      ${pager(catalogFilters.page, found.length > offset + 14)}
+      ${found.length > size ? pager(page, page * size < found.length) : ''}
     </section>`
+}
+
+async function openCapability(id) {
+  if (!session.user || patient()) return
+  const entry = (await loadCatalog()).find(row => row.id === id)
+  if (!entry) return
+  const { status, detail, route } = capabilityCoverage(id)
+  const hasWorkflow = route && (route !== 'exchange' || showExchange()) && (route !== 'audit' || showAudit())
+  modal('capabilityDetails', `
+    <div class="detail-meta"><bdi class="ref">#${number(entry.id)}</bdi>${badge(status)}</div>
+    <h3><bdi lang="en">${escape(entry.title)}</bdi></h3>
+    <p>${t(detail)}</p>
+    <div class="catalog-actions">
+      ${hasWorkflow ? `<a class="button primary" href="#${route}" data-close-modal>${t(route)}</a>` : ''}
+      <a class="button secondary" href="/api/capabilities/source#page=${entry.page}" target="_blank" rel="noopener">
+        ${t('sourcePage')} ${number(entry.page)}</a>
+      <a class="button text" href="${catalogURL({ q: '#' + entry.id })}" data-close-modal>${t('capabilityPermalink')}</a>
+    </div>`)
 }
 
 async function auditView() {
@@ -535,9 +582,16 @@ async function openMessages(id, page = 1) {
 
 function updatePage(route, control) {
   const next = control.dataset.page === 'next'
-  if (route === 'queue' || route === 'capabilities') {
-    const state = route === 'queue' ? filters : catalogFilters
-    state.page += next ? 1 : -1
+  if (route === 'capabilities') {
+    const current = currentCatalogFilters()
+    const size = Number(current.size)
+    const last = Math.ceil(selectCapabilities(catalogCache, current).length / size)
+    current.page = Math.min(current.page, last) + (next ? 1 : -1)
+    location.hash = catalogURL(current)
+    return
+  }
+  if (route === 'queue') {
+    filters.page += next ? 1 : -1
   } else if (route === 'exchange') {
     exchangeFilters.page += next ? 1 : -1
   } else if (route === 'audit') {
@@ -553,7 +607,7 @@ async function render() {
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
   document.querySelector('#skip').textContent = t('skip')
   if (!session.user) return signIn()
-  let route = location.hash.slice(1)
+  let route = location.hash.slice(1).split('?')[0]
   if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'audit' && !showAudit()) || (route === 'exchange' && !showExchange())) {
     route = 'overview'
   }
@@ -577,8 +631,9 @@ async function render() {
   })
   view.querySelector('#catalog-filters')?.addEventListener('submit', event => {
     event.preventDefault()
-    catalogFilters = { ...Object.fromEntries(new FormData(event.currentTarget)), page: 1 }
-    render()
+    const hash = catalogURL(Object.fromEntries(new FormData(event.currentTarget)))
+    if (location.hash !== hash) location.hash = hash
+    else render()
   })
   view.querySelector('#exchange-filters')?.addEventListener('submit', event => {
     event.preventDefault()
@@ -591,6 +646,7 @@ async function render() {
 }
 
 app.addEventListener('click', async event => {
+  if (event.target.closest('[data-close-modal]')) document.querySelector('#dialog')?.close()
   const control = event.target.closest('button')
   if (!control) return
   try {
@@ -612,6 +668,8 @@ app.addEventListener('click', async event => {
       render()
     } else if (control.matches('[data-new]')) {
       newReferral()
+    } else if (control.dataset.capability) {
+      await openCapability(Number(control.dataset.capability))
     } else if (control.dataset.referralExchange) {
       await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.referralMessages) {

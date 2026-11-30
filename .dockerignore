@@ -5,3 +5,6 @@
 !src/**
 !public/
 !public/**
+
+!docs/
+!docs/healthcare-ai-capabilities-490.pdf

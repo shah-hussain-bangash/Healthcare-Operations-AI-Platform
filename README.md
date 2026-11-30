@@ -2,6 +2,10 @@
 
 CareOps is an Arabic–English operations dashboard and patient portal for referral intake, staff review, appointment scheduling, care-team messaging, and auditable HL7 FHIR draft export. It includes a searchable catalog of all 490 requirements from the [source PDF](docs/healthcare-ai-capabilities-490.pdf) and records the [coverage of this release](docs/capability-coverage.md).
 
+## Explore the capabilities
+
+From the staff dashboard, open **Browse all capabilities**. Search by title or ID and filter by coverage or page of the source PDF. Select **Show all** in the rows-per-page menu to display the complete inventory. Open an entry to see its current implementation status, the source page, and a workspace link where one applies.
+
 ## Run the demo
 
 Install Node.js 24, then run:
