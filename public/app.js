@@ -8,7 +8,11 @@ const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
 const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
 const statuses = ['submitted', 'needs_info', 'approved']
-const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷', appointments: '▣', directory: '▤', inbox: '▰', exchange: '⇄' }
+const symbols = {
+  overview: '▦', queue: '☷', myReferrals: '☷', submitted: '◷', needs_info: '…', approved: '✓',
+  appointments: '▣', appointmentSlots: '⊞', appointmentWaitlist: '≡', directory: '▤', inbox: '▰',
+  exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷'
+}
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
 let renderId = 0
@@ -17,7 +21,6 @@ let catalogCache
 let auditTrail = []
 let auditBefore = null
 let exchangeFilters = { status: '', page: 1 }
-let filters = { q: '', status: '', service: '', page: 1 }
 
 const t = (key) => (lang === 'ar' ? ar : en)[key] ?? en[key] ?? key
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -26,7 +29,7 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
 const number = (value) => new Intl.NumberFormat(lang).format(value)
 const date = (value) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 const patient = () => session.user?.role === 'patient'
-const showExchange = () => ['reviewer', 'coordinator'].includes(session.user?.role)
+const operationsStaff = () => ['reviewer', 'coordinator'].includes(session.user?.role)
 const showAudit = () => ['reviewer', 'auditor'].includes(session.user?.role)
 const option = (value, label, selected) =>
   `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(label)}</option>`
@@ -159,14 +162,59 @@ function signIn() {
   })
 }
 
-function navItem(key, active, label = key) {
-  return `<a href="#${key}" class="nav-item${key === active ? ' active' : ''}" ${key === active ? 'aria-current="page"' : ''}>
-    <span aria-hidden="true">${symbols[label]}</span>${t(label)}</a>`
+function queueHash({ q = '', status = '', service = '', page = 1 } = {}) {
+  const query = new URLSearchParams()
+  if (q) query.set('q', q)
+  if (status) query.set('status', status)
+  if (service) query.set('service', service)
+  if (page !== 1) query.set('page', page)
+  return 'queue' + (query.size ? '?' + query : '')
+}
+
+function currentQueueFilters() {
+  const query = new URLSearchParams(location.hash.split('?')[1])
+  return {
+    q: query.get('q') ?? '', status: query.get('status') ?? '',
+    service: query.get('service') ?? '', page: Number(query.get('page') ?? 1)
+  }
+}
+
+function sidebarNavigation(route) {
+  const canCoordinate = operationsStaff()
+  const isPatient = patient()
+  const status = new URLSearchParams(location.hash.split('?')[1]).get('status')
+  let active = route
+  if (route === 'queue' && canCoordinate && statuses.includes(status)) active = queueHash({ status })
+  if (route === 'exchange' && ['retryable', 'rejected'].includes(status)) active = 'exchange?status=' + status
+
+  const item = (target, label = target) => {
+    const current = target === active
+    return `<a href="#${target}" class="nav-item${current ? ' active' : ''}"${current ? ' aria-current="page"' : ''}>
+      <span aria-hidden="true">${symbols[label]}</span>${t(label)}</a>`
+  }
+  const group = (title, items) => `<div class="nav-group" role="group" aria-label="${t(title)}">
+    <span class="nav-label" aria-hidden="true">${t(title)}</span>${items.join('')}</div>`
+
+  return [
+    group('workspace', [item('overview'), ...(isPatient ? [item('inbox')] : [])]),
+    group('referralNavigation', [item('queue', isPatient ? 'myReferrals' : 'queue'),
+      ...(canCoordinate ? statuses.map(status => item(queueHash({ status }), status)) : [])]),
+    group('schedulingNavigation', [item('appointments'),
+      ...(canCoordinate ? [item('slots', 'appointmentSlots')] : []),
+      ...(canCoordinate || isPatient ? [item('waitlist', 'appointmentWaitlist')] : [])]),
+    group('careNetwork', [item('directory'), ...(canCoordinate ? [item('exchange'),
+      item('exchange?status=retryable', 'unconfirmedDeliveries'),
+      item('exchange?status=rejected', 'rejectedDeliveries')] : [])]),
+    ...(isPatient ? [] : [group('portfolio', [item('capabilities')])]),
+    ...(showAudit() ? [group('security', [item('audit')])] : [])
+  ].join('')
 }
 
 function shell(route) {
   const title = route === 'overview' ? (patient() ? 'patientPortal' : 'operations')
-    : route === 'queue' && patient() ? 'myReferrals' : route
+    : route === 'queue' && patient() ? 'myReferrals'
+      : ({ slots: 'appointmentSlots', waitlist: 'appointmentWaitlist' })[route] ?? route
+  const menuScroll = document.querySelector('#workspace-navigation')?.scrollTop ?? 0
   const name = session.user.name
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase()
   app.innerHTML = `
@@ -176,11 +224,7 @@ function shell(route) {
         <button type="button" class="button sidebar-menu" id="toggle-navigation" aria-expanded="false"
           aria-controls="workspace-navigation">${t('workspaceMenu')}</button>
         <nav id="workspace-navigation" aria-label="${t('workspace')}">
-          <div class="nav-group"><span class="nav-label">${t('workspace')}</span>
-          ${navItem('overview', route)}${navItem('queue', route, patient() ? 'myReferrals' : 'queue')}
-          ${patient() ? navItem('inbox', route) : ''}${navItem('appointments', route)}${navItem('directory', route)}${showExchange() ? navItem('exchange', route) : ''}</div>
-          ${patient() ? '' : `<div class="nav-group"><span class="nav-label">${t('portfolio')}</span>${navItem('capabilities', route)}</div>`}
-          ${showAudit() ? `<div class="nav-group"><span class="nav-label">${t('security')}</span>${navItem('audit', route)}</div>` : ''}
+          ${sidebarNavigation(route)}
         </nav>
         <div class="profile">
           <span class="avatar" aria-hidden="true">${escape(initials)}</span>
@@ -202,6 +246,7 @@ function shell(route) {
       </div>
     </div>
     <dialog id="dialog" aria-labelledby="dialog-title"></dialog>`
+  document.querySelector('#workspace-navigation').scrollTop = menuScroll
 }
 
 function table(rows) {
@@ -224,7 +269,7 @@ function pager(page, hasNext) {
   </div>`
 }
 
-function filtersBar() {
+function filtersBar(filters) {
   return `<form class="filters" id="queue-filters">
     <label>${t('searchRef')}<input name="q" type="search" maxlength="36" pattern="[A-Fa-f0-9\\-]*" dir="ltr" value="${escape(filters.q)}" placeholder="e.g. 3d7a"></label>
     <label>${t('status')}<select name="status">${option('', t('allStatuses'), filters.status)}${statuses.map(key => option(key, t(key), filters.status)).join('')}</select></label>
@@ -267,13 +312,13 @@ async function overviewView() {
     request('/api/overview'), request('/api/referrals'),
     (isPatient ? request('/api/inbox') : loadCatalog()).catch(() => null),
     isPatient ? request('/api/appointments').catch(() => null) : null,
-    showExchange() ? request('/api/operations').catch(() => null) : null
+    operationsStaff() ? request('/api/operations').catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
   const priority = isPatient ? extra?.unread : counts.get('submitted') ?? 0
   const priorityLabel = isPatient ? 'unreadUpdates' : 'submitted'
-  const priorityLink = isPatient ? `href="#inbox"` : `href="#queue" data-queue-status="submitted"`
+  const priorityLink = isPatient ? `href="#inbox"` : `href="#${queueHash({ status: 'submitted' })}"`
   const photo = isPatient ? '/images/consultation.webp' : '/images/clinical-team.webp'
   return `
     <section class="hero portal-hero">
@@ -289,11 +334,11 @@ async function overviewView() {
       <div class="portal-hero-image"><img src="${photo}" width="${isPatient ? 1280 : 1500}" height="${isPatient ? 640 : 1000}"
         alt="${t(isPatient ? 'consultationAlt' : 'clinicalTeamAlt')}"></div>
     </section>
-    ${showExchange() ? operationsCenter(operations) : ''}
+    ${operationsStaff() ? operationsCenter(operations) : ''}
     <div class="metrics">
       ${[['total', total, '▤'], ['submitted', counts.get('submitted') ?? 0, '◷'],
         ['needs_info', counts.get('needs_info') ?? 0, '…'], ['approved', counts.get('approved') ?? 0, '✓']]
-        .map(([key, value, icon]) => `<a class="card metric overview-metric" href="#queue" data-queue-status="${key === 'total' ? '' : key}">
+        .map(([key, value, icon]) => `<a class="card metric overview-metric" href="#${queueHash({ status: key === 'total' ? '' : key })}">
           <span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
           <div><h2>${t(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
@@ -321,7 +366,7 @@ function operationsCenter(operations) {
           <button type="button" class="button text" data-open="${escape(row.id)}"
             aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}">${t('view')}</button>
         </li>`).join('')}</ul>` : `<p class="muted">${t('noPendingReview')}</p>`}
-        <a class="button secondary" href="#queue" data-queue-status="submitted">${t('openReviewQueue')}</a>
+        <a class="button secondary" href="#${queueHash({ status: 'submitted' })}">${t('openReviewQueue')}</a>
       </section>
       <section class="card operations-card">
         <h3>${t('schedulingSnapshot')}</h3>
@@ -355,9 +400,10 @@ function nextAppointmentCard(schedule) {
 }
 
 async function queueView() {
+  const filters = currentQueueFilters()
   const { rows, hasNext } = await request('/api/referrals?' + new URLSearchParams(filters))
   return `<p class="page-intro">${t(patient() ? 'myReferralsIntro' : 'queueIntro')}</p>
-    <section class="card">${filtersBar()}${table(rows)}${pager(filters.page, hasNext)}</section>`
+    <section class="card">${filtersBar(filters)}${table(rows)}${pager(filters.page, hasNext)}</section>`
 }
 
 async function loadCatalog() {
@@ -421,7 +467,7 @@ async function openCapability(id) {
   const entry = (await loadCatalog()).find(row => row.id === id)
   if (!entry) return
   const { status, detail, route } = capabilityCoverage(id)
-  const hasWorkflow = route && (route !== 'exchange' || showExchange()) && (route !== 'audit' || showAudit())
+  const hasWorkflow = route && (route !== 'exchange' || operationsStaff()) && (route !== 'audit' || showAudit())
   modal('capabilityDetails', `
     <div class="detail-meta"><bdi class="ref">#${number(entry.id)}</bdi>${badge(status)}</div>
     <h3><bdi lang="en">${escape(entry.title)}</bdi></h3>
@@ -455,7 +501,8 @@ const schedule = scheduling({ t, escape, date, number, button, option, request, 
 const directory = facilityDirectory({ t, escape, date, request, modal, commit, notify, render, patient,
   language: () => lang, frame: () => renderId })
 const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages })
-const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view, exchange: exchangeView, directory: directory.view }
+const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view,
+  slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -502,7 +549,6 @@ async function newReferral(preselected = '') {
       await request('/api/referrals', { id, ...data })
       dialog.close()
       notify(t('createdNotice'))
-      filters = { q: '', status: '', service: '', page: 1 }
       go('queue')
     })
   })
@@ -707,7 +753,8 @@ function updatePage(route, control) {
     return
   }
   if (route === 'queue') {
-    filters.page += next ? 1 : -1
+    const filters = currentQueueFilters()
+    return go(queueHash({ ...filters, page: filters.page + (next ? 1 : -1) }))
   } else if (route === 'exchange') {
     exchangeFilters.page += next ? 1 : -1
   } else if (route === 'audit') {
@@ -724,7 +771,7 @@ async function render() {
   document.querySelector('#skip').textContent = t('skip')
   if (!session.user) return signIn()
   let route = location.hash.slice(1).split('?')[0]
-  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) || (route === 'exchange' && !showExchange())) {
+  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) || (['exchange', 'slots'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff())) {
     route = 'overview'
   }
   shell(route)
@@ -742,8 +789,7 @@ async function render() {
   }
   view.querySelector('#queue-filters')?.addEventListener('submit', event => {
     event.preventDefault()
-    filters = { ...Object.fromEntries(new FormData(event.currentTarget)), page: 1 }
-    render()
+    go(queueHash(Object.fromEntries(new FormData(event.currentTarget))))
   })
   view.querySelector('#catalog-filters')?.addEventListener('submit', event => {
     event.preventDefault()
@@ -764,13 +810,6 @@ async function render() {
 
 app.addEventListener('click', async event => {
   if (event.target.closest('[data-close-modal]')) document.querySelector('#dialog')?.close()
-  const queueLink = event.target.closest('[data-queue-status]')
-  if (queueLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-    event.preventDefault()
-    filters = { q: '', status: queueLink.dataset.queueStatus, service: '', page: 1 }
-    go('queue')
-    return
-  }
   const control = event.target.closest('button')
   if (!control) return
   try {
@@ -787,7 +826,6 @@ app.addEventListener('click', async event => {
       control.disabled = true
       try { await request('/api/signout', {}) } finally { control.disabled = false }
       session.user = null
-      filters = { q: '', status: '', service: '', page: 1 }
       auditTrail = []
       auditBefore = null
       exchangeFilters = { status: '', page: 1 }
