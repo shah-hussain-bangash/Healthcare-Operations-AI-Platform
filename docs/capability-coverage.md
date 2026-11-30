@@ -6,17 +6,20 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | --- | --- | --- |
 | 2 | Supported workflow | Provisioned workforce accounts, OIDC SSO, and server-side role checks. MFA policy is configured at the identity provider. |
 | 1, 4 | Partial | Facility-scoped accounts and records, and a defined service list. Provisioning runs through a CLI. |
-| 8 | Partial | Audited FHIR R4 draft ServiceRequest download after approval. |
-| 13 | Partial | Referral submission deduplication and stale-write checks. |
+| 5 | Partial | Patients explicitly grant or withdraw sharing consent per referral for a configured receiving clinic. |
+| 8 | Partial | Audited FHIR R4 draft downloads and consent-gated delivery of a ServiceRequest to one configured recipient. |
+| 13 | Partial | Referral submission deduplication, stale-write checks, and FHIR conditional creation with a stable referral identifier. |
 | 16, 20 | Partial | Responsive Arabic–English patient referral portal and structured intake. |
 | 22, 23 | Partial | Input validation, human review and approval, requests for information, and patient resubmission. |
-| 26 | Partial | Status tracking in the portal through review and approval. |
+| 26 | Partial | Status tracking through approval and outbound delivery, including the receiving system reference when available. |
 | 27 | Supported workflow | Patients book from approved referrals and can reschedule or cancel future appointments. Coordinators and reviewers manage facility slots. |
 | 28 | Partial | Patients can opt in to a waitlist. Staff see candidate referrals in order of joining and book eligible freed slots by service. |
 | 113 | Partial | Filterable facility referral queue. |
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |
+| 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
 | 148 | Partial | Referral counts, seven-day intake activity, and service breakdown. |
+| 153 | Partial | Withdrawal blocks new sends and retries through CareOps. Management of previously delivered copies is handled by the recipient. |
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral, with access and send events recorded in the audit log. |
 | All other IDs | Planned | Catalog entries available for future implementation. |
 

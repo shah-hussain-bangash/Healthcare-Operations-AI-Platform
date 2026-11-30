@@ -6,10 +6,9 @@ import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
 import { auditFeed, exportReferral, getReferral, HttpError, overview, queue, referralId, submit, transition } from './referrals.js'
-
 import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, waitlist } from './appointments.js'
-
 import { messageList, sendMessage } from './messages.js'
+import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeQueue, exchangeStatus } from './exchange.js'
 
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
@@ -91,6 +90,7 @@ export async function buildServer(env = process.env) {
       throw new Error('OIDC_ISSUER must exactly match the provider metadata issuer')
     }
   }
+  const exchange = exchangeConfiguration(env, demo, origin)
   const db = openDatabase(env.DB_PATH ?? (demo ? './data/demo.sqlite' : './data/operations.sqlite'), mode)
   if (demo) seedDemo(db)
 
@@ -214,6 +214,7 @@ export async function buildServer(env = process.env) {
       if (req.method === 'GET' && route === '/api/overview') return reply(res, 200, overview(db, user))
       if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
+      if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
       if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams.get('before')))
 
       if (route === '/api/appointments') {
@@ -232,6 +233,12 @@ export async function buildServer(env = process.env) {
       const [, api, entity, id, operation, extra] = route.split('/')
       if (api === 'api' && entity === 'referrals' && id && referralId.test(id) && extra === undefined) {
         if (req.method === 'GET' && operation === undefined) return reply(res, 200, getReferral(db, user, id))
+        if (operation === 'exchange') {
+          if (req.method === 'GET') return reply(res, 200, exchangeStatus(db, user, id, exchange))
+          const input = await body(req)
+          if (input.action === 'send') return reply(res, 200, await dispatchReferral(db, user, id, exchange, input))
+          return reply(res, 200, changeConsent(db, user, id, exchange, input))
+        }
         if (operation === 'messages') {
           if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams))
           return reply(res, 201, sendMessage(db, user, id, await body(req)))

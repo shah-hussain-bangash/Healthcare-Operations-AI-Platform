@@ -123,25 +123,29 @@ export function transition(db, user, id, input) {
   })
 }
 
+export function serviceRequest(db, row) {
+  if (row.status !== 'approved') throw new HttpError(409, 'approval_required')
+  const identity = db.prepare(`SELECT u.patient_identifier, f.patient_system FROM users u
+    JOIN facilities f ON f.id=u.facility WHERE u.id=? AND u.facility=?`).get(row.patient, row.facility)
+  if (!identity?.patient_identifier) throw new HttpError(409, 'patient_mapping_required')
+  return {
+    resourceType: 'ServiceRequest',
+    id: row.id,
+    status: 'draft',
+    intent: 'proposal',
+    code: { text: row.service },
+    subject: { type: 'Patient', identifier: { system: identity.patient_system, value: identity.patient_identifier } },
+    authoredOn: row.created,
+    reasonCode: [{ text: row.reason }]
+  }
+}
+
 export function exportReferral(db, user, id) {
   allow(user, 'reviewer')
   return transaction(db, () => {
-    const row = findReferral(db, user, id)
-    if (row.status !== 'approved') throw new HttpError(409, 'approval_required')
-    const identity = db.prepare(`SELECT u.patient_identifier, f.patient_system FROM users u
-      JOIN facilities f ON f.id=u.facility WHERE u.id=? AND u.facility=?`).get(row.patient, user.facility)
-    if (!identity?.patient_identifier) throw new HttpError(409, 'patient_mapping_required')
+    const resource = serviceRequest(db, findReferral(db, user, id))
     audit(db, user, 'fhir_exported', id)
-    return {
-      resourceType: 'ServiceRequest',
-      id,
-      status: 'draft',
-      intent: 'proposal',
-      code: { text: row.service },
-      subject: { type: 'Patient', identifier: { system: identity.patient_system, value: identity.patient_identifier } },
-      authoredOn: row.created,
-      reasonCode: [{ text: row.reason }]
-    }
+    return resource
   })
 }
 
