@@ -44,6 +44,10 @@ Slots are 30 minutes and each facility can publish one slot per service at each 
 
 Open a referral and select **Referral messages**. Patients can send follow-up messages on their own referrals. Coordinators and reviewers can read and reply from the facility queue. Thread reads and sends are recorded in the audit log. Replies appear when the thread is reopened. This workflow uses the portal and requires staff to check referral threads.
 
+## Read patient updates
+
+The patient overview shows recent referral activity and the unread count. Open **Patient inbox** to find approval, information requests, care-team replies, delivery confirmations, and appointment changes. Updates link to the related referral, thread, or appointment workspace. Patients can mark updates as read and toggle in-portal reminders for appointments within 48 hours.
+
 ## Share an approved referral
 
 1. As the patient, open a referral and choose **Consent and referral exchange**. Review the named recipient and grant consent.

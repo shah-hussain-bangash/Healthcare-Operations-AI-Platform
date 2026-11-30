@@ -1,4 +1,13 @@
 export const en = {
+  inbox: 'Patient inbox', inboxIntro: 'See updates on your referrals, appointment changes, and care-team replies.',
+  latestUpdates: 'Latest updates', unreadUpdates: 'unread updates', unreadLabel: 'Unread', openInbox: 'Open inbox',
+  noPatientUpdates: 'There are no updates yet.', noUnreadUpdates: 'You’re caught up.', updatesUnavailable: 'Updates are temporarily unavailable.',
+  markRead: 'Mark as read', markAllRead: 'Mark all as read', inboxFilter: 'Filter updates', allUpdates: 'All updates',
+  appointmentReminders: 'Appointment reminders', inboxInformation: 'Your care team asked for information',
+  inboxApproved: 'Referral approved', inboxMessage: 'New care-team message', inboxDelivered: 'Referral delivered',
+  inboxReminder: 'Upcoming appointment within 48 hours',
+  capReminders: 'The patient inbox shows reminders for appointments that are due within 48 hours.',
+  capPreferences: 'Patients can turn in-portal appointment reminders on or off.',
   directory: 'Service directory', browseServices: 'Browse services',
   serviceDirectoryPatientIntro: 'Find services at your facility, check directions and accessibility, and start a referral.',
   serviceDirectoryStaffIntro: 'Publish service details for your facility and manage availability for new referrals.',
@@ -157,6 +166,15 @@ export const en = {
 }
 
 export const ar = {
+  inbox: 'صندوق وارد المريض', inboxIntro: 'تابع تحديثات الإحالات وتغييرات المواعيد وردود فريق الرعاية.',
+  latestUpdates: 'أحدث التحديثات', unreadUpdates: 'تحديثات غير مقروءة', unreadLabel: 'غير مقروء', openInbox: 'فتح صندوق الوارد',
+  noPatientUpdates: 'لا توجد تحديثات بعد.', noUnreadUpdates: 'اطّلعت على جميع التحديثات.', updatesUnavailable: 'التحديثات غير متاحة مؤقتًا.',
+  markRead: 'تحديد كمقروء', markAllRead: 'تحديد الكل كمقروء', inboxFilter: 'تصفية التحديثات', allUpdates: 'كل التحديثات',
+  appointmentReminders: 'تذكيرات المواعيد', inboxInformation: 'طلب فريق الرعاية معلومات إضافية',
+  inboxApproved: 'تم اعتماد الإحالة', inboxMessage: 'رسالة جديدة من فريق الرعاية', inboxDelivered: 'تم تسليم الإحالة',
+  inboxReminder: 'موعد قادم خلال ٤٨ ساعة',
+  capReminders: 'يعرض صندوق وارد المريض تذكيرات بالمواعيد خلال ٤٨ ساعة.',
+  capPreferences: 'يمكن للمرضى تشغيل تذكيرات المواعيد داخل البوابة أو إيقافها.',
   directory: 'دليل التخصصات', browseServices: 'استعراض التخصصات',
   serviceDirectoryPatientIntro: 'اعثر على تخصصات منشأتك واطّلع على الموقع وإمكانية الوصول وابدأ إحالة.',
   serviceDirectoryStaffIntro: 'انشر تفاصيل تخصصات منشأتك وأدر استقبال الإحالات الجديدة.',

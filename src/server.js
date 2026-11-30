@@ -10,6 +10,7 @@ import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSl
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeQueue, exchangeStatus } from './exchange.js'
 import { readDirectory, updateServiceProfile } from './directory.js'
+import { inbox, updateInbox } from './inbox.js'
 
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
@@ -21,6 +22,7 @@ const publicAssets = new Map([
   ['/app.js', ['app.js', 'text/javascript']],
   ['/scheduling.js', ['scheduling.js', 'text/javascript']],
   ['/catalog.js', ['catalog.js', 'text/javascript']],
+  ['/inbox.js', ['inbox.js', 'text/javascript']],
   ['/directory.js', ['directory.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
@@ -226,6 +228,11 @@ export async function buildServer(env = process.env) {
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
       if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams.get('before')))
+
+      if (route === '/api/inbox') {
+        if (req.method === 'GET') return reply(res, 200, inbox(db, user, url.searchParams))
+        return reply(res, 200, updateInbox(db, user, await body(req)))
+      }
 
       if (route === '/api/directory') {
         if (req.method === 'GET') return reply(res, 200, readDirectory(db, user))
