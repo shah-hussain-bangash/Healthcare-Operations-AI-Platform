@@ -34,6 +34,14 @@ Slots are 30 minutes and each facility can publish one slot per service at each 
 
 Open a referral and select **Referral messages**. Patients can send follow-up messages on their own referrals. Coordinators and reviewers can read and reply from the facility queue. Thread reads and sends are recorded in the audit log. Replies appear when the thread is reopened. This workflow uses the portal and requires staff to check referral threads.
 
+## Share an approved referral
+
+1. As the patient, open a referral and choose **Consent and referral exchange**. Review the named recipient and grant consent.
+2. As a clinical reviewer, approve the referral and open **Consent and referral exchange**. Confirm the recipient and select **Send approved referral**.
+3. Open **Referral exchange** to review delivery status and recover an unconfirmed transfer.
+
+Demo exchange stays inside the app. A live FHIR receiver requires the [deployment configuration](docs/deployment.md).
+
 ## Configure a deployment
 
 The server uses Node.js 24, SQLite WAL, and OpenID Connect. The documented deployment topology is one application replica with a persistent local disk behind a TLS reverse proxy. The server exposes `GET /healthz` for health checks. [Deployment details](docs/deployment.md)

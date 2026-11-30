@@ -6,11 +6,11 @@ const toast = document.querySelector('#notice')
 const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
 const statuses = ['submitted', 'needs_info', 'approved']
 const coverage = new Map([
-  [1, 'partial'], [2, 'supported'], [4, 'partial'], [8, 'partial'], [13, 'partial'],
+  [1, 'partial'], [2, 'supported'], [4, 'partial'], [5, 'partial'], [153, 'partial'], [8, 'partial'], [13, 'partial'],
   [16, 'partial'], [27, 'supported'], [28, 'partial'], [20, 'partial'], [22, 'partial'], [23, 'partial'], [26, 'partial'],
-  [113, 'partial'], [130, 'partial'], [141, 'partial'], [142, 'partial'], [148, 'partial'], [155, 'partial']
+  [113, 'partial'], [130, 'partial'], [141, 'partial'], [142, 'partial'], [143, 'partial'], [148, 'partial'], [155, 'partial']
 ])
-const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷', appointments: '▣' }
+const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷', appointments: '▣', exchange: '⇄' }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
 let renderId = 0
@@ -18,6 +18,7 @@ let toastTimer
 let cache
 let auditTrail = []
 let auditBefore = null
+let exchangeFilters = { status: '', page: 1 }
 let filters = { q: '', status: '', service: '', page: 1 }
 let catalogFilters = { q: '', coverage: '', page: 1 }
 
@@ -28,6 +29,7 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
 const number = (value) => new Intl.NumberFormat(lang).format(value)
 const date = (value) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 const patient = () => session.user?.role === 'patient'
+const showExchange = () => ['reviewer', 'coordinator'].includes(session.user?.role)
 const showAudit = () => ['reviewer', 'auditor'].includes(session.user?.role)
 const option = (value, label, selected) =>
   `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(label)}</option>`
@@ -157,7 +159,7 @@ function shell(route) {
         <nav aria-label="${t('workspace')}">
           <div class="nav-group"><span class="nav-label">${t('workspace')}</span>
           ${navItem('overview', route)}${navItem('queue', route, patient() ? 'myReferrals' : 'queue')}
-          ${navItem('appointments', route)}</div>
+          ${navItem('appointments', route)}${showExchange() ? navItem('exchange', route) : ''}</div>
           ${patient() ? '' : `<div class="nav-group"><span class="nav-label">${t('portfolio')}</span>${navItem('capabilities', route)}</div>`}
           ${showAudit() ? `<div class="nav-group"><span class="nav-label">${t('security')}</span>${navItem('audit', route)}</div>` : ''}
         </nav>
@@ -311,7 +313,7 @@ async function auditView() {
 
 const schedule = scheduling({ t, escape, date, number, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
-const views = { overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view }
+const views = { overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view, exchange: exchangeView }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -373,6 +375,7 @@ async function openReferral(id) {
       <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto">${escape(row.reason)}</textarea></label>
       <button class="button primary" type="submit">${t('resubmit')}</button></form>` : ''}
     ${button('referralMessages', 'secondary', `data-referral-messages="${escape(row.id)}"`)}
+    ${button('referralExchange', 'secondary', `data-referral-exchange="${escape(row.id)}"`)}
     ${patient() && row.status === 'approved' ? button('bookAppointment', 'secondary',
       `data-schedule-action="book" data-referral="${escape(row.id)}"`) : ''}
     ${exportable ? `<form id="export" class="stack"><p class="muted">${t('exportIntro')}</p>
@@ -398,6 +401,86 @@ async function openReferral(id) {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 30000)
       notify(t('downloadNotice'))
+    })
+  })
+}
+
+async function exchangeView() {
+  const result = await request('/api/exchange?' + new URLSearchParams(exchangeFilters))
+  if (!result.enabled) return `<p class="page-intro">${t('exchange_unavailable')}</p>`
+  return `<p class="page-intro">${t('exchangeIntro')}</p><section class="card">
+    <form id="exchange-filters" class="filters catalog-filters">
+      <label>${t('deliveryLabel')}<select name="status">
+        ${option('', t('allStatuses'), exchangeFilters.status)}
+        ${['sending', 'retryable', 'rejected', 'delivered'].map(key => option(key, t(key), exchangeFilters.status)).join('')}
+      </select></label><button type="submit" class="button secondary">${t('search')}</button>
+    </form>
+    ${result.rows.length ? `<div class="table-scroll"><table><thead><tr>
+      ${['reference', 'service', 'deliveryLabel', 'attemptsLabel', 'updated', 'action'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
+      </tr></thead><tbody>${result.rows.map(row => `<tr><td><bdi class="ref">#${escape(row.referral.slice(0, 8).toUpperCase())}</bdi></td>
+        <td>${t(row.service)}</td><td>${badge(row.status)}</td><td>${number(row.attempts)}</td><td>${date(row.updated)}</td>
+        <td>${button('view', 'text', `data-referral-exchange="${escape(row.referral)}" aria-label="${t('view')} #${escape(row.referral.slice(0, 8).toUpperCase())}"`)}</td>
+      </tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('exchangeEmpty')}</p>`}
+    ${pager(exchangeFilters.page, result.hasNext)}
+    </section>`
+}
+
+async function openExchange(id) {
+  const frame = renderId
+  const path = '/api/referrals/' + id + '/exchange'
+  const dialog = modal('referralExchange', `<p role="status">${t('loading')}</p>`)
+  let data
+  try {
+    data = await request(path)
+  } catch (error) {
+    dialog.close()
+    throw error
+  }
+  if (frame !== renderId || !dialog.open) return
+  const back = button('details', 'text', `data-open="${escape(id)}"`)
+  if (!data.enabled) {
+    modal('referralExchange', `<p>${t('exchange_unavailable')}</p>${back}`)
+    return
+  }
+  const { recipient, consent, delivery } = data
+  const received = delivery.state === 'delivered'
+  const permission = consent.state === 'granted'
+  const allowSend = data.canSend && permission && !received && delivery.state !== 'sending'
+  const consentAction = permission ? 'withdraw' : 'grant'
+  const sendAction = delivery.attempts ? 'retryExchange' : 'sendExchange'
+
+  modal('referralExchange', `
+    <h3>${escape(recipient.demo ? t('demoRecipient') : recipient.name)}</h3>
+    ${recipient.demo ? `<p class="muted">${t('demoExchange')}</p>` : ''}
+    <p>${t('exchangeScope')}</p>
+    <dl class="detail">
+      <div><dt>${t('consentLabel')}</dt><dd>${badge(consent.state)}${consent.changed ? ` <span>${date(consent.changed)}</span>` : ''}</dd></div>
+      <div><dt>${t('deliveryLabel')}</dt><dd>${badge(delivery.state)}${delivery.updated ? ` <span>${date(delivery.updated)}</span>` : ''}</dd></div>
+    </dl>
+    ${delivery.receipt ? `<p><strong>${t('receiptLabel')}</strong> <bdi class="ref">${escape(delivery.receipt)}</bdi></p>` : ''}
+    ${delivery.error ? `<p class="inline-error">${t(delivery.error)}</p>` : ''}
+    ${patient() ? `<form id="exchange-form" class="stack">
+      <p class="muted">${t('withdrawScope')}</p>
+      <label class="check"><input type="checkbox" required> ${t('confirm_' + consentAction)}</label>
+      <button class="button primary" type="submit">${t(consentAction + 'Consent')}</button>
+    </form>` : ''}
+    ${allowSend ? `<form id="exchange-form" class="stack">
+      <label class="check"><input type="checkbox" required> ${t('confirmSend')}</label>
+      <button class="button primary" type="submit">${t(sendAction)}</button>
+    </form>` : ''}
+    ${delivery.state === 'sending' ? button('refreshExchange', 'secondary', `data-referral-exchange="${escape(id)}"`) : ''}
+    ${back}`)
+  dialog.querySelector('#exchange-form')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    commit(form, async () => {
+      await request(path, { action: patient() ? consentAction : 'send', recipient: recipient.key, version: consent.version, confirm: true })
+      if (frame === renderId && dialog.open && form.isConnected) {
+        if (location.hash === '#exchange') {
+          await render()
+          await openExchange(id)
+        } else await openExchange(id)
+      }
     })
   })
 }
@@ -455,6 +538,8 @@ function updatePage(route, control) {
   if (route === 'queue' || route === 'capabilities') {
     const state = route === 'queue' ? filters : catalogFilters
     state.page += next ? 1 : -1
+  } else if (route === 'exchange') {
+    exchangeFilters.page += next ? 1 : -1
   } else if (route === 'audit') {
     if (next) { auditTrail.push(auditBefore); auditBefore = control.dataset.before }
     else auditBefore = auditTrail.pop()
@@ -469,7 +554,7 @@ async function render() {
   document.querySelector('#skip').textContent = t('skip')
   if (!session.user) return signIn()
   let route = location.hash.slice(1)
-  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'audit' && !showAudit())) {
+  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'audit' && !showAudit()) || (route === 'exchange' && !showExchange())) {
     route = 'overview'
   }
   shell(route)
@@ -495,6 +580,11 @@ async function render() {
     catalogFilters = { ...Object.fromEntries(new FormData(event.currentTarget)), page: 1 }
     render()
   })
+  view.querySelector('#exchange-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    exchangeFilters = { status: new FormData(event.currentTarget).get('status'), page: 1 }
+    render()
+  })
   for (const control of view.querySelectorAll('[data-page]')) {
     control.addEventListener('click', () => updatePage(route, control))
   }
@@ -516,11 +606,14 @@ app.addEventListener('click', async event => {
       filters = { q: '', status: '', service: '', page: 1 }
       auditTrail = []
       auditBefore = null
+      exchangeFilters = { status: '', page: 1 }
       schedule.reset()
       history.replaceState(null, '', '/')
       render()
     } else if (control.matches('[data-new]')) {
       newReferral()
+    } else if (control.dataset.referralExchange) {
+      await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.referralMessages) {
       await openMessages(control.dataset.referralMessages)
     } else if (control.dataset.open) {

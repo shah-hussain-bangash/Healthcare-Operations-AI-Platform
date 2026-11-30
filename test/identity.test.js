@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -28,7 +28,7 @@ async function listen(server, t) {
   return server.address().port
 }
 
-test('production OIDC validates a signed identity and applies provisioning and revocation', async t => {
+test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'careops-oidc-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const keyPath = join(dir, 'key.pem')
@@ -47,6 +47,13 @@ test('production OIDC validates a signed identity and applies provisioning and r
   const authorizations = new Map()
   let issuer
   let tokenRequests = 0
+  let conditionalSupported = false
+  const outbound = []
+  const resources = new Map()
+  let acceptFirstDelivery
+  let finishFirstDelivery
+  const firstDeliveryReceived = new Promise(resolve => { acceptFirstDelivery = resolve })
+  const firstDeliveryAllowed = new Promise(resolve => { finishFirstDelivery = resolve })
   const provider = createServer({ key, cert: certificate }, async (req, res) => {
     const json = (value, status = 200) => {
       res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -61,6 +68,30 @@ test('production OIDC validates a signed identity and applies provisioning and r
       })
     }
     if (req.url === '/keys') return json({ keys: [jwk] })
+    if (req.url === '/fhir/metadata' && req.headers.authorization === 'Bearer test-fhir-token') {
+      return json({
+        resourceType: 'CapabilityStatement', fhirVersion: '4.0.1',
+        rest: [{ mode: 'server', resource: [{ type: 'ServiceRequest', conditionalCreate: conditionalSupported,
+          interaction: [{ code: 'create' }] }] }]
+      })
+    }
+    if (req.url === '/fhir/ServiceRequest' && req.method === 'POST') {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      const resource = JSON.parse(body)
+      const conditional = new URLSearchParams(req.headers['if-none-exist']).get('identifier')
+      outbound.push({ resource, conditional, authorization: req.headers.authorization })
+      const alreadyCreated = resources.has(conditional)
+      resources.set(conditional, resource)
+      if (!alreadyCreated) {
+        acceptFirstDelivery()
+        await firstDeliveryAllowed
+        res.writeHead(201, { 'Content-Type': 'application/fhir+json' })
+      } else {
+        res.writeHead(200, { 'Location': issuer + '/fhir/ServiceRequest/received-1/_history/1' })
+      }
+      return res.end()
+    }
     const [username, password] = basicCredentials(req.headers.authorization)
     if (req.url !== '/token' || req.method !== 'POST' || username !== clientId || password !== clientSecret) {
       return json({ error: 'invalid_client' }, 401)
@@ -85,11 +116,15 @@ test('production OIDC validates a signed identity and applies provisioning and r
   issuer = 'https://127.0.0.1:' + await listen(provider, t)
   const env = {
     ...process.env, APP_MODE: 'production', APP_ORIGIN: appOrigin, DB_PATH: join(dir, 'app.sqlite'),
-    OIDC_ISSUER: issuer, OIDC_CLIENT_ID: clientId, OIDC_CLIENT_SECRET: clientSecret
+    OIDC_ISSUER: issuer, OIDC_CLIENT_ID: clientId, OIDC_CLIENT_SECRET: clientSecret,
+    FHIR_EXCHANGE_BASE_URL: issuer + '/fhir', FHIR_EXCHANGE_FACILITY: 'central',
+    FHIR_EXCHANGE_RECIPIENT: 'Synthetic receiving clinic', FHIR_EXCHANGE_TOKEN: 'test-fhir-token',
+    PATIENT_IDENTIFIER: 'SYNTHETIC-PATIENT'
   }
   const provision = (...args) => execFileSync(process.execPath, ['src/provision.js', ...args], { env, stdio: 'ignore' })
   provision('facility', 'central', 'Central Clinic', 'https://example.org/ids')
   provision('user', 'central', 'reviewer', 'staff-subject', 'Example Reviewer')
+  provision('user', 'central', 'patient', 'patient-subject', 'Example Patient')
   const server = await buildServer(env)
   const base = 'http://127.0.0.1:' + await listen(server, t)
 
@@ -129,6 +164,81 @@ test('production OIDC validates a signed identity and applies provisioning and r
   assert.equal(profile.user.facilityName, 'Central Clinic')
   assert.equal(profile.user.role, 'reviewer')
   assert.equal((await fetch(base + '/auth/demo', { method: 'POST', headers: { Origin: appOrigin } })).status, 404)
+  const patientCallback = await begin('patient-login', 'patient-subject')
+  const patientSession = (await patientCallback()).headers.getSetCookie().find(value => value.startsWith('__Host-health_session='))
+  const patientCookie = { Cookie: cookiePair(patientSession) }
+  async function api(path, headers, input, expected = 200) {
+    const response = await fetch(base + '/api' + path, input === undefined ? { headers } : {
+      method: 'POST', headers: { ...headers, Origin: appOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(input)
+    })
+    const payload = await response.json()
+    assert.equal(response.status, expected, JSON.stringify(payload))
+    return payload
+  }
+  const id = randomUUID()
+  await api('/referrals', patientCookie, { id, service: 'general', reason: 'Synthetic clinical information' }, 201)
+  const path = '/referrals/' + id + '/exchange'
+  const initial = await api(path, patientCookie)
+  assert.equal(initial.consent.state, 'not_granted')
+  assert.equal(initial.recipient.demo, false)
+  assert.equal(initial.recipient.name, 'Synthetic receiving clinic')
+  assert.equal(JSON.stringify(initial).includes(env.FHIR_EXCHANGE_TOKEN), false)
+  const recipient = initial.recipient.key
+  const send = { action: 'send', recipient, version: 1, confirm: true }
+  assert.equal((await api(path, cookie, send, 409)).error, 'exchange_consent_required')
+  const grant = { action: 'grant', recipient, version: 0, confirm: true }
+  await api(path, cookie, grant, 403)
+  await api(path, patientCookie, { ...grant, confirm: false }, 400)
+  await api(path, patientCookie, { ...grant, recipient: 'unknown' }, 409)
+  assert.equal((await api(path, patientCookie, grant)).state, 'granted')
+  assert.equal((await api(path, cookie, send, 409)).error, 'approval_required')
+  assert.equal(outbound.length, 0)
+  await api('/referrals/' + id + '/transition', cookie, { action: 'approve', version: 1 })
+
+  assert.equal((await api(path, cookie, send, 502)).error, 'exchange_incompatible')
+  assert.equal(outbound.length, 0)
+  conditionalSupported = true
+  const pending = api(path, cookie, send)
+  try {
+    await Promise.race([firstDeliveryReceived, pending.then(() => { throw new Error('Outbound request did not arrive') })])
+    assert.equal((await api(path, cookie, send, 409)).error, 'exchange_in_progress')
+    assert.equal((await api('/exchange?status=sending', cookie)).rows[0].referral, id)
+    await api('/exchange', patientCookie, undefined, 403)
+    const withdrawn = await api(path, patientCookie, { action: 'withdraw', recipient, version: 1, confirm: true })
+    assert.equal(withdrawn.version, 2)
+  } finally {
+    finishFirstDelivery()
+  }
+  assert.equal((await pending).state, 'retryable')
+  assert.equal((await api('/exchange?status=retryable', cookie)).rows[0].referral, id)
+  await api(path, cookie, send, 409)
+  assert.equal(outbound.length, 1)
+  await api(path, patientCookie, { ...grant, version: 2 })
+  const sent = await api(path, cookie, { ...send, version: 3 })
+  assert.equal(sent.state, 'delivered')
+  assert.equal(sent.receipt, 'received-1')
+  assert.equal(sent.attempts, 2)
+  assert.equal((await api(path, cookie, { ...send, version: 3 })).attempts, 2)
+  assert.equal(outbound.length, 2)
+  assert.equal(resources.size, 1)
+  assert.deepEqual(outbound[0], outbound[1])
+  assert.equal(outbound[0].authorization, 'Bearer test-fhir-token')
+  assert.equal(outbound[0].conditional, appOrigin + '/fhir/referrals|' + id)
+  assert.equal(outbound[0].resource.resourceType, 'ServiceRequest')
+  assert.equal(outbound[0].resource.status, 'active')
+  assert.equal(outbound[0].resource.subject.identifier.value, 'SYNTHETIC-PATIENT')
+  assert.deepEqual(outbound[0].resource.identifier, [{ system: appOrigin + '/fhir/referrals', value: id }])
+  await api(path, patientCookie, { action: 'withdraw', recipient, version: 3, confirm: true })
+  const final = await api(path, patientCookie)
+  assert.equal(final.consent.state, 'withdrawn')
+  assert.equal(final.delivery.state, 'delivered')
+  assert.equal((await api('/exchange?status=delivered', cookie)).rows[0].attempts, 2)
+  assert.deepEqual((await api('/exchange?status=rejected', cookie)).rows, [])
+  const audit = await api('/audit', cookie)
+  assert.equal(audit.rows.filter(row => row.action === 'fhir_dispatch_started').length, 2)
+  assert.equal(audit.rows.filter(row => row.action === 'fhir_dispatch_delivered').length, 1)
+  assert.equal(JSON.stringify(audit).includes('SYNTHETIC-PATIENT'), false)
   provision('disable', 'staff-subject')
   assert.equal((await fetch(base + '/api/referrals', { headers: cookie })).status, 401)
 })

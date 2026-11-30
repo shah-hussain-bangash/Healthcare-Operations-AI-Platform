@@ -260,3 +260,8 @@ details .stack { margin-top: .65rem; }
 .message-list p { white-space: pre-wrap; }
 .message-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; margin-block-end: .35rem; }
 .message-meta time { color: var(--muted); font-size: .85rem; }
+
+.badge.granted, .badge.delivered { background: #dcf5e9; color: #106141; }
+.badge.not_granted, .badge.unsent, .badge.withdrawn { background: #ecf0f7; color: #435873; }
+.badge.sending { background: #e4efff; color: #114d97; }
+.badge.retryable, .badge.rejected { background: #fff0d3; color: #754704; }
