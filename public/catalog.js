@@ -60,7 +60,7 @@ export function selectCapabilities(entries, filters) {
   )
 }
 
-const pageSizes = ['24', '48', 'all']
+const pageSizes = ['all', '24', '48']
 
 export function catalogFilters(params) {
   const page = Number(params.get('page'))
