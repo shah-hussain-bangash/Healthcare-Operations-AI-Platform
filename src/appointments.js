@@ -6,6 +6,9 @@ const staff = ['coordinator', 'reviewer']
 const duration = 30 * 60000
 const now = () => new Date().toISOString()
 const pageSize = 12
+const matchingSlot = `EXISTS (SELECT 1 FROM appointment_slots s
+  WHERE s.facility=r.facility AND s.service=r.service AND s.is_open=1 AND s.starts>?
+  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.slot=s.id AND a.status='scheduled'))`
 
 function page(query) {
   const value = Number(query.get('page') ?? 1)
@@ -42,6 +45,21 @@ export function listAppointments(db, user, query) {
       s.starts DESC, a.id LIMIT ? OFFSET ?`)
     .all(user.facility, ...patient, now(), pageSize + 1, page(query))
   return result(rows)
+}
+
+export function schedulingSnapshot(db, user) {
+  allow(user, ...staff)
+  const current = Date.now()
+  const startsAfter = new Date(current).toISOString()
+  const through = new Date(current + 48 * 3600000).toISOString()
+  const { upcoming } = db.prepare(`SELECT COUNT(*) AS upcoming
+    FROM appointment_slots s JOIN appointments a ON a.slot=s.id AND a.status='scheduled'
+    WHERE s.facility=? AND s.starts>? AND s.starts<=?`).get(user.facility, startsAfter, through)
+  const waiting = db.prepare(`SELECT COUNT(*) AS total,
+    COUNT(CASE WHEN ${matchingSlot} THEN 1 END) AS matching
+    FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral
+    WHERE r.facility=?`).get(startsAfter, user.facility)
+  return { upcoming, waiting: waiting.total, matching: waiting.matching }
 }
 
 export function listSlots(db, user, query) {
@@ -147,9 +165,7 @@ export function changeAppointment(db, user, input) {
 export function waitlist(db, user, query) {
   allow(user, ...staff, 'patient')
   const patient = user.role === 'patient' ? [user.id] : []
-  const rows = db.prepare(`SELECT r.id AS referral,r.service,w.joined,
-    EXISTS (SELECT 1 FROM appointment_slots s WHERE s.facility=r.facility AND s.service=r.service AND s.is_open=1
-      AND s.starts>? AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.slot=s.id AND a.status='scheduled')) AS available
+  const rows = db.prepare(`SELECT r.id AS referral,r.service,w.joined,${matchingSlot} AS available
     FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral
     WHERE r.facility=? ${patient.length ? 'AND r.patient=?' : ''}
     ORDER BY w.joined,r.id LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient, pageSize + 1, page(query))

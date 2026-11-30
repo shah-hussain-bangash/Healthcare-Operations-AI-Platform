@@ -53,6 +53,17 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   const r = { cookie: reviewer }
   const c = { cookie: coordinator }
   const a = { cookie: auditor }
+  await call('/api/operations', { expected: 401 })
+  await call('/api/operations', { ...p, expected: 403 })
+  await call('/api/operations', { ...a, expected: 403 })
+  const { pending } = (await call('/api/operations', c)).json
+  assert.equal(pending.length, 3)
+  assert.deepEqual(pending.map(row => row.updated), pending.map(row => row.updated).sort())
+  assert.deepEqual(Object.keys(pending[0]).sort(), ['id', 'service', 'updated'])
+  for (const { id } of pending) {
+    assert.equal((await call('/api/referrals/' + id, r)).json.status, 'submitted')
+    await call('/api/referrals/' + id, { cookie: outside, expected: 404 })
+  }
   const id = randomUUID()
   const path = '/api/referrals/' + id
   const form = { id, service: 'cardiology', reason: 'Synthetic follow-up' }
@@ -124,7 +135,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await call(slots + '?referral=' + first, { ...patient, expected: 409 })
   await Promise.all([first, second, third].map(approve))
 
-  const start = new Date(Math.ceil(Date.now() / 1800000) * 1800000 + 86400000 * 9)
+  const start = new Date(Date.now() + 86400000)
+  start.setUTCHours(6, 0, 0, 0)
   const later = new Date(start.valueOf() + 1800000)
   const firstSlot = (await createSlot('cardiology', start.toISOString())).json.id
   const laterSlot = (await createSlot('cardiology', later.toISOString())).json.id
@@ -161,8 +173,11 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(waitlist, patient, { action: 'join', referral: second })
   const waiting = (await call(waitlist, coordinator)).json.rows
   assert.deepEqual(waiting.map(({ referral, available }) => [referral, available]), [[second, 1]])
+  assert.deepEqual((await call('/api/operations', coordinator)).json.scheduling, { upcoming: 0, waiting: 1, matching: 1 })
+  assert.deepEqual((await call('/api/operations', other)).json.scheduling, { upcoming: 0, waiting: 0, matching: 0 })
   assert.equal((await call(waitlist, other)).json.rows.length, 0)
   await post(appointments, coordinator, competing)
+  assert.deepEqual((await call('/api/operations', reviewer)).json.scheduling, { upcoming: 1, waiting: 0, matching: 0 })
   assert.equal((await call(waitlist, patient)).json.rows.length, 0)
   assert.equal((await call(appointments, other)).json.rows.length, 0)
 
