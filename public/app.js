@@ -97,40 +97,60 @@ function language() {
 }
 
 function signIn() {
-  const signin = { failed: 'signInFailed', expired: 'signInExpired', access: 'signInAccess' }[new URLSearchParams(location.search).get('signin')]
+  const errors = { failed: 'signInFailed', expired: 'signInExpired', access: 'signInAccess' }
+  const problem = new URLSearchParams(location.search).get('signin')
+  const signin = Object.hasOwn(errors, problem) ? errors[problem] : null
   app.innerHTML = `
     <div class="sign-layout">
-      <section class="sign-brand">
-        ${brand()}
-        <div class="sign-art" aria-hidden="true"><div class="orbit one"></div><div class="orbit two"></div><div class="orbit three"></div><div class="orbit-center"><span class="mark"></span></div></div>
-        <h1>${t('operations')}</h1>
-        <p>${t('workspace')} · ${t('patientPortal')}</p>
-      </section>
       <main class="sign-panel" id="main" tabindex="-1">
-        <div class="sign-tools">${language()}</div>
+        <header class="sign-header">${brand()}${language()}</header>
         <div class="sign-copy">
-          <span class="eyebrow"><i></i>${session.demo ? t('demo') : t('brandLine')}</span>
-          <h2>${t('workspaceSignIn')}</h2>
+          ${session.demo ? `<span class="demo-pill sign-demo"><i></i>${t('demo')}</span>` : ''}
+          <h1>${t('workspaceSignIn')}</h1>
           <p>${t('signInIntro')}</p>
           ${signin ? `<p class="inline-error" role="alert">${t(signin)}</p>` : ''}
           ${session.demo ? `
-            <form id="demo-form" class="stack">
-              <div class="form-grid">
-                <label>${t('facility')}<select name="facility">${['meridian', 'harbor'].map(id => option(id, t(id), 'meridian')).join('')}</select></label>
-                <label>${t('role')}<select name="role">${['reviewer', 'coordinator', 'auditor', 'patient'].map(id => option(id, t(id), 'reviewer')).join('')}</select></label>
-              </div>
+            <form id="demo-form" class="stack sign-form">
+              <fieldset class="workspace-picker">
+                <legend>${t('chooseWorkspace')}</legend>
+                <div class="workspace-options">
+                  <label><input type="radio" name="audience" value="staff" checked><span>${t('staffWorkspace')}</span></label>
+                  <label><input type="radio" name="audience" value="patient"><span>${t('patientPortal')}</span></label>
+                </div>
+              </fieldset>
+              <label>${t('facility')}<select name="facility">${['meridian', 'harbor'].map(id => option(id, t(id), 'meridian')).join('')}</select></label>
+              <label data-staff-profile>${t('role')}<select name="role">${['reviewer', 'coordinator', 'auditor'].map(id => option(id, t(id), 'reviewer')).join('')}</select></label>
               <button class="button primary" type="submit">${t('demoAccess')}</button>
-              <span class="muted">${t('synthetic')}</span>
-            </form>` : `<form method="post" action="/auth/start"><button class="button primary" type="submit">${t('continue')}</button></form>`}
+              <p class="form-help">${t('demoDataExplanation')}</p>
+            </form>` : `
+            <form method="post" action="/auth/start" class="stack sign-form">
+              <button class="button primary" type="submit">${t('continue')}</button>
+              <p class="form-help">${t('organizationAccount')}</p>
+            </form>`}
         </div>
       </main>
+      <aside class="sign-brand" aria-labelledby="welcome-title">
+        <img class="sign-photo" src="/images/clinical-team.webp" width="1500" height="1000" alt="${t('clinicalTeamAlt')}" fetchpriority="high">
+        <div class="sign-story">
+          <h2 id="welcome-title">${t('signPhotoHeading')}</h2>
+          <p>${t('signPhotoText')}</p>
+        </div>
+      </aside>
     </div>`
-  document.querySelector('#demo-form')?.addEventListener('submit', event => {
+  const demoForm = document.querySelector('#demo-form')
+  demoForm?.addEventListener('change', event => {
+    if (event.target.name !== 'audience') return
+    const patientWorkspace = event.target.value === 'patient'
+    const staffProfile = demoForm.querySelector('[data-staff-profile]')
+    staffProfile.hidden = patientWorkspace
+    staffProfile.querySelector('select').disabled = patientWorkspace
+  })
+  demoForm?.addEventListener('submit', event => {
     event.preventDefault()
     const form = event.currentTarget
-    const values = Object.fromEntries(new FormData(form))
+    const { audience, facility, role } = Object.fromEntries(new FormData(form))
     commit(form, async () => {
-      await request('/auth/demo', values)
+      await request('/auth/demo', { facility, role: audience === 'patient' ? 'patient' : role })
       Object.assign(session, await request('/api/session'))
       history.replaceState(null, '', '/')
       render()
@@ -153,7 +173,9 @@ function shell(route) {
     <div class="layout">
       <aside class="sidebar">
         ${brand()}
-        <nav aria-label="${t('workspace')}">
+        <button type="button" class="button sidebar-menu" id="toggle-navigation" aria-expanded="false"
+          aria-controls="workspace-navigation">${t('workspaceMenu')}</button>
+        <nav id="workspace-navigation" aria-label="${t('workspace')}">
           <div class="nav-group"><span class="nav-label">${t('workspace')}</span>
           ${navItem('overview', route)}${navItem('queue', route, patient() ? 'myReferrals' : 'queue')}
           ${patient() ? navItem('inbox', route) : ''}${navItem('appointments', route)}${navItem('directory', route)}${showExchange() ? navItem('exchange', route) : ''}</div>
@@ -241,27 +263,30 @@ function charts(data) {
 
 async function overviewView() {
   const isPatient = patient()
-  const [data, list, extra] = await Promise.all([
+  const [data, list, extra, appointmentData] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
-    (isPatient ? request('/api/inbox') : loadCatalog()).catch(() => null)
+    (isPatient ? request('/api/inbox') : loadCatalog()).catch(() => null),
+    isPatient ? request('/api/appointments').catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
   const priority = isPatient ? extra?.unread : counts.get('submitted') ?? 0
   const priorityLabel = isPatient ? 'unreadUpdates' : 'submitted'
   const priorityLink = isPatient ? `href="#inbox"` : `href="#queue" data-queue-status="submitted"`
+  const photo = isPatient ? '/images/consultation.webp' : '/images/clinical-team.webp'
   return `
-    <section class="hero">
-      <div>
+    <section class="hero portal-hero">
+      <div class="portal-hero-copy">
         <h2>${t('welcome')}, ${escape(session.user.name.trim().split(/\s+/)[0])}</h2>
         <p>${t(isPatient ? 'patientIntro' : 'staffIntro')}</p>
-        <div class="hero-actions"><a class="button hero-button" href="#queue">${t(isPatient ? 'viewReferrals' : 'openQueue')}</a>
-          ${isPatient ? `<a class="button hero-secondary" href="#directory">${t('browseServices')}</a>` : ''}</div>
+        <div class="hero-actions"><a class="button primary" href="#queue">${t(isPatient ? 'viewReferrals' : 'openQueue')}</a>
+          ${isPatient ? `<a class="button secondary" href="#directory">${t('browseServices')}</a>` : ''}</div>
+        ${priority === undefined ? '' : `<a ${priorityLink} class="hero-priority">
+          <span aria-hidden="true">${isPatient ? '▰' : '◷'}</span><strong>${number(priority)}</strong><span>${t(priorityLabel)}</span>
+        </a>`}
       </div>
-      ${priority === undefined ? '' : `<a ${priorityLink} class="hero-priority">
-        <span class="hero-priority-icon" aria-hidden="true">${isPatient ? '▰' : '◷'}</span>
-        <strong>${number(priority)}</strong><span>${t(priorityLabel)}</span>
-      </a>`}
+      <div class="portal-hero-image"><img src="${photo}" width="${isPatient ? 1280 : 1500}" height="${isPatient ? 640 : 1000}"
+        alt="${t(isPatient ? 'consultationAlt' : 'clinicalTeamAlt')}"></div>
     </section>
     <div class="metrics">
       ${[['total', total, '▤'], ['submitted', counts.get('submitted') ?? 0, '◷'],
@@ -270,11 +295,25 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
           <div><h2>${t(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${isPatient ? inboxUI.summary(extra) : charts(data)}
+    ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(appointmentData)}${inboxUI.summary(extra)}</div>` : charts(data)}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
     </section>
     ${isPatient ? '' : capabilitySummary(extra, true)}`
+}
+
+function nextAppointmentCard(schedule) {
+  const next = schedule?.rows.find(appointment => appointment.status === 'scheduled' &&
+    Date.parse(appointment.starts) > Date.now())
+  return `<section class="card next-appointment">
+    <div class="card-head"><h2>${t('nextAppointment')}</h2></div>
+    <div class="next-appointment-body">
+      ${next ? `<div class="appointment-date"><span aria-hidden="true">▣</span>
+        <div><h3>${t(next.service)}</h3><time datetime="${escape(next.starts)}">${date(next.starts)}</time></div></div>`
+        : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
+      <a class="button secondary" href="#appointments">${t('appointments')}</a>
+    </div>
+  </section>`
 }
 
 async function queueView() {
@@ -699,6 +738,10 @@ app.addEventListener('click', async event => {
       localStorage.setItem('careops-language', lang)
       render()
       document.querySelector('[data-language]').focus()
+    } else if (control.id === 'toggle-navigation') {
+      const expanded = control.getAttribute('aria-expanded') === 'true'
+      control.setAttribute('aria-expanded', String(!expanded))
+      document.querySelector('#workspace-navigation').classList.toggle('nav-open', !expanded)
     } else if (control.id === 'sign-out') {
       control.disabled = true
       try { await request('/api/signout', {}) } finally { control.disabled = false }

@@ -26,6 +26,8 @@ const publicAssets = new Map([
   ['/directory.js', ['directory.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
+  ['/images/clinical-team.webp', ['images/clinical-team.webp', 'image/webp']],
+  ['/images/consultation.webp', ['images/consultation.webp', 'image/webp']],
   ['/capabilities.json', ['capabilities.json', 'application/json']]
 ])
 
@@ -187,7 +189,7 @@ export async function buildServer(env = process.env) {
       const route = url.pathname
       const asset = assets.get(route)
       if (req.method === 'GET' && asset) {
-        res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' })
+        res.writeHead(200, { 'Content-Type': asset[1].startsWith('image/') ? asset[1] : asset[1] + '; charset=utf-8' })
         return res.end(asset[0])
       }
       if (req.method === 'GET' && route === '/healthz') {

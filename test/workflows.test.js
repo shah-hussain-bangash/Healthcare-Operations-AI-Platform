@@ -346,6 +346,18 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.deepEqual(capabilityCoverage(490), { status: 'planned', detail: 'capPlanned', route: undefined })
 })
 
+test('sign-in and portal photo assets are served as WebP', async t => {
+  const { base } = await demoClient(t)
+  for (const name of ['clinical-team', 'consultation']) {
+    const response = await fetch(base + '/images/' + name + '.webp')
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), 'image/webp')
+    const bytes = Buffer.from(await response.arrayBuffer())
+    assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF')
+    assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP')
+  }
+})
+
 test('the capability source PDF is available to signed-in staff', async t => {
   const { login, base } = await demoClient(t)
   const path = base + '/api/capabilities/source'
