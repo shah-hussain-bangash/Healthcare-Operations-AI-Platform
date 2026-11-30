@@ -1,12 +1,13 @@
 import { ar, en } from './copy.js'
 import { capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
+import { facilityDirectory } from './directory.js'
 import { scheduling } from './scheduling.js'
 
 const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
 const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
 const statuses = ['submitted', 'needs_info', 'approved']
-const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷', appointments: '▣', exchange: '⇄' }
+const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷', appointments: '▣', directory: '▤', exchange: '⇄' }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
 let renderId = 0
@@ -154,7 +155,7 @@ function shell(route) {
         <nav aria-label="${t('workspace')}">
           <div class="nav-group"><span class="nav-label">${t('workspace')}</span>
           ${navItem('overview', route)}${navItem('queue', route, patient() ? 'myReferrals' : 'queue')}
-          ${navItem('appointments', route)}${showExchange() ? navItem('exchange', route) : ''}</div>
+          ${navItem('appointments', route)}${navItem('directory', route)}${showExchange() ? navItem('exchange', route) : ''}</div>
           ${patient() ? '' : `<div class="nav-group"><span class="nav-label">${t('portfolio')}</span>${navItem('capabilities', route)}</div>`}
           ${showAudit() ? `<div class="nav-group"><span class="nav-label">${t('security')}</span>${navItem('audit', route)}</div>` : ''}
         </nav>
@@ -248,7 +249,8 @@ async function overviewView() {
       <div><div class="hero-eyebrow"><span></span>${t(patient() ? 'portal' : 'workspace')}</div>
       <h2>${t('welcome')}, ${escape(session.user.name.trim().split(/\s+/)[0])}</h2>
       <p>${t(patient() ? 'patientIntro' : 'staffIntro')}</p>
-      <a class="button hero-button" href="#queue">${t(patient() ? 'viewReferrals' : 'openQueue')}</a></div>
+      <div class="hero-actions"><a class="button hero-button" href="#queue">${t(patient() ? 'viewReferrals' : 'openQueue')}</a>
+        ${patient() ? `<a class="button hero-button" href="#directory">${t('browseServices')}</a>` : ''}</div></div>
       <div class="hero-art" aria-hidden="true"><span class="mark"></span></div>
     </section>
     <div class="metrics">
@@ -350,7 +352,7 @@ async function auditView() {
       ${['event', 'actor', 'reference', 'time'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
       </tr></thead><tbody>${rows.map(row => `<tr>
         <td>${escape(t(row.action))}</td><td>${escape(row.actor)}</td>
-        <td class="ref"><bdi>${row.referral ? '#' + escape(row.referral.slice(0, 8).toUpperCase()) : '—'}</bdi></td>
+        <td class="ref"><bdi>${row.referral ? '#' + escape(row.referral.slice(0, 8).toUpperCase()) : row.service ? escape(t(row.service)) : '—'}</bdi></td>
         <td class="muted">${date(row.occurred)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('noEvents')}</p>`}
       <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
       <span>${t('page')} ${number(auditTrail.length + 1)}</span>
@@ -360,7 +362,9 @@ async function auditView() {
 
 const schedule = scheduling({ t, escape, date, number, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
-const views = { overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view, exchange: exchangeView }
+const directory = facilityDirectory({ t, escape, date, request, modal, commit, notify, render, patient,
+  language: () => lang, frame: () => renderId })
+const views = { overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view, exchange: exchangeView, directory: directory.view }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -372,11 +376,30 @@ function modal(title, html) {
   return dialog
 }
 
-function newReferral() {
+async function newReferral(preselected = '') {
+  const frame = renderId
+  const dialog = modal('newReferral', `<p role="status">${t('loading')}</p>`)
+  let data
+  try {
+    data = await request('/api/directory')
+  } catch (error) {
+    dialog.close()
+    throw error
+  }
+  if (frame !== renderId || !dialog.open) return
+  const available = data.profiles.filter(profile => profile.intakeOpen)
+  if (!available.length) {
+    modal('newReferral', `<p>${t('noOpenServices')}</p><a class="button secondary" href="#directory" data-close-modal>${t('browseServices')}</a>`)
+    return
+  }
   const id = crypto.randomUUID()
-  const dialog = modal('newReferral', `<p class="muted">${t('referralIntro')}</p>
+  modal('newReferral', `
+    <p class="muted">${t('referralIntro')}</p>
+    ${preselected && !available.some(profile => profile.service === preselected)
+      ? `<p class="inline-error" role="alert">${t('service_closed')}</p>` : ''}
     <form id="new-referral" class="stack">
-      <label>${t('service')}<select name="service" required>${option('', t('choose'), '')}${services.map(key => option(key, t(key))).join('')}</select></label>
+      <label>${t('service')}<select name="service" required>${option('', t('choose'), preselected)}
+        ${available.map(({ service }) => option(service, t(service), preselected)).join('')}</select></label>
       <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('submit')}</button>
     </form>`)
@@ -667,7 +690,9 @@ app.addEventListener('click', async event => {
       history.replaceState(null, '', '/')
       render()
     } else if (control.matches('[data-new]')) {
-      newReferral()
+      await newReferral(control.dataset.service)
+    } else if (control.dataset.editService) {
+      await directory.edit(control.dataset.editService)
     } else if (control.dataset.capability) {
       await openCapability(Number(control.dataset.capability))
     } else if (control.dataset.referralExchange) {

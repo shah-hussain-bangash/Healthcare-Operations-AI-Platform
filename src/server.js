@@ -9,6 +9,7 @@ import { auditFeed, exportReferral, getReferral, HttpError, overview, queue, ref
 import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeQueue, exchangeStatus } from './exchange.js'
+import { readDirectory, updateServiceProfile } from './directory.js'
 
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
@@ -20,6 +21,7 @@ const publicAssets = new Map([
   ['/app.js', ['app.js', 'text/javascript']],
   ['/scheduling.js', ['scheduling.js', 'text/javascript']],
   ['/catalog.js', ['catalog.js', 'text/javascript']],
+  ['/directory.js', ['directory.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/capabilities.json', ['capabilities.json', 'application/json']]
@@ -224,6 +226,11 @@ export async function buildServer(env = process.env) {
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
       if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams.get('before')))
+
+      if (route === '/api/directory') {
+        if (req.method === 'GET') return reply(res, 200, readDirectory(db, user))
+        return reply(res, 200, updateServiceProfile(db, user, await body(req)))
+      }
 
       if (route === '/api/appointments') {
         if (req.method === 'GET') return reply(res, 200, listAppointments(db, user, url.searchParams))

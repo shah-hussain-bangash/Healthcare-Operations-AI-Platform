@@ -29,6 +29,15 @@ export function openDatabase(path, mode) {
         CREATE TABLE IF NOT EXISTS facilities (
           id TEXT PRIMARY KEY, name TEXT NOT NULL, patient_system TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS facility_services (
+          facility TEXT NOT NULL REFERENCES facilities(id), service TEXT NOT NULL,
+          intake_open INTEGER NOT NULL CHECK(intake_open IN (0,1)),
+          location_en TEXT NOT NULL, location_ar TEXT NOT NULL,
+          description_en TEXT NOT NULL, description_ar TEXT NOT NULL,
+          access_en TEXT NOT NULL, access_ar TEXT NOT NULL,
+          version INTEGER NOT NULL CHECK(version>0), updated TEXT NOT NULL,
+          PRIMARY KEY(facility,service)
+        );
         CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY, issuer TEXT NOT NULL, subject TEXT NOT NULL,
           facility TEXT NOT NULL REFERENCES facilities(id), name TEXT NOT NULL,
@@ -96,7 +105,7 @@ export function openDatabase(path, mode) {
         CREATE INDEX IF NOT EXISTS referral_delivery_queue ON referral_deliveries(recipient,updated DESC,referral);
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
-          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL
+          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT
         );
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
         CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
@@ -104,6 +113,9 @@ export function openDatabase(path, mode) {
         CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
         BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
       `)
+      if (!db.prepare('PRAGMA table_info(audit)').all().some(column => column.name === 'service')) {
+        db.exec('ALTER TABLE audit ADD COLUMN service TEXT')
+      }
       const instance = db.prepare('SELECT mode FROM instance').get()
       if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
       if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)
@@ -115,9 +127,9 @@ export function openDatabase(path, mode) {
   return db
 }
 
-export function audit(db, user, action, referral = null) {
-  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred) VALUES(?,?,?,?,?)')
-    .run(user.facility, user.id, action, referral, new Date().toISOString())
+export function audit(db, user, action, referral = null, service = null) {
+  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred,service) VALUES(?,?,?,?,?,?)')
+    .run(user.facility, user.id, action, referral, new Date().toISOString(), service)
 }
 
 export function seedDemo(db) {
@@ -143,6 +155,20 @@ export function seedDemo(db) {
             .run(randomUUID(), id, `${id}-patient`, service, 'Synthetic referral for a specialty appointment.',
               status, status === 'needs_info' ? 'Please confirm the referring clinic and preferred time of day.' : '', created, created)
         }
+      }
+      const directory = [
+        ['cardiology', 'Heart and circulation referrals.', 'إحالات أمراض القلب والدورة الدموية.'],
+        ['orthopedics', 'Referrals for bone, joint, and movement concerns.', 'إحالات مشاكل العظام والمفاصل والحركة.'],
+        ['neurology', 'Referrals for concerns involving the nervous system.', 'إحالات مشاكل الجهاز العصبي.'],
+        ['endocrinology', 'Referrals for concerns involving hormones and metabolism.', 'إحالات مشاكل الهرمونات والتمثيل الغذائي.'],
+        ['general', 'General medicine referrals and follow-up.', 'إحالات الطب العام والمتابعة.']
+      ]
+      const addProfile = db.prepare(`INSERT OR IGNORE INTO facility_services
+        VALUES(?,?,1,?,?,?,?,?,?,1,?)`)
+      for (const [service, descriptionEn, descriptionAr] of directory) {
+        addProfile.run(id, service, 'Outpatient reception', 'استقبال العيادات الخارجية', descriptionEn, descriptionAr,
+          'Ask the reception desk about step-free access or assistance.', 'اسأل موظفي الاستقبال عن سهولة الوصول أو المساعدة.',
+          new Date().toISOString())
       }
       const day = new Date()
       day.setUTCHours(8, 0, 0, 0)

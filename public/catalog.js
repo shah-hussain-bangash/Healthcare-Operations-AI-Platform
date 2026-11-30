@@ -4,11 +4,12 @@ export const coverageStates = ['supported', 'partial', 'planned']
 const implemented = new Map([
   [1, ['partial', 'capFacility', 'overview']],
   [2, ['supported', 'capIdentity']],
-  [4, ['partial', 'capServices', 'overview']],
+  [4, ['partial', 'capServices', 'directory']],
   [5, ['partial', 'capConsent', 'queue']],
   [8, ['partial', 'capFhir', 'exchange']],
   [13, ['partial', 'capRetries', 'exchange']],
   [16, ['partial', 'capPatientPortal']],
+  [17, ['partial', 'capDiscovery', 'directory']],
   [20, ['partial', 'capReferrals', 'queue']],
   [22, ['partial', 'capInfoRequests', 'queue']],
   [23, ['partial', 'capReview', 'queue']],
