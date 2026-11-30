@@ -1,1962 +1,2452 @@
 [
   {
     "id": 1,
-    "title": "Multi-Facility Organization and Tenant Management"
+    "title": "Multi-Facility Organization and Tenant Management",
+    "page": 1
   },
   {
     "id": 2,
-    "title": "Workforce Identity, Single Sign-On, and Role-Based Access"
+    "title": "Workforce Identity, Single Sign-On, and Role-Based Access",
+    "page": 1
   },
   {
     "id": 3,
-    "title": "Patient Identity Matching and Duplicate Record Resolution"
+    "title": "Patient Identity Matching and Duplicate Record Resolution",
+    "page": 1
   },
   {
     "id": 4,
-    "title": "Provider, Facility, and Service Directory"
+    "title": "Provider, Facility, and Service Directory",
+    "page": 1
   },
   {
     "id": 5,
-    "title": "Patient Consent and Data-Sharing Permissions"
+    "title": "Patient Consent and Data-Sharing Permissions",
+    "page": 1
   },
   {
     "id": 6,
-    "title": "Authorized Emergency Access and Review"
+    "title": "Authorized Emergency Access and Review",
+    "page": 1
   },
   {
     "id": 7,
-    "title": "Electronic Health Record Integration"
+    "title": "Electronic Health Record Integration",
+    "page": 1
   },
   {
     "id": 8,
-    "title": "HL7 FHIR and HL7 v2 Data Exchange"
+    "title": "HL7 FHIR and HL7 v2 Data Exchange",
+    "page": 1
   },
   {
     "id": 9,
-    "title": "Medical Imaging and Laboratory System Integration"
+    "title": "Medical Imaging and Laboratory System Integration",
+    "page": 1
   },
   {
     "id": 10,
-    "title": "Clinical Terminology and Code Mapping"
+    "title": "Clinical Terminology and Code Mapping",
+    "page": 1
   },
   {
     "id": 11,
-    "title": "Arabic–English Document and Speech Processing"
+    "title": "Arabic–English Document and Speech Processing",
+    "page": 1
   },
   {
     "id": 12,
-    "title": "Health Data Validation, Quality Monitoring, and Provenance"
+    "title": "Health Data Validation, Quality Monitoring, and Provenance",
+    "page": 1
   },
   {
     "id": 13,
-    "title": "Message Delivery, Safe Retries, and Duplicate Prevention"
+    "title": "Message Delivery, Safe Retries, and Duplicate Prevention",
+    "page": 1
   },
   {
     "id": 14,
-    "title": "Privacy-Preserving Data De-Identification"
+    "title": "Privacy-Preserving Data De-Identification",
+    "page": 1
   },
   {
     "id": 15,
-    "title": "Health Data Retention, Residency, and Lifecycle Management"
+    "title": "Health Data Retention, Residency, and Lifecycle Management",
+    "page": 1
   },
   {
     "id": 16,
-    "title": "Bilingual Patient Portal and Mobile Access"
+    "title": "Bilingual Patient Portal and Mobile Access",
+    "page": 1
   },
   {
     "id": 17,
-    "title": "Accessible Patient Navigation and Service Discovery"
+    "title": "Accessible Patient Navigation and Service Discovery",
+    "page": 1
   },
   {
     "id": 18,
-    "title": "Multilingual Patient Education and Approved Content Retrieval"
+    "title": "Multilingual Patient Education and Approved Content Retrieval",
+    "page": 1
   },
   {
     "id": 19,
-    "title": "Digital Patient Registration and Demographic Verification"
+    "title": "Digital Patient Registration and Demographic Verification",
+    "page": 1
   },
   {
     "id": 20,
-    "title": "Referral Intake from Portals, Documents, and Connected Systems"
+    "title": "Referral Intake from Portals, Documents, and Connected Systems",
+    "page": 1
   },
   {
     "id": 21,
-    "title": "AI Referral Document Extraction with Source Citations"
+    "title": "AI Referral Document Extraction with Source Citations",
+    "page": 1
   },
   {
     "id": 22,
-    "title": "Referral Completeness Checks and Missing Information Requests"
+    "title": "Referral Completeness Checks and Missing Information Requests",
+    "page": 1
   },
   {
     "id": 23,
-    "title": "Staff Review, Correction, and Approval"
+    "title": "Staff Review, Correction, and Approval",
+    "page": 1
   },
   {
     "id": 24,
-    "title": "Referral Routing by Service, Location, and Availability"
+    "title": "Referral Routing by Service, Location, and Availability",
+    "page": 1
   },
   {
     "id": 25,
-    "title": "Clinician-Reviewed Referral Prioritization"
+    "title": "Clinician-Reviewed Referral Prioritization",
+    "page": 1
   },
   {
     "id": 26,
-    "title": "Referral Delivery, Acknowledgment, and Status Tracking"
+    "title": "Referral Delivery, Acknowledgment, and Status Tracking",
+    "page": 1
   },
   {
     "id": 27,
-    "title": "Appointment Booking, Rescheduling, and Cancellation"
+    "title": "Appointment Booking, Rescheduling, and Cancellation",
+    "page": 1
   },
   {
     "id": 28,
-    "title": "Waitlist Matching and Appointment Slot Recovery"
+    "title": "Waitlist Matching and Appointment Slot Recovery",
+    "page": 1
   },
   {
     "id": 29,
-    "title": "Appointment Reminders and No-Show Risk Forecasting"
+    "title": "Appointment Reminders and No-Show Risk Forecasting",
+    "page": 1
   },
   {
     "id": 30,
-    "title": "Insurance Eligibility and Benefits Verification"
+    "title": "Insurance Eligibility and Benefits Verification",
+    "page": 1
   },
   {
     "id": 31,
-    "title": "Prior Authorization Document Assembly and Status Tracking"
+    "title": "Prior Authorization Document Assembly and Status Tracking",
+    "page": 1
   },
   {
     "id": 32,
-    "title": "Telehealth Intake, Scheduling, and Staff Handoff"
+    "title": "Telehealth Intake, Scheduling, and Staff Handoff",
+    "page": 1
   },
   {
     "id": 33,
-    "title": "Patient Transport, Interpreter, and Accessibility Coordination"
+    "title": "Patient Transport, Interpreter, and Accessibility Coordination",
+    "page": 1
   },
   {
     "id": 34,
-    "title": "Pre-Visit Chart Summaries with Source References"
+    "title": "Pre-Visit Chart Summaries with Source References",
+    "page": 1
   },
   {
     "id": 35,
-    "title": "Clinician-Reviewed Ambient Visit Documentation"
+    "title": "Clinician-Reviewed Ambient Visit Documentation",
+    "page": 1
   },
   {
     "id": 36,
-    "title": "Clinical Note Structuring and Coding Suggestions"
+    "title": "Clinical Note Structuring and Coding Suggestions",
+    "page": 1
   },
   {
     "id": 37,
-    "title": "Problem List and Medical History Reconciliation"
+    "title": "Problem List and Medical History Reconciliation",
+    "page": 1
   },
   {
     "id": 38,
-    "title": "Medication and Allergy Reconciliation"
+    "title": "Medication and Allergy Reconciliation",
+    "page": 1
   },
   {
     "id": 39,
-    "title": "Clinician-Reviewed Symptom Intake and Triage Support"
+    "title": "Clinician-Reviewed Symptom Intake and Triage Support",
+    "page": 1
   },
   {
     "id": 40,
-    "title": "Clinical Guideline Retrieval with Evidence Citations"
+    "title": "Clinical Guideline Retrieval with Evidence Citations",
+    "page": 1
   },
   {
     "id": 41,
-    "title": "Clinician-Reviewed Differential Diagnosis Support"
+    "title": "Clinician-Reviewed Differential Diagnosis Support",
+    "page": 1
   },
   {
     "id": 42,
-    "title": "Laboratory and Imaging Order Appropriateness Review"
+    "title": "Laboratory and Imaging Order Appropriateness Review",
+    "page": 1
   },
   {
     "id": 43,
-    "title": "Duplicate Test and Imaging Order Detection"
+    "title": "Duplicate Test and Imaging Order Detection",
+    "page": 1
   },
   {
     "id": 44,
-    "title": "Diagnostic Order, Specimen, and Result Tracking"
+    "title": "Diagnostic Order, Specimen, and Result Tracking",
+    "page": 1
   },
   {
     "id": 45,
-    "title": "Laboratory Result Trend Summarization"
+    "title": "Laboratory Result Trend Summarization",
+    "page": 1
   },
   {
     "id": 46,
-    "title": "Critical Result Notification and Acknowledgment Tracking"
+    "title": "Critical Result Notification and Acknowledgment Tracking",
+    "page": 1
   },
   {
     "id": 47,
-    "title": "Clinician-Reviewed Imaging Worklist Prioritization"
+    "title": "Clinician-Reviewed Imaging Worklist Prioritization",
+    "page": 1
   },
   {
     "id": 48,
-    "title": "Clinician-Reviewed Imaging and Pathology Report Drafting"
+    "title": "Clinician-Reviewed Imaging and Pathology Report Drafting",
+    "page": 1
   },
   {
     "id": 49,
-    "title": "Clinician-Reviewed Risk Scoring and Deterioration Alerts"
+    "title": "Clinician-Reviewed Risk Scoring and Deterioration Alerts",
+    "page": 1
   },
   {
     "id": 50,
-    "title": "Clinician-Reviewed Treatment Plan Drafting"
+    "title": "Clinician-Reviewed Treatment Plan Drafting",
+    "page": 2
   },
   {
     "id": 51,
-    "title": "Order Set and Care Pathway Recommendations"
+    "title": "Order Set and Care Pathway Recommendations",
+    "page": 2
   },
   {
     "id": 52,
-    "title": "Clinical Note Review, Sign-Off, and Amendment Tracking"
+    "title": "Clinical Note Review, Sign-Off, and Amendment Tracking",
+    "page": 2
   },
   {
     "id": 53,
-    "title": "Nursing Handoff Summarization"
+    "title": "Nursing Handoff Summarization",
+    "page": 2
   },
   {
     "id": 54,
-    "title": "Nursing Task Prioritization and Escalation"
+    "title": "Nursing Task Prioritization and Escalation",
+    "page": 2
   },
   {
     "id": 55,
-    "title": "Admission, Transfer, and Discharge Coordination"
+    "title": "Admission, Transfer, and Discharge Coordination",
+    "page": 2
   },
   {
     "id": 56,
-    "title": "Inpatient Care Plan Tracking"
+    "title": "Inpatient Care Plan Tracking",
+    "page": 2
   },
   {
     "id": 57,
-    "title": "Medication Interaction and Allergy Safety Checks"
+    "title": "Medication Interaction and Allergy Safety Checks",
+    "page": 2
   },
   {
     "id": 58,
-    "title": "Pharmacist-Reviewed Dose and Formulary Checks"
+    "title": "Pharmacist-Reviewed Dose and Formulary Checks",
+    "page": 2
   },
   {
     "id": 59,
-    "title": "Medication Order Verification and Dispensing Workflow"
+    "title": "Medication Order Verification and Dispensing Workflow",
+    "page": 2
   },
   {
     "id": 60,
-    "title": "Medication Administration Verification"
+    "title": "Medication Administration Verification",
+    "page": 2
   },
   {
     "id": 61,
-    "title": "Adverse Drug Event Detection and Review"
+    "title": "Adverse Drug Event Detection and Review",
+    "page": 2
   },
   {
     "id": 62,
-    "title": "Antimicrobial Stewardship Review Support"
+    "title": "Antimicrobial Stewardship Review Support",
+    "page": 2
   },
   {
     "id": 63,
-    "title": "Clinician-Reviewed Fall and Pressure Injury Risk Assessment"
+    "title": "Clinician-Reviewed Fall and Pressure Injury Risk Assessment",
+    "page": 2
   },
   {
     "id": 64,
-    "title": "Infection Prevention and Healthcare-Associated Infection Surveillance"
+    "title": "Infection Prevention and Healthcare-Associated Infection Surveillance",
+    "page": 2
   },
   {
     "id": 65,
-    "title": "Isolation Capacity and Patient Placement Coordination"
+    "title": "Isolation Capacity and Patient Placement Coordination",
+    "page": 2
   },
   {
     "id": 66,
-    "title": "Multidisciplinary Rounds Preparation and Action Tracking"
+    "title": "Multidisciplinary Rounds Preparation and Action Tracking",
+    "page": 2
   },
   {
     "id": 67,
-    "title": "Procedure Scheduling and Preoperative Readiness Checks"
+    "title": "Procedure Scheduling and Preoperative Readiness Checks",
+    "page": 2
   },
   {
     "id": 68,
-    "title": "Operating Room Turnover and Case Duration Forecasting"
+    "title": "Operating Room Turnover and Case Duration Forecasting",
+    "page": 2
   },
   {
     "id": 69,
-    "title": "Blood Product Inventory and Transfusion Workflow Support"
+    "title": "Blood Product Inventory and Transfusion Workflow Support",
+    "page": 2
   },
   {
     "id": 70,
-    "title": "Discharge Readiness and Barrier Tracking"
+    "title": "Discharge Readiness and Barrier Tracking",
+    "page": 2
   },
   {
     "id": 71,
-    "title": "Clinician-Reviewed Discharge Summary Drafting"
+    "title": "Clinician-Reviewed Discharge Summary Drafting",
+    "page": 2
   },
   {
     "id": 72,
-    "title": "Bilingual Discharge and Patient Education Materials"
+    "title": "Bilingual Discharge and Patient Education Materials",
+    "page": 2
   },
   {
     "id": 73,
-    "title": "Discharge Medication Reconciliation"
+    "title": "Discharge Medication Reconciliation",
+    "page": 2
   },
   {
     "id": 74,
-    "title": "Post-Discharge Appointment and Referral Coordination"
+    "title": "Post-Discharge Appointment and Referral Coordination",
+    "page": 2
   },
   {
     "id": 75,
-    "title": "Home Health and Rehabilitation Handoffs"
+    "title": "Home Health and Rehabilitation Handoffs",
+    "page": 2
   },
   {
     "id": 76,
-    "title": "Remote Patient Monitoring and Trend Summarization"
+    "title": "Remote Patient Monitoring and Trend Summarization",
+    "page": 2
   },
   {
     "id": 77,
-    "title": "Staff-Reviewed Remote Monitoring Alerts"
+    "title": "Staff-Reviewed Remote Monitoring Alerts",
+    "page": 2
   },
   {
     "id": 78,
-    "title": "Chronic Disease Follow-Up and Care Gap Detection"
+    "title": "Chronic Disease Follow-Up and Care Gap Detection",
+    "page": 2
   },
   {
     "id": 79,
-    "title": "Medication Adherence and Refill Outreach"
+    "title": "Medication Adherence and Refill Outreach",
+    "page": 2
   },
   {
     "id": 80,
-    "title": "Readmission Risk Review and Follow-Up Prioritization"
+    "title": "Readmission Risk Review and Follow-Up Prioritization",
+    "page": 2
   },
   {
     "id": 81,
-    "title": "Behavioral Health Screening and Staff Handoff"
+    "title": "Behavioral Health Screening and Staff Handoff",
+    "page": 2
   },
   {
     "id": 82,
-    "title": "Preventive Screening and Immunization Outreach"
+    "title": "Preventive Screening and Immunization Outreach",
+    "page": 2
   },
   {
     "id": 83,
-    "title": "Patient-Reported Outcomes and Experience Analysis"
+    "title": "Patient-Reported Outcomes and Experience Analysis",
+    "page": 2
   },
   {
     "id": 84,
-    "title": "Community Resource and Social Support Referrals"
+    "title": "Community Resource and Social Support Referrals",
+    "page": 2
   },
   {
     "id": 85,
-    "title": "Palliative and Supportive Care Coordination"
+    "title": "Palliative and Supportive Care Coordination",
+    "page": 2
   },
   {
     "id": 86,
-    "title": "Emergency Department Demand and Wait-Time Forecasting"
+    "title": "Emergency Department Demand and Wait-Time Forecasting",
+    "page": 2
   },
   {
     "id": 87,
-    "title": "Hospital Bed Occupancy and Capacity Forecasting"
+    "title": "Hospital Bed Occupancy and Capacity Forecasting",
+    "page": 2
   },
   {
     "id": 88,
-    "title": "Patient Flow Bottleneck Detection"
+    "title": "Patient Flow Bottleneck Detection",
+    "page": 2
   },
   {
     "id": 89,
-    "title": "Staff Demand Forecasting and Shift Scheduling"
+    "title": "Staff Demand Forecasting and Shift Scheduling",
+    "page": 2
   },
   {
     "id": 90,
-    "title": "Workforce Credentialing and Coverage Verification"
+    "title": "Workforce Credentialing and Coverage Verification",
+    "page": 2
   },
   {
     "id": 91,
-    "title": "Operating Theatre, Diagnostic Suite, and Clinic Capacity Planning"
+    "title": "Operating Theatre, Diagnostic Suite, and Clinic Capacity Planning",
+    "page": 2
   },
   {
     "id": 92,
-    "title": "Emergency Surge Capacity Simulation"
+    "title": "Emergency Surge Capacity Simulation",
+    "page": 2
   },
   {
     "id": 93,
-    "title": "Ambulance Arrival and Handover Coordination"
+    "title": "Ambulance Arrival and Handover Coordination",
+    "page": 2
   },
   {
     "id": 94,
-    "title": "Patient Transport and Transfer Scheduling"
+    "title": "Patient Transport and Transfer Scheduling",
+    "page": 2
   },
   {
     "id": 95,
-    "title": "Medical Equipment Availability and Utilization Tracking"
+    "title": "Medical Equipment Availability and Utilization Tracking",
+    "page": 2
   },
   {
     "id": 96,
-    "title": "Medical Equipment Predictive Maintenance"
+    "title": "Medical Equipment Predictive Maintenance",
+    "page": 2
   },
   {
     "id": 97,
-    "title": "Pharmacy and Medical Supply Demand Forecasting"
+    "title": "Pharmacy and Medical Supply Demand Forecasting",
+    "page": 2
   },
   {
     "id": 98,
-    "title": "Inventory Replenishment and Stockout Prevention"
+    "title": "Inventory Replenishment and Stockout Prevention",
+    "page": 2
   },
   {
     "id": 99,
-    "title": "Lot Traceability, Expiry Detection, and Recall Management"
+    "title": "Lot Traceability, Expiry Detection, and Recall Management",
+    "page": 3
   },
   {
     "id": 100,
-    "title": "Cold Chain Monitoring and Exception Routing"
+    "title": "Cold Chain Monitoring and Exception Routing",
+    "page": 3
   },
   {
     "id": 101,
-    "title": "Procurement Spend and Supplier Performance Analysis"
+    "title": "Procurement Spend and Supplier Performance Analysis",
+    "page": 3
   },
   {
     "id": 102,
-    "title": "Facilities, Cleaning, and Sterile Instrument Turnaround Coordination"
+    "title": "Facilities, Cleaning, and Sterile Instrument Turnaround Coordination",
+    "page": 3
   },
   {
     "id": 103,
-    "title": "Clinical Coding and Documentation Review"
+    "title": "Clinical Coding and Documentation Review",
+    "page": 3
   },
   {
     "id": 104,
-    "title": "Charge Capture and Billing Reconciliation"
+    "title": "Charge Capture and Billing Reconciliation",
+    "page": 3
   },
   {
     "id": 105,
-    "title": "Claims Completeness and Submission Validation"
+    "title": "Claims Completeness and Submission Validation",
+    "page": 3
   },
   {
     "id": 106,
-    "title": "Claim Denial Prediction and Root-Cause Analysis"
+    "title": "Claim Denial Prediction and Root-Cause Analysis",
+    "page": 3
   },
   {
     "id": 107,
-    "title": "Claim Appeal Evidence Assembly and Drafting"
+    "title": "Claim Appeal Evidence Assembly and Drafting",
+    "page": 3
   },
   {
     "id": 108,
-    "title": "Payment Posting and Remittance Reconciliation"
+    "title": "Payment Posting and Remittance Reconciliation",
+    "page": 3
   },
   {
     "id": 109,
-    "title": "Underpayment and Contract Variance Detection"
+    "title": "Underpayment and Contract Variance Detection",
+    "page": 3
   },
   {
     "id": 110,
-    "title": "Fraud, Waste, and Abuse Detection for Investigator Review"
+    "title": "Fraud, Waste, and Abuse Detection for Investigator Review",
+    "page": 3
   },
   {
     "id": 111,
-    "title": "Patient Estimate and Billing Inquiry Assistance"
+    "title": "Patient Estimate and Billing Inquiry Assistance",
+    "page": 3
   },
   {
     "id": 112,
-    "title": "Contract and Payer Policy Document Intelligence"
+    "title": "Contract and Payer Policy Document Intelligence",
+    "page": 3
   },
   {
     "id": 113,
-    "title": "Administrative Inbox and Work Queue Routing"
+    "title": "Administrative Inbox and Work Queue Routing",
+    "page": 3
   },
   {
     "id": 114,
-    "title": "Financial Forecasting and Service-Line Cost Analysis"
+    "title": "Financial Forecasting and Service-Line Cost Analysis",
+    "page": 3
   },
   {
     "id": 115,
-    "title": "Patient Safety Incident Intake and Classification"
+    "title": "Patient Safety Incident Intake and Classification",
+    "page": 3
   },
   {
     "id": 116,
-    "title": "Near-Miss and Recurring Failure Pattern Detection"
+    "title": "Near-Miss and Recurring Failure Pattern Detection",
+    "page": 3
   },
   {
     "id": 117,
-    "title": "Patient Complaint Analysis and Resolution Tracking"
+    "title": "Patient Complaint Analysis and Resolution Tracking",
+    "page": 3
   },
   {
     "id": 118,
-    "title": "Quality Measure Calculation and Evidence Collection"
+    "title": "Quality Measure Calculation and Evidence Collection",
+    "page": 3
   },
   {
     "id": 119,
-    "title": "Clinical Audit Sampling and Corrective Action Tracking"
+    "title": "Clinical Audit Sampling and Corrective Action Tracking",
+    "page": 3
   },
   {
     "id": 120,
-    "title": "Health Equity and Service Access Gap Analysis"
+    "title": "Health Equity and Service Access Gap Analysis",
+    "page": 3
   },
   {
     "id": 121,
-    "title": "Population Health Risk Stratification"
+    "title": "Population Health Risk Stratification",
+    "page": 3
   },
   {
     "id": 122,
-    "title": "Public Health Trend Detection and Surveillance Reporting"
+    "title": "Public Health Trend Detection and Surveillance Reporting",
+    "page": 3
   },
   {
     "id": 123,
-    "title": "Community Service Demand and Prevention Planning"
+    "title": "Community Service Demand and Prevention Planning",
+    "page": 3
   },
   {
     "id": 124,
-    "title": "Clinical Registry and Outcomes Reporting"
+    "title": "Clinical Registry and Outcomes Reporting",
+    "page": 3
   },
   {
     "id": 125,
-    "title": "Governed Research Cohort Discovery and Feasibility Analysis"
+    "title": "Governed Research Cohort Discovery and Feasibility Analysis",
+    "page": 3
   },
   {
     "id": 126,
-    "title": "Clinician-Reviewed Clinical Trial Matching"
+    "title": "Clinician-Reviewed Clinical Trial Matching",
+    "page": 3
   },
   {
     "id": 127,
-    "title": "Medical Literature Search and Evidence Synthesis"
+    "title": "Medical Literature Search and Evidence Synthesis",
+    "page": 3
   },
   {
     "id": 128,
-    "title": "Synthetic Patient Simulation and Staff Training"
+    "title": "Synthetic Patient Simulation and Staff Training",
+    "page": 3
   },
   {
     "id": 129,
-    "title": "AI Use-Case Inventory and Clinical Risk Classification"
+    "title": "AI Use-Case Inventory and Clinical Risk Classification",
+    "page": 3
   },
   {
     "id": 130,
-    "title": "Staff Approval Policies and Manual Workflow Fallback"
+    "title": "Staff Approval Policies and Manual Workflow Fallback",
+    "page": 3
   },
   {
     "id": 131,
-    "title": "Permission-Aware Retrieval and Source Citations"
+    "title": "Permission-Aware Retrieval and Source Citations",
+    "page": 3
   },
   {
     "id": 132,
-    "title": "AI Output Validation and Low-Confidence Escalation"
+    "title": "AI Output Validation and Low-Confidence Escalation",
+    "page": 3
   },
   {
     "id": 133,
-    "title": "Sensitive Data Redaction and Authorized Model Routing"
+    "title": "Sensitive Data Redaction and Authorized Model Routing",
+    "page": 3
   },
   {
     "id": 134,
-    "title": "AI Prompt Injection and Data Leakage Detection"
+    "title": "AI Prompt Injection and Data Leakage Detection",
+    "page": 3
   },
   {
     "id": 135,
-    "title": "Arabic–English Model Evaluation and Regression Testing"
+    "title": "Arabic–English Model Evaluation and Regression Testing",
+    "page": 3
   },
   {
     "id": 136,
-    "title": "Clinical Validation and Safety Release Approval"
+    "title": "Clinical Validation and Safety Release Approval",
+    "page": 3
   },
   {
     "id": 137,
-    "title": "Model Versioning and Reproducible Release Evidence"
+    "title": "Model Versioning and Reproducible Release Evidence",
+    "page": 3
   },
   {
     "id": 138,
-    "title": "Staged Deployment, Feature Flags, and Rollback"
+    "title": "Staged Deployment, Feature Flags, and Rollback",
+    "page": 3
   },
   {
     "id": 139,
-    "title": "Runtime Model Drift and Performance Monitoring"
+    "title": "Runtime Model Drift and Performance Monitoring",
+    "page": 3
   },
   {
     "id": 140,
-    "title": "Bias, Accessibility, and Patient Subgroup Evaluation"
+    "title": "Bias, Accessibility, and Patient Subgroup Evaluation",
+    "page": 3
   },
   {
     "id": 141,
-    "title": "Audit Logging and Investigation Traceability"
+    "title": "Audit Logging and Investigation Traceability",
+    "page": 3
   },
   {
     "id": 142,
-    "title": "Encryption, Secrets Management, and Access Review"
+    "title": "Encryption, Secrets Management, and Access Review",
+    "page": 3
   },
   {
     "id": 143,
-    "title": "Integration Health Monitoring and Failed Message Recovery"
+    "title": "Integration Health Monitoring and Failed Message Recovery",
+    "page": 3
   },
   {
     "id": 144,
-    "title": "AI Incident Reporting and Response"
+    "title": "AI Incident Reporting and Response",
+    "page": 3
   },
   {
     "id": 145,
-    "title": "Backup, Restore Testing, and Disaster Recovery"
+    "title": "Backup, Restore Testing, and Disaster Recovery",
+    "page": 3
   },
   {
     "id": 146,
-    "title": "Availability, Latency, and Cost Monitoring"
+    "title": "Availability, Latency, and Cost Monitoring",
+    "page": 3
   },
   {
     "id": 147,
-    "title": "Vulnerability Management and Security Update Tracking"
+    "title": "Vulnerability Management and Security Update Tracking",
+    "page": 3
   },
   {
     "id": 148,
-    "title": "Clinical, Operational, and Financial Outcomes Monitoring"
+    "title": "Clinical, Operational, and Financial Outcomes Monitoring",
+    "page": 4
   },
   {
     "id": 149,
-    "title": "Patient Proxy, Guardian, and Caregiver Access Management"
+    "title": "Patient Proxy, Guardian, and Caregiver Access Management",
+    "page": 4
   },
   {
     "id": 150,
-    "title": "Patient Identity Merge Reversal and Record Correction"
+    "title": "Patient Identity Merge Reversal and Record Correction",
+    "page": 4
   },
   {
     "id": 151,
-    "title": "Patient Record Access, Download, and Release of Information"
+    "title": "Patient Record Access, Download, and Release of Information",
+    "page": 4
   },
   {
     "id": 152,
-    "title": "Sensitive Record Segmentation and Purpose-of-Use Controls"
+    "title": "Sensitive Record Segmentation and Purpose-of-Use Controls",
+    "page": 4
   },
   {
     "id": 153,
-    "title": "Consent Withdrawal and Downstream Permission Revocation"
+    "title": "Consent Withdrawal and Downstream Permission Revocation",
+    "page": 4
   },
   {
     "id": 154,
-    "title": "Patient Communication Preferences and Contact Verification"
+    "title": "Patient Communication Preferences and Contact Verification",
+    "page": 4
   },
   {
     "id": 155,
-    "title": "Secure Patient–Care Team Messaging"
+    "title": "Secure Patient–Care Team Messaging",
+    "page": 4
   },
   {
     "id": 156,
-    "title": "Antenatal Care and Maternal Follow-Up Tracking"
+    "title": "Antenatal Care and Maternal Follow-Up Tracking",
+    "page": 4
   },
   {
     "id": 157,
-    "title": "Fetal Monitoring Review and Escalation"
+    "title": "Fetal Monitoring Review and Escalation",
+    "page": 4
   },
   {
     "id": 158,
-    "title": "Postpartum Care and Follow-Up Coordination"
+    "title": "Postpartum Care and Follow-Up Coordination",
+    "page": 4
   },
   {
     "id": 159,
-    "title": "Newborn Screening Follow-Up and Result Tracking"
+    "title": "Newborn Screening Follow-Up and Result Tracking",
+    "page": 4
   },
   {
     "id": 160,
-    "title": "Neonatal Intensive Care Handoff and Transfer Coordination"
+    "title": "Neonatal Intensive Care Handoff and Transfer Coordination",
+    "page": 4
   },
   {
     "id": 161,
-    "title": "Pediatric Growth and Development Surveillance"
+    "title": "Pediatric Growth and Development Surveillance",
+    "page": 4
   },
   {
     "id": 162,
-    "title": "Pediatric Weight-Based Medication Safety Review"
+    "title": "Pediatric Weight-Based Medication Safety Review",
+    "page": 4
   },
   {
     "id": 163,
-    "title": "Adolescent Confidential Care Workflow"
+    "title": "Adolescent Confidential Care Workflow",
+    "page": 4
   },
   {
     "id": 164,
-    "title": "Geriatric Frailty and Functional Decline Review"
+    "title": "Geriatric Frailty and Functional Decline Review",
+    "page": 4
   },
   {
     "id": 165,
-    "title": "Dementia Care and Caregiver Coordination"
+    "title": "Dementia Care and Caregiver Coordination",
+    "page": 4
   },
   {
     "id": 166,
-    "title": "Behavioral Health Care Plan and Crisis Handoff Tracking"
+    "title": "Behavioral Health Care Plan and Crisis Handoff Tracking",
+    "page": 4
   },
   {
     "id": 167,
-    "title": "Substance Use Treatment Referral and Follow-Up"
+    "title": "Substance Use Treatment Referral and Follow-Up",
+    "page": 4
   },
   {
     "id": 168,
-    "title": "Oncology Staging Documentation and Tumor Board Preparation"
+    "title": "Oncology Staging Documentation and Tumor Board Preparation",
+    "page": 4
   },
   {
     "id": 169,
-    "title": "Chemotherapy Protocol Verification and Infusion Scheduling"
+    "title": "Chemotherapy Protocol Verification and Infusion Scheduling",
+    "page": 4
   },
   {
     "id": 170,
-    "title": "Cancer Survivorship and Surveillance Planning"
+    "title": "Cancer Survivorship and Surveillance Planning",
+    "page": 4
   },
   {
     "id": 171,
-    "title": "Dialysis Scheduling and Missed Session Follow-Up"
+    "title": "Dialysis Scheduling and Missed Session Follow-Up",
+    "page": 4
   },
   {
     "id": 172,
-    "title": "Transplant Evaluation, Waitlist, and Follow-Up Coordination"
+    "title": "Transplant Evaluation, Waitlist, and Follow-Up Coordination",
+    "page": 4
   },
   {
     "id": 173,
-    "title": "Stroke Pathway Timing and Transfer Coordination"
+    "title": "Stroke Pathway Timing and Transfer Coordination",
+    "page": 4
   },
   {
     "id": 174,
-    "title": "Cardiac Rehabilitation Enrollment and Progress Tracking"
+    "title": "Cardiac Rehabilitation Enrollment and Progress Tracking",
+    "page": 4
   },
   {
     "id": 175,
-    "title": "Wound Progress Documentation and Clinician Review"
+    "title": "Wound Progress Documentation and Clinician Review",
+    "page": 4
   },
   {
     "id": 176,
-    "title": "Dental Treatment Plan and Follow-Up Coordination"
+    "title": "Dental Treatment Plan and Follow-Up Coordination",
+    "page": 4
   },
   {
     "id": 177,
-    "title": "Vision Screening and Ophthalmology Referral Tracking"
+    "title": "Vision Screening and Ophthalmology Referral Tracking",
+    "page": 4
   },
   {
     "id": 178,
-    "title": "Genetic Counseling Referral and Clinician-Reviewed Report Summarization"
+    "title": "Genetic Counseling Referral and Clinician-Reviewed Report Summarization",
+    "page": 4
   },
   {
     "id": 179,
-    "title": "Rare Disease Referral and Specialist Case Coordination"
+    "title": "Rare Disease Referral and Specialist Case Coordination",
+    "page": 4
   },
   {
     "id": 180,
-    "title": "Occupational Health Screening and Return-to-Work Coordination"
+    "title": "Occupational Health Screening and Return-to-Work Coordination",
+    "page": 4
   },
   {
     "id": 181,
-    "title": "Laboratory Specimen Labeling and Chain-of-Custody Verification"
+    "title": "Laboratory Specimen Labeling and Chain-of-Custody Verification",
+    "page": 4
   },
   {
     "id": 182,
-    "title": "Laboratory Sample Rejection and Recollection Management"
+    "title": "Laboratory Sample Rejection and Recollection Management",
+    "page": 4
   },
   {
     "id": 183,
-    "title": "Laboratory Instrument Quality Control and Exception Review"
+    "title": "Laboratory Instrument Quality Control and Exception Review",
+    "page": 4
   },
   {
     "id": 184,
-    "title": "Radiology Image Quality Review and Repeat Scan Analysis"
+    "title": "Radiology Image Quality Review and Repeat Scan Analysis",
+    "page": 4
   },
   {
     "id": 185,
-    "title": "Incidental Imaging Finding Follow-Up Tracking"
+    "title": "Incidental Imaging Finding Follow-Up Tracking",
+    "page": 4
   },
   {
     "id": 186,
-    "title": "Diagnostic Result Discrepancy Review and Amendment Notification"
+    "title": "Diagnostic Result Discrepancy Review and Amendment Notification",
+    "page": 4
   },
   {
     "id": 187,
-    "title": "Procedure Consent and Surgical Safety Checklist Verification"
+    "title": "Procedure Consent and Surgical Safety Checklist Verification",
+    "page": 4
   },
   {
     "id": 188,
-    "title": "Anesthesia Readiness and Post-Anesthesia Recovery Tracking"
+    "title": "Anesthesia Readiness and Post-Anesthesia Recovery Tracking",
+    "page": 4
   },
   {
     "id": 189,
-    "title": "Intensive Care Alarm Prioritization and Alarm Burden Analysis"
+    "title": "Intensive Care Alarm Prioritization and Alarm Burden Analysis",
+    "page": 4
   },
   {
     "id": 190,
-    "title": "Medical Device Telemetry Integration and Data Gap Detection"
+    "title": "Medical Device Telemetry Integration and Data Gap Detection",
+    "page": 4
   },
   {
     "id": 191,
-    "title": "Infusion Pump and Medication Order Reconciliation"
+    "title": "Infusion Pump and Medication Order Reconciliation",
+    "page": 4
   },
   {
     "id": 192,
-    "title": "Code Blue Event Documentation and Debrief Analytics"
+    "title": "Code Blue Event Documentation and Debrief Analytics",
+    "page": 4
   },
   {
     "id": 193,
-    "title": "Blood Product Crossmatch and Bedside Verification"
+    "title": "Blood Product Crossmatch and Bedside Verification",
+    "page": 4
   },
   {
     "id": 194,
-    "title": "Rehabilitation Progress and Functional Outcome Monitoring"
+    "title": "Rehabilitation Progress and Functional Outcome Monitoring",
+    "page": 4
   },
   {
     "id": 195,
-    "title": "Cross-Facility Referral Leakage and Unmet Demand Analysis"
+    "title": "Cross-Facility Referral Leakage and Unmet Demand Analysis",
+    "page": 4
   },
   {
     "id": 196,
-    "title": "Network-Wide Emergency Diversion and Load Balancing"
+    "title": "Network-Wide Emergency Diversion and Load Balancing",
+    "page": 4
   },
   {
     "id": 197,
-    "title": "Specialist eConsult Routing and Response Tracking"
+    "title": "Specialist eConsult Routing and Response Tracking",
+    "page": 5
   },
   {
     "id": 198,
-    "title": "Rural and Mobile Clinic Deployment Planning"
+    "title": "Rural and Mobile Clinic Deployment Planning",
+    "page": 5
   },
   {
     "id": 199,
-    "title": "Interpreter Demand Forecasting and Translation Quality Review"
+    "title": "Interpreter Demand Forecasting and Translation Quality Review",
+    "page": 5
   },
   {
     "id": 200,
-    "title": "Digital Access and Communication Barrier Detection"
+    "title": "Digital Access and Communication Barrier Detection",
+    "page": 5
   },
   {
     "id": 201,
-    "title": "Patient Navigation for Financial Assistance and Coverage Enrollment"
+    "title": "Patient Navigation for Financial Assistance and Coverage Enrollment",
+    "page": 5
   },
   {
     "id": 202,
-    "title": "Communicable Disease Case Reporting and Follow-Up Coordination"
+    "title": "Communicable Disease Case Reporting and Follow-Up Coordination",
+    "page": 5
   },
   {
     "id": 203,
-    "title": "Immunization Registry Reconciliation and Coverage Gap Analysis"
+    "title": "Immunization Registry Reconciliation and Coverage Gap Analysis",
+    "page": 5
   },
   {
     "id": 204,
-    "title": "Environmental Health and Heat-Related Demand Forecasting"
+    "title": "Environmental Health and Heat-Related Demand Forecasting",
+    "page": 5
   },
   {
     "id": 205,
-    "title": "Mass Casualty Patient Tracking and Family Reunification Coordination"
+    "title": "Mass Casualty Patient Tracking and Family Reunification Coordination",
+    "page": 5
   },
   {
     "id": 206,
-    "title": "Disaster Continuity and Essential Service Prioritization"
+    "title": "Disaster Continuity and Essential Service Prioritization",
+    "page": 5
   },
   {
     "id": 207,
-    "title": "Home Medical Equipment Delivery and Service Coordination"
+    "title": "Home Medical Equipment Delivery and Service Coordination",
+    "page": 5
   },
   {
     "id": 208,
-    "title": "Research Consent and Data Use Authorization Management"
+    "title": "Research Consent and Data Use Authorization Management",
+    "page": 5
   },
   {
     "id": 209,
-    "title": "Research Dataset Lineage and Reproducible Analysis"
+    "title": "Research Dataset Lineage and Reproducible Analysis",
+    "page": 5
   },
   {
     "id": 210,
-    "title": "Privacy-Preserving Multisite Analytics"
+    "title": "Privacy-Preserving Multisite Analytics",
+    "page": 5
   },
   {
     "id": 211,
-    "title": "Clinical Trial Visit Scheduling and Retention Support"
+    "title": "Clinical Trial Visit Scheduling and Retention Support",
+    "page": 5
   },
   {
     "id": 212,
-    "title": "Research Adverse Event Documentation and Reporting Support"
+    "title": "Research Adverse Event Documentation and Reporting Support",
+    "page": 5
   },
   {
     "id": 213,
-    "title": "Real-World Evidence and Post-Market Safety Analysis"
+    "title": "Real-World Evidence and Post-Market Safety Analysis",
+    "page": 5
   },
   {
     "id": 214,
-    "title": "Clinical Pathway Adherence and Variation Analysis"
+    "title": "Clinical Pathway Adherence and Variation Analysis",
+    "page": 5
   },
   {
     "id": 215,
-    "title": "Quality Improvement Experiment Tracking"
+    "title": "Quality Improvement Experiment Tracking",
+    "page": 5
   },
   {
     "id": 216,
-    "title": "Care Delivery Simulation and Policy Scenario Testing"
+    "title": "Care Delivery Simulation and Policy Scenario Testing",
+    "page": 5
   },
   {
     "id": 217,
-    "title": "Staff Competency Assessment and Personalized Training"
+    "title": "Staff Competency Assessment and Personalized Training",
+    "page": 5
   },
   {
     "id": 218,
-    "title": "Clinical Downtime Mode and Reconciliation After Recovery"
+    "title": "Clinical Downtime Mode and Reconciliation After Recovery",
+    "page": 5
   },
   {
     "id": 219,
-    "title": "Offline Data Capture and Conflict Resolution"
+    "title": "Offline Data Capture and Conflict Resolution",
+    "page": 5
   },
   {
     "id": 220,
-    "title": "Cross-Tenant Data Isolation Verification"
+    "title": "Cross-Tenant Data Isolation Verification",
+    "page": 5
   },
   {
     "id": 221,
-    "title": "Service Account Identity and Credential Rotation"
+    "title": "Service Account Identity and Credential Rotation",
+    "page": 5
   },
   {
     "id": 222,
-    "title": "Third-Party Vendor and Model Risk Management"
+    "title": "Third-Party Vendor and Model Risk Management",
+    "page": 5
   },
   {
     "id": 223,
-    "title": "Data Processing Inventory and Regulatory Evidence Management"
+    "title": "Data Processing Inventory and Regulatory Evidence Management",
+    "page": 5
   },
   {
     "id": 224,
-    "title": "Patient Data Break-Glass Access Monitoring"
+    "title": "Patient Data Break-Glass Access Monitoring",
+    "page": 5
   },
   {
     "id": 225,
-    "title": "Audit Log Integrity and Retention Verification"
+    "title": "Audit Log Integrity and Retention Verification",
+    "page": 5
   },
   {
     "id": 226,
-    "title": "Integration Contract Testing and Interface Version Management"
+    "title": "Integration Contract Testing and Interface Version Management",
+    "page": 5
   },
   {
     "id": 227,
-    "title": "Schema Migration Safety and Historical Data Compatibility"
+    "title": "Schema Migration Safety and Historical Data Compatibility",
+    "page": 5
   },
   {
     "id": 228,
-    "title": "Model Provider Failover and Graceful Service Degradation"
+    "title": "Model Provider Failover and Graceful Service Degradation",
+    "page": 5
   },
   {
     "id": 229,
-    "title": "AI Output Correction, Retraction, and Downstream Notification"
+    "title": "AI Output Correction, Retraction, and Downstream Notification",
+    "page": 5
   },
   {
     "id": 230,
-    "title": "Model Retirement and Historical Decision Reproducibility"
+    "title": "Model Retirement and Historical Decision Reproducibility",
+    "page": 5
   },
   {
     "id": 231,
-    "title": "Data Pipeline Backfill and Replay Verification"
+    "title": "Data Pipeline Backfill and Replay Verification",
+    "page": 5
   },
   {
     "id": 232,
-    "title": "Care Workflow Ownership and Escalation Management"
+    "title": "Care Workflow Ownership and Escalation Management",
+    "page": 5
   },
   {
     "id": 233,
-    "title": "Availability Objectives and Capacity Load Testing"
+    "title": "Availability Objectives and Capacity Load Testing",
+    "page": 5
   },
   {
     "id": 234,
-    "title": "Healthcare Software Supply Chain Integrity"
+    "title": "Healthcare Software Supply Chain Integrity",
+    "page": 5
   },
   {
     "id": 235,
-    "title": "Accessibility Conformance Testing and Remediation Tracking"
+    "title": "Accessibility Conformance Testing and Remediation Tracking",
+    "page": 5
   },
   {
     "id": 236,
-    "title": "Change Approval and Clinical Workflow Release Readiness"
+    "title": "Change Approval and Clinical Workflow Release Readiness",
+    "page": 5
   },
   {
     "id": 237,
-    "title": "Patient Safety Hazard Register and Control Verification"
+    "title": "Patient Safety Hazard Register and Control Verification",
+    "page": 5
   },
   {
     "id": 238,
-    "title": "Post-Deployment Clinical Safety Surveillance"
+    "title": "Post-Deployment Clinical Safety Surveillance",
+    "page": 5
   },
   {
     "id": 239,
-    "title": "Clinician-Reviewed ECG Rhythm Analysis"
+    "title": "Clinician-Reviewed ECG Rhythm Analysis",
+    "page": 5
   },
   {
     "id": 240,
-    "title": "Clinician-Reviewed Electroencephalogram Event Detection"
+    "title": "Clinician-Reviewed Electroencephalogram Event Detection",
+    "page": 5
   },
   {
     "id": 241,
-    "title": "Clinician-Reviewed Sleep Study Scoring"
+    "title": "Clinician-Reviewed Sleep Study Scoring",
+    "page": 5
   },
   {
     "id": 242,
-    "title": "Clinician-Reviewed Pulmonary Function Test Interpretation"
+    "title": "Clinician-Reviewed Pulmonary Function Test Interpretation",
+    "page": 5
   },
   {
     "id": 243,
-    "title": "Clinician-Reviewed Diabetic Retinopathy Image Screening"
+    "title": "Clinician-Reviewed Diabetic Retinopathy Image Screening",
+    "page": 5
   },
   {
     "id": 244,
-    "title": "Clinician-Reviewed Digital Pathology Slide Region Highlighting"
+    "title": "Clinician-Reviewed Digital Pathology Slide Region Highlighting",
+    "page": 5
   },
   {
     "id": 245,
-    "title": "Clinician-Reviewed Tumor Measurement Across Serial Imaging"
+    "title": "Clinician-Reviewed Tumor Measurement Across Serial Imaging",
+    "page": 5
   },
   {
     "id": 246,
-    "title": "Clinician-Reviewed Radiation Treatment Contouring"
+    "title": "Clinician-Reviewed Radiation Treatment Contouring",
+    "page": 6
   },
   {
     "id": 247,
-    "title": "Clinician-Reviewed Speech and Swallowing Assessment"
+    "title": "Clinician-Reviewed Speech and Swallowing Assessment",
+    "page": 6
   },
   {
     "id": 248,
-    "title": "Clinician-Reviewed Gait and Movement Assessment"
+    "title": "Clinician-Reviewed Gait and Movement Assessment",
+    "page": 6
   },
   {
     "id": 249,
-    "title": "Clinician-Reviewed Prosthetic and Orthotic Fit Assessment"
+    "title": "Clinician-Reviewed Prosthetic and Orthotic Fit Assessment",
+    "page": 6
   },
   {
     "id": 250,
-    "title": "Clinician-Reviewed Longitudinal Pain and Function Assessment"
+    "title": "Clinician-Reviewed Longitudinal Pain and Function Assessment",
+    "page": 6
   },
   {
     "id": 251,
-    "title": "Plain-Language Explanation of Clinician-Approved Test Results"
+    "title": "Plain-Language Explanation of Clinician-Approved Test Results",
+    "page": 6
   },
   {
     "id": 252,
-    "title": "Patient Question and Concern Extraction Before Visits"
+    "title": "Patient Question and Concern Extraction Before Visits",
+    "page": 6
   },
   {
     "id": 253,
-    "title": "Teach-Back Assessment of Discharge Understanding"
+    "title": "Teach-Back Assessment of Discharge Understanding",
+    "page": 6
   },
   {
     "id": 254,
-    "title": "Shared Decision Aid Personalization Using Approved Content"
+    "title": "Shared Decision Aid Personalization Using Approved Content",
+    "page": 6
   },
   {
     "id": 255,
-    "title": "Patient Goals and Care Preferences Extraction"
+    "title": "Patient Goals and Care Preferences Extraction",
+    "page": 6
   },
   {
     "id": 256,
-    "title": "Advance Care Planning Document Retrieval and Conflict Flagging"
+    "title": "Advance Care Planning Document Retrieval and Conflict Flagging",
+    "page": 6
   },
   {
     "id": 257,
-    "title": "Patient–Clinician Message Urgency Classification for Staff Review"
+    "title": "Patient–Clinician Message Urgency Classification for Staff Review",
+    "page": 6
   },
   {
     "id": 258,
-    "title": "Patient Portal Message Drafting with Record Citations"
+    "title": "Patient Portal Message Drafting with Record Citations",
+    "page": 6
   },
   {
     "id": 259,
-    "title": "Patient Feedback Translation and Theme Detection"
+    "title": "Patient Feedback Translation and Theme Detection",
+    "page": 6
   },
   {
     "id": 260,
-    "title": "Unreviewed Diagnostic Result Detection Across Facilities"
+    "title": "Unreviewed Diagnostic Result Detection Across Facilities",
+    "page": 6
   },
   {
     "id": 261,
-    "title": "Referral-to-Completed-Visit Discrepancy Detection"
+    "title": "Referral-to-Completed-Visit Discrepancy Detection",
+    "page": 6
   },
   {
     "id": 262,
-    "title": "Clinical Documentation Contradiction Detection"
+    "title": "Clinical Documentation Contradiction Detection",
+    "page": 6
   },
   {
     "id": 263,
-    "title": "Stale or Superseded Clinical Information Detection"
+    "title": "Stale or Superseded Clinical Information Detection",
+    "page": 6
   },
   {
     "id": 264,
-    "title": "Cross-Facility Medication Exposure and Duplicate Therapy Detection"
+    "title": "Cross-Facility Medication Exposure and Duplicate Therapy Detection",
+    "page": 6
   },
   {
     "id": 265,
-    "title": "Care Plan Conflict Detection Across Specialties"
+    "title": "Care Plan Conflict Detection Across Specialties",
+    "page": 6
   },
   {
     "id": 266,
-    "title": "Unresolved External Consultation Recommendation Detection"
+    "title": "Unresolved External Consultation Recommendation Detection",
+    "page": 6
   },
   {
     "id": 267,
-    "title": "Incomplete Treatment Course Detection"
+    "title": "Incomplete Treatment Course Detection",
+    "page": 6
   },
   {
     "id": 268,
-    "title": "Unassigned Care Task Ownership Detection"
+    "title": "Unassigned Care Task Ownership Detection",
+    "page": 6
   },
   {
     "id": 269,
-    "title": "Clinical Record Unit and Reference Range Anomaly Detection"
+    "title": "Clinical Record Unit and Reference Range Anomaly Detection",
+    "page": 6
   },
   {
     "id": 270,
-    "title": "Staff Work Queue Aging and Backlog Forecasting"
+    "title": "Staff Work Queue Aging and Backlog Forecasting",
+    "page": 6
   },
   {
     "id": 271,
-    "title": "Care Team Documentation Burden Analysis"
+    "title": "Care Team Documentation Burden Analysis",
+    "page": 6
   },
   {
     "id": 272,
-    "title": "Clinical Alert Fatigue and Low-Value Alert Detection"
+    "title": "Clinical Alert Fatigue and Low-Value Alert Detection",
+    "page": 6
   },
   {
     "id": 273,
-    "title": "Workflow Process Mining from Healthcare Event Logs"
+    "title": "Workflow Process Mining from Healthcare Event Logs",
+    "page": 6
   },
   {
     "id": 274,
-    "title": "Cross-Facility Service Capacity and Referral Demand Matching"
+    "title": "Cross-Facility Service Capacity and Referral Demand Matching",
+    "page": 6
   },
   {
     "id": 275,
-    "title": "Laboratory Reagent Consumption and Instrument Bottleneck Forecasting"
+    "title": "Laboratory Reagent Consumption and Instrument Bottleneck Forecasting",
+    "page": 6
   },
   {
     "id": 276,
-    "title": "Medical Device Recall-to-Patient Exposure Matching"
+    "title": "Medical Device Recall-to-Patient Exposure Matching",
+    "page": 6
   },
   {
     "id": 277,
-    "title": "Operating Room Supply Preference Card Optimization"
+    "title": "Operating Room Supply Preference Card Optimization",
+    "page": 6
   },
   {
     "id": 278,
-    "title": "Patient Care Delay Attribution and Bottleneck Explanation"
+    "title": "Patient Care Delay Attribution and Bottleneck Explanation",
+    "page": 6
   },
   {
     "id": 279,
-    "title": "Health Service Expansion and Facility Location Modeling"
+    "title": "Health Service Expansion and Facility Location Modeling",
+    "page": 6
   },
   {
     "id": 280,
-    "title": "Clinical Trial Eligibility Criteria Structuring"
+    "title": "Clinical Trial Eligibility Criteria Structuring",
+    "page": 6
   },
   {
     "id": 281,
-    "title": "Clinician-Reviewed Trial Screening Exclusion Explanation"
+    "title": "Clinician-Reviewed Trial Screening Exclusion Explanation",
+    "page": 6
   },
   {
     "id": 282,
-    "title": "Clinical Trial Protocol Deviation Detection"
+    "title": "Clinical Trial Protocol Deviation Detection",
+    "page": 6
   },
   {
     "id": 283,
-    "title": "Observational Study Cohort Balance and Missingness Assessment"
+    "title": "Observational Study Cohort Balance and Missingness Assessment",
+    "page": 6
   },
   {
     "id": 284,
-    "title": "Clinical Evidence Surveillance and Guideline Change Detection"
+    "title": "Clinical Evidence Surveillance and Guideline Change Detection",
+    "page": 6
   },
   {
     "id": 285,
-    "title": "Medication Safety Signal Detection from Adverse Event Reports"
+    "title": "Medication Safety Signal Detection from Adverse Event Reports",
+    "page": 6
   },
   {
     "id": 286,
-    "title": "Clinical Model Performance Evaluation Across Hospitals"
+    "title": "Clinical Model Performance Evaluation Across Hospitals",
+    "page": 6
   },
   {
     "id": 287,
-    "title": "Prospective Shadow-Mode Evaluation of Clinical AI"
+    "title": "Prospective Shadow-Mode Evaluation of Clinical AI",
+    "page": 6
   },
   {
     "id": 288,
-    "title": "Clinical AI Override and Disagreement Analysis"
+    "title": "Clinical AI Override and Disagreement Analysis",
+    "page": 6
   },
   {
     "id": 289,
-    "title": "Automation Bias and Human Reliance Testing"
+    "title": "Automation Bias and Human Reliance Testing",
+    "page": 6
   },
   {
     "id": 290,
-    "title": "Evaluation Dataset Contamination and Duplicate Case Detection"
+    "title": "Evaluation Dataset Contamination and Duplicate Case Detection",
+    "page": 6
   },
   {
     "id": 291,
-    "title": "Clinical AI Confidence Calibration and Abstention Evaluation"
+    "title": "Clinical AI Confidence Calibration and Abstention Evaluation",
+    "page": 6
   },
   {
     "id": 292,
-    "title": "Model Performance Reassessment After Workflow or Population Changes"
+    "title": "Model Performance Reassessment After Workflow or Population Changes",
+    "page": 6
   },
   {
     "id": 293,
-    "title": "Arabic Dialect Recognition for Patient Voice Intake"
+    "title": "Arabic Dialect Recognition for Patient Voice Intake",
+    "page": 6
   },
   {
     "id": 294,
-    "title": "Arabic–English Code-Switching Recognition in Clinical Conversations"
+    "title": "Arabic–English Code-Switching Recognition in Clinical Conversations",
+    "page": 6
   },
   {
     "id": 295,
-    "title": "Real-Time Captioning for Telehealth Consultations"
+    "title": "Real-Time Captioning for Telehealth Consultations",
+    "page": 7
   },
   {
     "id": 296,
-    "title": "Speaker Attribution in Multi-Person Clinical Conversations"
+    "title": "Speaker Attribution in Multi-Person Clinical Conversations",
+    "page": 7
   },
   {
     "id": 297,
-    "title": "Accessible Form Completion Through Voice and Text"
+    "title": "Accessible Form Completion Through Voice and Text",
+    "page": 7
   },
   {
     "id": 298,
-    "title": "Health Literacy Adaptation of Clinician-Approved Materials"
+    "title": "Health Literacy Adaptation of Clinician-Approved Materials",
+    "page": 7
   },
   {
     "id": 299,
-    "title": "Patient Outreach Channel and Timing Optimization"
+    "title": "Patient Outreach Channel and Timing Optimization",
+    "page": 7
   },
   {
     "id": 300,
-    "title": "Home Care Support Needs Extraction from Patient Narratives"
+    "title": "Home Care Support Needs Extraction from Patient Narratives",
+    "page": 7
   },
   {
     "id": 301,
-    "title": "Clinician-Reviewed Continuous Glucose Pattern Analysis"
+    "title": "Clinician-Reviewed Continuous Glucose Pattern Analysis",
+    "page": 7
   },
   {
     "id": 302,
-    "title": "Clinician-Reviewed Heart Failure Home Monitoring Trend Analysis"
+    "title": "Clinician-Reviewed Heart Failure Home Monitoring Trend Analysis",
+    "page": 7
   },
   {
     "id": 303,
-    "title": "Clinician-Reviewed Asthma Inhaler Use and Symptom Pattern Analysis"
+    "title": "Clinician-Reviewed Asthma Inhaler Use and Symptom Pattern Analysis",
+    "page": 7
   },
   {
     "id": 304,
-    "title": "Clinician-Reviewed Multiple Sclerosis Progression Summarization"
+    "title": "Clinician-Reviewed Multiple Sclerosis Progression Summarization",
+    "page": 7
   },
   {
     "id": 305,
-    "title": "Clinician-Reviewed Medication Side-Effect Pattern Extraction"
+    "title": "Clinician-Reviewed Medication Side-Effect Pattern Extraction",
+    "page": 7
   },
   {
     "id": 306,
-    "title": "Clinician-Reviewed Hearing Test Pattern Analysis"
+    "title": "Clinician-Reviewed Hearing Test Pattern Analysis",
+    "page": 7
   },
   {
     "id": 307,
-    "title": "Clinician-Reviewed Dermatology Image Quality and Change Assessment"
+    "title": "Clinician-Reviewed Dermatology Image Quality and Change Assessment",
+    "page": 7
   },
   {
     "id": 308,
-    "title": "Clinician-Reviewed Postoperative Recovery Trajectory Analysis"
+    "title": "Clinician-Reviewed Postoperative Recovery Trajectory Analysis",
+    "page": 7
   },
   {
     "id": 309,
-    "title": "Mixed-Document Packet Segmentation and Classification"
+    "title": "Mixed-Document Packet Segmentation and Classification",
+    "page": 7
   },
   {
     "id": 310,
-    "title": "Handwritten Clinical Field Transcription for Staff Review"
+    "title": "Handwritten Clinical Field Transcription for Staff Review",
+    "page": 7
   },
   {
     "id": 311,
-    "title": "Medical Table and Chart Extraction with Source References"
+    "title": "Medical Table and Chart Extraction with Source References",
+    "page": 7
   },
   {
     "id": 312,
-    "title": "Referral Attachment-to-Order Matching"
+    "title": "Referral Attachment-to-Order Matching",
+    "page": 7
   },
   {
     "id": 313,
-    "title": "Wrong-Patient and Wrong-Side Imaging Consistency Checks"
+    "title": "Wrong-Patient and Wrong-Side Imaging Consistency Checks",
+    "page": 7
   },
   {
     "id": 314,
-    "title": "Imaging Protocol Deviation Detection"
+    "title": "Imaging Protocol Deviation Detection",
+    "page": 7
   },
   {
     "id": 315,
-    "title": "Bedside Device Signal Artifact Detection"
+    "title": "Bedside Device Signal Artifact Detection",
+    "page": 7
   },
   {
     "id": 316,
-    "title": "Wearable Sensor Reliability and Non-Wear Detection"
+    "title": "Wearable Sensor Reliability and Non-Wear Detection",
+    "page": 7
   },
   {
     "id": 317,
-    "title": "Cross-Facility Redistribution of Surplus and Near-Expiry Supplies"
+    "title": "Cross-Facility Redistribution of Surplus and Near-Expiry Supplies",
+    "page": 7
   },
   {
     "id": 318,
-    "title": "Medical Equipment Replacement and Lifecycle Forecasting"
+    "title": "Medical Equipment Replacement and Lifecycle Forecasting",
+    "page": 7
   },
   {
     "id": 319,
-    "title": "Hospital Energy Demand and Efficiency Forecasting"
+    "title": "Hospital Energy Demand and Efficiency Forecasting",
+    "page": 7
   },
   {
     "id": 320,
-    "title": "Medical Waste Segregation and Volume Anomaly Detection"
+    "title": "Medical Waste Segregation and Volume Anomaly Detection",
+    "page": 7
   },
   {
     "id": 321,
-    "title": "Emergency Exercise Debrief and Readiness Gap Analysis"
+    "title": "Emergency Exercise Debrief and Readiness Gap Analysis",
+    "page": 7
   },
   {
     "id": 322,
-    "title": "Mass Vaccination Site, Staffing, and Appointment Optimization"
+    "title": "Mass Vaccination Site, Staffing, and Appointment Optimization",
+    "page": 7
   },
   {
     "id": 323,
-    "title": "Ambulance Deployment and Response-Time Optimization"
+    "title": "Ambulance Deployment and Response-Time Optimization",
+    "page": 7
   },
   {
     "id": 324,
-    "title": "Medical Translation Meaning and Dosage Consistency Evaluation"
+    "title": "Medical Translation Meaning and Dosage Consistency Evaluation",
+    "page": 7
   },
   {
     "id": 325,
-    "title": "Clinical Audio Transcription Error Detection for Medication and Dose Names"
+    "title": "Clinical Audio Transcription Error Detection for Medication and Dose Names",
+    "page": 7
   },
   {
     "id": 326,
-    "title": "Clinical Citation Accuracy and Evidence Support Verification"
+    "title": "Clinical Citation Accuracy and Evidence Support Verification",
+    "page": 7
   },
   {
     "id": 327,
-    "title": "Approved Patient Education Content Freshness and Conflict Detection"
+    "title": "Approved Patient Education Content Freshness and Conflict Detection",
+    "page": 7
   },
   {
     "id": 328,
-    "title": "Clinical Guideline Update Impact Analysis Across Existing Workflows"
+    "title": "Clinical Guideline Update Impact Analysis Across Existing Workflows",
+    "page": 7
   },
   {
     "id": 329,
-    "title": "AI Failure Pattern Clustering from Staff Feedback and Corrections"
+    "title": "AI Failure Pattern Clustering from Staff Feedback and Corrections",
+    "page": 7
   },
   {
     "id": 330,
-    "title": "Active Learning Prioritization for Clinician Annotation"
+    "title": "Active Learning Prioritization for Clinician Annotation",
+    "page": 7
   },
   {
     "id": 331,
-    "title": "AI and Manual Workflow Cost-Effectiveness Evaluation"
+    "title": "AI and Manual Workflow Cost-Effectiveness Evaluation",
+    "page": 7
   },
   {
     "id": 332,
-    "title": "Clinical AI Model Comparison by Language, Facility, and Care Setting"
+    "title": "Clinical AI Model Comparison by Language, Facility, and Care Setting",
+    "page": 7
   },
   {
     "id": 333,
-    "title": "Clinician-Reviewed Fetal Ultrasound Measurement Assistance"
+    "title": "Clinician-Reviewed Fetal Ultrasound Measurement Assistance",
+    "page": 7
   },
   {
     "id": 334,
-    "title": "Clinician-Reviewed Bone Age Estimation from Radiographs"
+    "title": "Clinician-Reviewed Bone Age Estimation from Radiographs",
+    "page": 7
   },
   {
     "id": 335,
-    "title": "Clinician-Reviewed Fracture Detection on Emergency Radiographs"
+    "title": "Clinician-Reviewed Fracture Detection on Emergency Radiographs",
+    "page": 7
   },
   {
     "id": 336,
-    "title": "Clinician-Reviewed Polyp Detection During Colonoscopy"
+    "title": "Clinician-Reviewed Polyp Detection During Colonoscopy",
+    "page": 7
   },
   {
     "id": 337,
-    "title": "Clinician-Reviewed Echocardiogram Measurement Assistance"
+    "title": "Clinician-Reviewed Echocardiogram Measurement Assistance",
+    "page": 7
   },
   {
     "id": 338,
-    "title": "Clinician-Reviewed Pressure Ulcer Image Measurement"
+    "title": "Clinician-Reviewed Pressure Ulcer Image Measurement",
+    "page": 7
   },
   {
     "id": 339,
-    "title": "Dietitian-Reviewed Malnutrition Risk and Intake Analysis"
+    "title": "Dietitian-Reviewed Malnutrition Risk and Intake Analysis",
+    "page": 7
   },
   {
     "id": 340,
-    "title": "Clinician-Reviewed Prosthesis Alignment Analysis from Gait Data"
+    "title": "Clinician-Reviewed Prosthesis Alignment Analysis from Gait Data",
+    "page": 7
   },
   {
     "id": 341,
-    "title": "Caregiver Burden Signal Detection for Social Work Review"
+    "title": "Caregiver Burden Signal Detection for Social Work Review",
+    "page": 7
   },
   {
     "id": 342,
-    "title": "Transportation and Affordability Barrier Detection in Patient Messages"
+    "title": "Transportation and Affordability Barrier Detection in Patient Messages",
+    "page": 7
   },
   {
     "id": 343,
-    "title": "Patient Appointment Matching by Language and Accessibility Needs"
+    "title": "Patient Appointment Matching by Language and Accessibility Needs",
+    "page": 7
   },
   {
     "id": 344,
-    "title": "Discrepancy Detection Between Recorded Care Preferences and Active Orders"
+    "title": "Discrepancy Detection Between Recorded Care Preferences and Active Orders",
+    "page": 8
   },
   {
     "id": 345,
-    "title": "Staff-Reviewed Follow-Up Question Generation for Patient-Reported Symptoms"
+    "title": "Staff-Reviewed Follow-Up Question Generation for Patient-Reported Symptoms",
+    "page": 8
   },
   {
     "id": 346,
-    "title": "Caregiver Instruction Personalization from Approved Care Plans"
+    "title": "Caregiver Instruction Personalization from Approved Care Plans",
+    "page": 8
   },
   {
     "id": 347,
-    "title": "Cross-Hospital Transfer Demand and Receiving-Capacity Forecasting"
+    "title": "Cross-Hospital Transfer Demand and Receiving-Capacity Forecasting",
+    "page": 8
   },
   {
     "id": 348,
-    "title": "Specialty Clinic Appointment Mix Optimization"
+    "title": "Specialty Clinic Appointment Mix Optimization",
+    "page": 8
   },
   {
     "id": 349,
-    "title": "Surgical Cancellation Risk Prediction from Readiness Gaps"
+    "title": "Surgical Cancellation Risk Prediction from Readiness Gaps",
+    "page": 8
   },
   {
     "id": 350,
-    "title": "Expected Discharge Date Forecasting for Bed Planning"
+    "title": "Expected Discharge Date Forecasting for Bed Planning",
+    "page": 8
   },
   {
     "id": 351,
-    "title": "Outpatient Diagnostic Slot Allocation by Urgency and Travel Burden"
+    "title": "Outpatient Diagnostic Slot Allocation by Urgency and Travel Burden",
+    "page": 8
   },
   {
     "id": 352,
-    "title": "Health Service Disruption Impact Forecasting"
+    "title": "Health Service Disruption Impact Forecasting",
+    "page": 8
   },
   {
     "id": 353,
-    "title": "Medical Supply Substitution Screening for Procurement Review"
+    "title": "Medical Supply Substitution Screening for Procurement Review",
+    "page": 8
   },
   {
     "id": 354,
-    "title": "Healthcare Referral Network Bottleneck Simulation"
+    "title": "Healthcare Referral Network Bottleneck Simulation",
+    "page": 8
   },
   {
     "id": 355,
-    "title": "Historical Electronic Health Record Migration Mapping Assistance"
+    "title": "Historical Electronic Health Record Migration Mapping Assistance",
+    "page": 8
   },
   {
     "id": 356,
-    "title": "Cross-Facility Clinical Code Mapping Drift Detection"
+    "title": "Cross-Facility Clinical Code Mapping Drift Detection",
+    "page": 8
   },
   {
     "id": 357,
-    "title": "Patient Cohort Representativeness Assessment"
+    "title": "Patient Cohort Representativeness Assessment",
+    "page": 8
   },
   {
     "id": 358,
-    "title": "Healthcare Program Budget Impact Simulation"
+    "title": "Healthcare Program Budget Impact Simulation",
+    "page": 8
   },
   {
     "id": 359,
-    "title": "Healthcare Intervention Effect Estimation from Observational Data"
+    "title": "Healthcare Intervention Effect Estimation from Observational Data",
+    "page": 8
   },
   {
     "id": 360,
-    "title": "Duplicate and Redundant Documentation Burden Measurement"
+    "title": "Duplicate and Redundant Documentation Burden Measurement",
+    "page": 8
   },
   {
     "id": 361,
-    "title": "Synthetic Health Record Generation for Integration and Failure Testing"
+    "title": "Synthetic Health Record Generation for Integration and Failure Testing",
+    "page": 8
   },
   {
     "id": 362,
-    "title": "Unsupported Clinical Claim Detection in AI-Generated Text"
+    "title": "Unsupported Clinical Claim Detection in AI-Generated Text",
+    "page": 8
   },
   {
     "id": 363,
-    "title": "Clinically Significant Omission Detection in AI-Generated Summaries"
+    "title": "Clinically Significant Omission Detection in AI-Generated Summaries",
+    "page": 8
   },
   {
     "id": 364,
-    "title": "AI-Generated Instruction Conflict Detection Against Approved Care Plans"
+    "title": "AI-Generated Instruction Conflict Detection Against Approved Care Plans",
+    "page": 8
   },
   {
     "id": 365,
-    "title": "Clinical Model Performance Benchmarking Before Procurement"
+    "title": "Clinical Model Performance Benchmarking Before Procurement",
+    "page": 8
   },
   {
     "id": 366,
-    "title": "Simulated Edge-Case Generation for Clinical AI Safety Testing"
+    "title": "Simulated Edge-Case Generation for Clinical AI Safety Testing",
+    "page": 8
   },
   {
     "id": 367,
-    "title": "AI Model Privacy Leakage Evaluation"
+    "title": "AI Model Privacy Leakage Evaluation",
+    "page": 8
   },
   {
     "id": 368,
-    "title": "Clinician Annotation Disagreement Analysis and Adjudication Support"
+    "title": "Clinician Annotation Disagreement Analysis and Adjudication Support",
+    "page": 8
   },
   {
     "id": 369,
-    "title": "Clinician-Reviewed High-Risk Polypharmacy Review Prioritization"
+    "title": "Clinician-Reviewed High-Risk Polypharmacy Review Prioritization",
+    "page": 8
   },
   {
     "id": 370,
-    "title": "Pharmacist-Reviewed Look-Alike and Sound-Alike Medication Detection"
+    "title": "Pharmacist-Reviewed Look-Alike and Sound-Alike Medication Detection",
+    "page": 8
   },
   {
     "id": 371,
-    "title": "Pharmacist-Reviewed Medication Lookback After Safety Advisories"
+    "title": "Pharmacist-Reviewed Medication Lookback After Safety Advisories",
+    "page": 8
   },
   {
     "id": 372,
-    "title": "Clinician-Reviewed Cumulative Medication Exposure Analysis"
+    "title": "Clinician-Reviewed Cumulative Medication Exposure Analysis",
+    "page": 8
   },
   {
     "id": 373,
-    "title": "Clinician-Reviewed Infusion Intake and Fluid Balance Reconciliation"
+    "title": "Clinician-Reviewed Infusion Intake and Fluid Balance Reconciliation",
+    "page": 8
   },
   {
     "id": 374,
-    "title": "Clinician-Reviewed Therapeutic Drug Monitoring Trend Summaries"
+    "title": "Clinician-Reviewed Therapeutic Drug Monitoring Trend Summaries",
+    "page": 8
   },
   {
     "id": 375,
-    "title": "Clinician-Reviewed Dental Caries Detection on Dental Radiographs"
+    "title": "Clinician-Reviewed Dental Caries Detection on Dental Radiographs",
+    "page": 8
   },
   {
     "id": 376,
-    "title": "Clinician-Reviewed Scoliosis Curve Measurement from Spine Images"
+    "title": "Clinician-Reviewed Scoliosis Curve Measurement from Spine Images",
+    "page": 8
   },
   {
     "id": 377,
-    "title": "Clinician-Reviewed Brain Lesion Segmentation on MRI"
+    "title": "Clinician-Reviewed Brain Lesion Segmentation on MRI",
+    "page": 8
   },
   {
     "id": 378,
-    "title": "Clinician-Reviewed Bone Density Scan Quality and Measurement Consistency"
+    "title": "Clinician-Reviewed Bone Density Scan Quality and Measurement Consistency",
+    "page": 8
   },
   {
     "id": 379,
-    "title": "Clinician-Reviewed Cardiac Device Episode Summarization"
+    "title": "Clinician-Reviewed Cardiac Device Episode Summarization",
+    "page": 8
   },
   {
     "id": 380,
-    "title": "Clinician-Reviewed Pulse Oximetry Signal Reliability Analysis"
+    "title": "Clinician-Reviewed Pulse Oximetry Signal Reliability Analysis",
+    "page": 8
   },
   {
     "id": 381,
-    "title": "Diagnostic Delay Pattern Detection from Longitudinal Records"
+    "title": "Diagnostic Delay Pattern Detection from Longitudinal Records",
+    "page": 8
   },
   {
     "id": 382,
-    "title": "Screening Result-to-Biopsy Follow-Up Gap Detection"
+    "title": "Screening Result-to-Biopsy Follow-Up Gap Detection",
+    "page": 8
   },
   {
     "id": 383,
-    "title": "Expected Test Results Missing After Procedure or Discharge"
+    "title": "Expected Test Results Missing After Procedure or Discharge",
+    "page": 8
   },
   {
     "id": 384,
-    "title": "Case Conference Candidate Identification for Unresolved Diagnoses"
+    "title": "Case Conference Candidate Identification for Unresolved Diagnoses",
+    "page": 8
   },
   {
     "id": 385,
-    "title": "Patient-Reported Safety Concern Extraction for Staff Review"
+    "title": "Patient-Reported Safety Concern Extraction for Staff Review",
+    "page": 8
   },
   {
     "id": 386,
-    "title": "Clinical Escalation Handoff Completeness Assessment"
+    "title": "Clinical Escalation Handoff Completeness Assessment",
+    "page": 8
   },
   {
     "id": 387,
-    "title": "Bundled Payment Episode Attribution and Cost Outlier Detection"
+    "title": "Bundled Payment Episode Attribution and Cost Outlier Detection",
+    "page": 8
   },
   {
     "id": 388,
-    "title": "Patient Out-of-Pocket Cost Estimate Reconciliation"
+    "title": "Patient Out-of-Pocket Cost Estimate Reconciliation",
+    "page": 8
   },
   {
     "id": 389,
-    "title": "Charity Care and Financial Assistance Application Document Review"
+    "title": "Charity Care and Financial Assistance Application Document Review",
+    "page": 8
   },
   {
     "id": 390,
-    "title": "Coding Consistency Analysis Across Facilities"
+    "title": "Coding Consistency Analysis Across Facilities",
+    "page": 8
   },
   {
     "id": 391,
-    "title": "Service Demand Sensitivity Analysis Under Policy or Pricing Changes"
+    "title": "Service Demand Sensitivity Analysis Under Policy or Pricing Changes",
+    "page": 8
   },
   {
     "id": 392,
-    "title": "Case-Mix-Adjusted Hospital Performance Benchmarking"
+    "title": "Case-Mix-Adjusted Hospital Performance Benchmarking",
+    "page": 8
   },
   {
     "id": 393,
-    "title": "AI Training Dataset Label Quality Auditing"
+    "title": "AI Training Dataset Label Quality Auditing",
+    "page": 9
   },
   {
     "id": 394,
-    "title": "Clinical Model Robustness Testing Across Device Manufacturers"
+    "title": "Clinical Model Robustness Testing Across Device Manufacturers",
+    "page": 9
   },
   {
     "id": 395,
-    "title": "Clinical AI Performance Testing Under Missing Data and Service Outages"
+    "title": "Clinical AI Performance Testing Under Missing Data and Service Outages",
+    "page": 9
   },
   {
     "id": 396,
-    "title": "Model Performance Threshold Selection Using Clinical Error Costs"
+    "title": "Model Performance Threshold Selection Using Clinical Error Costs",
+    "page": 9
   },
   {
     "id": 397,
-    "title": "Human–AI Team Performance Evaluation Against Unaided Review"
+    "title": "Human–AI Team Performance Evaluation Against Unaided Review",
+    "page": 9
   },
   {
     "id": 398,
-    "title": "AI Workflow Benefit Measurement Through Controlled Rollouts"
+    "title": "AI Workflow Benefit Measurement Through Controlled Rollouts",
+    "page": 9
   },
   {
     "id": 399,
-    "title": "Clinical Model Safety Reassessment After Vendor Updates"
+    "title": "Clinical Model Safety Reassessment After Vendor Updates",
+    "page": 9
   },
   {
     "id": 400,
-    "title": "Clinical Risk Prioritization for AI Test Case Selection"
+    "title": "Clinical Risk Prioritization for AI Test Case Selection",
+    "page": 9
   },
   {
     "id": 401,
-    "title": "Surgical Video Phase Recognition for Case Review"
+    "title": "Surgical Video Phase Recognition for Case Review",
+    "page": 9
   },
   {
     "id": 402,
-    "title": "Surgical Instrument and Sponge Count Reconciliation"
+    "title": "Surgical Instrument and Sponge Count Reconciliation",
+    "page": 9
   },
   {
     "id": 403,
-    "title": "Implant-to-Patient Traceability from Operative Records"
+    "title": "Implant-to-Patient Traceability from Operative Records",
+    "page": 9
   },
   {
     "id": 404,
-    "title": "Postoperative Complication Signal Detection Across Care Settings"
+    "title": "Postoperative Complication Signal Detection Across Care Settings",
+    "page": 9
   },
   {
     "id": 405,
-    "title": "Clinician-Reviewed Endoscopy Video Quality Assessment"
+    "title": "Clinician-Reviewed Endoscopy Video Quality Assessment",
+    "page": 9
   },
   {
     "id": 406,
-    "title": "Clinician-Reviewed Peripheral Blood Smear Cell Classification"
+    "title": "Clinician-Reviewed Peripheral Blood Smear Cell Classification",
+    "page": 9
   },
   {
     "id": 407,
-    "title": "Clinician-Reviewed Kidney Biopsy Structure Segmentation"
+    "title": "Clinician-Reviewed Kidney Biopsy Structure Segmentation",
+    "page": 9
   },
   {
     "id": 408,
-    "title": "Clinician-Reviewed Corneal Topography Pattern Analysis"
+    "title": "Clinician-Reviewed Corneal Topography Pattern Analysis",
+    "page": 9
   },
   {
     "id": 409,
-    "title": "Clinician-Reviewed Retinal OCT Fluid Segmentation"
+    "title": "Clinician-Reviewed Retinal OCT Fluid Segmentation",
+    "page": 9
   },
   {
     "id": 410,
-    "title": "Clinician-Reviewed Mammography Comparison Across Screening Visits"
+    "title": "Clinician-Reviewed Mammography Comparison Across Screening Visits",
+    "page": 9
   },
   {
     "id": 411,
-    "title": "Laboratory Result Plausibility Review Against Prior Patient Values"
+    "title": "Laboratory Result Plausibility Review Against Prior Patient Values",
+    "page": 9
   },
   {
     "id": 412,
-    "title": "Laboratory Analyzer Calibration Drift Detection"
+    "title": "Laboratory Analyzer Calibration Drift Detection",
+    "page": 9
   },
   {
     "id": 413,
-    "title": "Emergency Call Transcription and Incident Detail Extraction"
+    "title": "Emergency Call Transcription and Incident Detail Extraction",
+    "page": 9
   },
   {
     "id": 414,
-    "title": "Dispatcher-Reviewed Emergency Call Priority Support"
+    "title": "Dispatcher-Reviewed Emergency Call Priority Support",
+    "page": 9
   },
   {
     "id": 415,
-    "title": "Field-to-Hospital Handoff Transcription and Correction"
+    "title": "Field-to-Hospital Handoff Transcription and Correction",
+    "page": 9
   },
   {
     "id": 416,
-    "title": "Emergency Response Radio Traffic Summarization"
+    "title": "Emergency Response Radio Traffic Summarization",
+    "page": 9
   },
   {
     "id": 417,
-    "title": "Cross-Agency Emergency Incident Record Reconciliation"
+    "title": "Cross-Agency Emergency Incident Record Reconciliation",
+    "page": 9
   },
   {
     "id": 418,
-    "title": "Clinical Study Data Extraction from Published Tables and Figures"
+    "title": "Clinical Study Data Extraction from Published Tables and Figures",
+    "page": 9
   },
   {
     "id": 419,
-    "title": "Risk-of-Bias Evidence Extraction for Systematic Review"
+    "title": "Risk-of-Bias Evidence Extraction for Systematic Review",
+    "page": 9
   },
   {
     "id": 420,
-    "title": "Conflicting Findings Detection Across Clinical Studies"
+    "title": "Conflicting Findings Detection Across Clinical Studies",
+    "page": 9
   },
   {
     "id": 421,
-    "title": "Duplicate Participant Detection Across Authorized Study Datasets"
+    "title": "Duplicate Participant Detection Across Authorized Study Datasets",
+    "page": 9
   },
   {
     "id": 422,
-    "title": "Automated Registry Abstraction with Source-Level Traceability"
+    "title": "Automated Registry Abstraction with Source-Level Traceability",
+    "page": 9
   },
   {
     "id": 423,
-    "title": "Research Data Dictionary Harmonization Across Institutions"
+    "title": "Research Data Dictionary Harmonization Across Institutions",
+    "page": 9
   },
   {
     "id": 424,
-    "title": "Regulatory Change Extraction and Policy Obligation Mapping"
+    "title": "Regulatory Change Extraction and Policy Obligation Mapping",
+    "page": 9
   },
   {
     "id": 425,
-    "title": "Hospital Policy Conflict and Coverage Gap Detection"
+    "title": "Hospital Policy Conflict and Coverage Gap Detection",
+    "page": 9
   },
   {
     "id": 426,
-    "title": "Accreditation Evidence Matching and Missing Evidence Detection"
+    "title": "Accreditation Evidence Matching and Missing Evidence Detection",
+    "page": 9
   },
   {
     "id": 427,
-    "title": "Patient Complaint Trend Detection Across Languages and Channels"
+    "title": "Patient Complaint Trend Detection Across Languages and Channels",
+    "page": 9
   },
   {
     "id": 428,
-    "title": "Medical Device Safety Notice Matching to Local Equipment Inventory"
+    "title": "Medical Device Safety Notice Matching to Local Equipment Inventory",
+    "page": 9
   },
   {
     "id": 429,
-    "title": "Healthcare Contract Service-Level Obligation Extraction and Monitoring"
+    "title": "Healthcare Contract Service-Level Obligation Extraction and Monitoring",
+    "page": 9
   },
   {
     "id": 430,
-    "title": "Patient Records Release Redaction Quality Review"
+    "title": "Patient Records Release Redaction Quality Review",
+    "page": 9
   },
   {
     "id": 431,
-    "title": "Clinician-Reviewed Mechanical Ventilator Waveform Analysis"
+    "title": "Clinician-Reviewed Mechanical Ventilator Waveform Analysis",
+    "page": 9
   },
   {
     "id": 432,
-    "title": "Clinician-Reviewed Continuous Blood Pressure Waveform Artifact Detection"
+    "title": "Clinician-Reviewed Continuous Blood Pressure Waveform Artifact Detection",
+    "page": 9
   },
   {
     "id": 433,
-    "title": "Staff-Reviewed Unassisted Bed Exit Detection"
+    "title": "Staff-Reviewed Unassisted Bed Exit Detection",
+    "page": 9
   },
   {
     "id": 434,
-    "title": "Staff-Reviewed Prolonged Immobility Detection"
+    "title": "Staff-Reviewed Prolonged Immobility Detection",
+    "page": 9
   },
   {
     "id": 435,
-    "title": "Clinician-Reviewed Central Line and Urinary Catheter Utilization Review"
+    "title": "Clinician-Reviewed Central Line and Urinary Catheter Utilization Review",
+    "page": 9
   },
   {
     "id": 436,
-    "title": "Clinician-Reviewed Delirium Signal Extraction from Nursing Notes"
+    "title": "Clinician-Reviewed Delirium Signal Extraction from Nursing Notes",
+    "page": 9
   },
   {
     "id": 437,
-    "title": "Patient-Reported Therapy Progress Summarization for Clinician Review"
+    "title": "Patient-Reported Therapy Progress Summarization for Clinician Review",
+    "page": 9
   },
   {
     "id": 438,
-    "title": "Clinician-Reviewed Pediatric Speech Sound Analysis"
+    "title": "Clinician-Reviewed Pediatric Speech Sound Analysis",
+    "page": 9
   },
   {
     "id": 439,
-    "title": "Pediatric Immunization Record Gap and Duplicate Dose Detection"
+    "title": "Pediatric Immunization Record Gap and Duplicate Dose Detection",
+    "page": 9
   },
   {
     "id": 440,
-    "title": "Clinician-Reviewed Home Exercise Technique Assessment"
+    "title": "Clinician-Reviewed Home Exercise Technique Assessment",
+    "page": 9
   },
   {
     "id": 441,
-    "title": "Clinician-Reviewed Upper-Limb Movement Analysis During Stroke Rehabilitation"
+    "title": "Clinician-Reviewed Upper-Limb Movement Analysis During Stroke Rehabilitation",
+    "page": 9
   },
   {
     "id": 442,
-    "title": "Assistive Communication Prediction for Patients with Speech Impairments"
+    "title": "Assistive Communication Prediction for Patients with Speech Impairments",
+    "page": 10
   },
   {
     "id": 443,
-    "title": "Air Quality and Respiratory Visit Demand Forecasting"
+    "title": "Air Quality and Respiratory Visit Demand Forecasting",
+    "page": 10
   },
   {
     "id": 444,
-    "title": "Geographic Analysis of Preventable Hospital Admissions"
+    "title": "Geographic Analysis of Preventable Hospital Admissions",
+    "page": 10
   },
   {
     "id": 445,
-    "title": "Neighborhood-Level Healthcare Travel Burden Estimation"
+    "title": "Neighborhood-Level Healthcare Travel Burden Estimation",
+    "page": 10
   },
   {
     "id": 446,
-    "title": "Community Outreach Coverage Mapping for Underserved Areas"
+    "title": "Community Outreach Coverage Mapping for Underserved Areas",
+    "page": 10
   },
   {
     "id": 447,
-    "title": "Injury Hotspot Detection from Emergency Department Records"
+    "title": "Injury Hotspot Detection from Emergency Department Records",
+    "page": 10
   },
   {
     "id": 448,
-    "title": "Public Health Survey Response Classification and Emerging Concern Detection"
+    "title": "Public Health Survey Response Classification and Emerging Concern Detection",
+    "page": 10
   },
   {
     "id": 449,
-    "title": "Drug Shortage Impact Analysis Across Active Medication Orders"
+    "title": "Drug Shortage Impact Analysis Across Active Medication Orders",
+    "page": 10
   },
   {
     "id": 450,
-    "title": "Staff Injury Report Analysis and Workplace Hazard Detection"
+    "title": "Staff Injury Report Analysis and Workplace Hazard Detection",
+    "page": 10
   },
   {
     "id": 451,
-    "title": "Healthcare Procurement Invoice Line-Item Anomaly Detection"
+    "title": "Healthcare Procurement Invoice Line-Item Anomaly Detection",
+    "page": 10
   },
   {
     "id": 452,
-    "title": "Duplicate Payment and Refund Anomaly Detection"
+    "title": "Duplicate Payment and Refund Anomaly Detection",
+    "page": 10
   },
   {
     "id": 453,
-    "title": "Clinical Policy Exception Request Classification and Routing"
+    "title": "Clinical Policy Exception Request Classification and Routing",
+    "page": 10
   },
   {
     "id": 454,
-    "title": "Multilingual Staff Safety Report Translation and Terminology Review"
+    "title": "Multilingual Staff Safety Report Translation and Terminology Review",
+    "page": 10
   },
   {
     "id": 455,
-    "title": "Potential Patient Re-Identification Risk Assessment in De-Identified Datasets"
+    "title": "Potential Patient Re-Identification Risk Assessment in De-Identified Datasets",
+    "page": 10
   },
   {
     "id": 456,
-    "title": "Sensitive Health Information Detection in Free-Text Logs and Support Tickets"
+    "title": "Sensitive Health Information Detection in Free-Text Logs and Support Tickets",
+    "page": 10
   },
   {
     "id": 457,
-    "title": "Reviewer-Assisted Patient Record Disclosure Scope Verification"
+    "title": "Reviewer-Assisted Patient Record Disclosure Scope Verification",
+    "page": 10
   },
   {
     "id": 458,
-    "title": "Clinical Image Metadata and Embedded Identifier Detection"
+    "title": "Clinical Image Metadata and Embedded Identifier Detection",
+    "page": 10
   },
   {
     "id": 459,
-    "title": "Source Record Version Mismatch Detection in AI-Generated Evidence Packs"
+    "title": "Source Record Version Mismatch Detection in AI-Generated Evidence Packs",
+    "page": 10
   },
   {
     "id": 460,
-    "title": "Health Data Exchange Consent Enforcement Discrepancy Detection"
+    "title": "Health Data Exchange Consent Enforcement Discrepancy Detection",
+    "page": 10
   },
   {
     "id": 461,
-    "title": "Clinician-Reviewed Pulmonary Nodule Growth Measurement Across CT Scans"
+    "title": "Clinician-Reviewed Pulmonary Nodule Growth Measurement Across CT Scans",
+    "page": 10
   },
   {
     "id": 462,
-    "title": "Clinician-Reviewed Coronary Artery Calcium Scoring Assistance"
+    "title": "Clinician-Reviewed Coronary Artery Calcium Scoring Assistance",
+    "page": 10
   },
   {
     "id": 463,
-    "title": "Clinician-Reviewed Diabetic Foot Ulcer Progression Tracking"
+    "title": "Clinician-Reviewed Diabetic Foot Ulcer Progression Tracking",
+    "page": 10
   },
   {
     "id": 464,
-    "title": "Clinician-Reviewed Retinal Layer Thickness Measurement for Glaucoma Monitoring"
+    "title": "Clinician-Reviewed Retinal Layer Thickness Measurement for Glaucoma Monitoring",
+    "page": 10
   },
   {
     "id": 465,
-    "title": "Clinician-Reviewed Epilepsy Event Diary and EEG Correlation"
+    "title": "Clinician-Reviewed Epilepsy Event Diary and EEG Correlation",
+    "page": 10
   },
   {
     "id": 466,
-    "title": "Clinician-Reviewed Kidney Function and Dialysis Adequacy Trend Analysis"
+    "title": "Clinician-Reviewed Kidney Function and Dialysis Adequacy Trend Analysis",
+    "page": 10
   },
   {
     "id": 467,
-    "title": "Clinician-Reviewed Transplant Graft Function Trend Analysis"
+    "title": "Clinician-Reviewed Transplant Graft Function Trend Analysis",
+    "page": 10
   },
   {
     "id": 468,
-    "title": "Clinician-Reviewed Lymphedema Progression Measurement"
+    "title": "Clinician-Reviewed Lymphedema Progression Measurement",
+    "page": 10
   },
   {
     "id": 469,
-    "title": "Clinician-Reviewed Burns Surface Area Measurement"
+    "title": "Clinician-Reviewed Burns Surface Area Measurement",
+    "page": 10
   },
   {
     "id": 470,
-    "title": "Clinician-Reviewed Voice Disorder Acoustic Pattern Analysis"
+    "title": "Clinician-Reviewed Voice Disorder Acoustic Pattern Analysis",
+    "page": 10
   },
   {
     "id": 471,
-    "title": "Missed Medication Administration Pattern Detection"
+    "title": "Missed Medication Administration Pattern Detection",
+    "page": 10
   },
   {
     "id": 472,
-    "title": "Interrupted Infusion Detection and Dose Completion Reconciliation"
+    "title": "Interrupted Infusion Detection and Dose Completion Reconciliation",
+    "page": 10
   },
   {
     "id": 473,
-    "title": "Clinical Protocol Step Timing Deviation Detection"
+    "title": "Clinical Protocol Step Timing Deviation Detection",
+    "page": 10
   },
   {
     "id": 474,
-    "title": "Unreviewed Medication Hold and Restart Order Detection"
+    "title": "Unreviewed Medication Hold and Restart Order Detection",
+    "page": 10
   },
   {
     "id": 475,
-    "title": "Conflicting Nutrition, Fasting, and Procedure Orders Detection"
+    "title": "Conflicting Nutrition, Fasting, and Procedure Orders Detection",
+    "page": 10
   },
   {
     "id": 476,
-    "title": "Prior Adverse Reaction Detection in Unstructured Clinical Records"
+    "title": "Prior Adverse Reaction Detection in Unstructured Clinical Records",
+    "page": 10
   },
   {
     "id": 477,
-    "title": "Unacknowledged Implant Recall Follow-Up Detection"
+    "title": "Unacknowledged Implant Recall Follow-Up Detection",
+    "page": 10
   },
   {
     "id": 478,
-    "title": "Hospital Pneumatic Tube Delivery Delay and Failure Prediction"
+    "title": "Hospital Pneumatic Tube Delivery Delay and Failure Prediction",
+    "page": 10
   },
   {
     "id": 479,
-    "title": "Medical Gas Consumption Forecasting and Abnormal Usage Detection"
+    "title": "Medical Gas Consumption Forecasting and Abnormal Usage Detection",
+    "page": 10
   },
   {
     "id": 480,
-    "title": "Hospital Ventilation Sensor Anomaly Detection"
+    "title": "Hospital Ventilation Sensor Anomaly Detection",
+    "page": 10
   },
   {
     "id": 481,
-    "title": "Sterile Processing Load Planning and Instrument Set Demand Forecasting"
+    "title": "Sterile Processing Load Planning and Instrument Set Demand Forecasting",
+    "page": 10
   },
   {
     "id": 482,
-    "title": "Clinical Engineering Service Ticket Triage and Duplicate Detection"
+    "title": "Clinical Engineering Service Ticket Triage and Duplicate Detection",
+    "page": 10
   },
   {
     "id": 483,
-    "title": "Hospital Laundry and Linen Demand Forecasting"
+    "title": "Hospital Laundry and Linen Demand Forecasting",
+    "page": 10
   },
   {
     "id": 484,
-    "title": "Patient Meal Demand Forecasting and Food Waste Reduction"
+    "title": "Patient Meal Demand Forecasting and Food Waste Reduction",
+    "page": 10
   },
   {
     "id": 485,
-    "title": "Privacy-Preserving Federated Model Training Across Hospitals"
+    "title": "Privacy-Preserving Federated Model Training Across Hospitals",
+    "page": 10
   },
   {
     "id": 486,
-    "title": "Clinical Model Transferability Assessment Before Local Deployment"
+    "title": "Clinical Model Transferability Assessment Before Local Deployment",
+    "page": 10
   },
   {
     "id": 487,
-    "title": "Automated Detection of Data Availability Gaps at Inference Time"
+    "title": "Automated Detection of Data Availability Gaps at Inference Time",
+    "page": 10
   },
   {
     "id": 488,
-    "title": "Clinical Model Fairness Evaluation Across Intersecting Patient Groups"
+    "title": "Clinical Model Fairness Evaluation Across Intersecting Patient Groups",
+    "page": 10
   },
   {
     "id": 489,
-    "title": "Annotation Guideline Ambiguity Detection and Reviewer Feedback Clustering"
+    "title": "Annotation Guideline Ambiguity Detection and Reviewer Feedback Clustering",
+    "page": 10
   },
   {
     "id": 490,
-    "title": "AI Evaluation Coverage Mapping Against Clinical Eligibility Criteria"
+    "title": "AI Evaluation Coverage Mapping Against Clinical Eligibility Criteria",
+    "page": 10
   }
 ]

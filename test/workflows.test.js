@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, selectCapabilities } from '../public/catalog.js'
 import { openDatabase } from '../src/database.js'
 import { buildServer } from '../src/server.js'
 
@@ -217,4 +218,31 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.deepEqual(entries.map(entry => entry.id), Array.from({ length: 490 }, (_, i) => i + 1))
   assert.equal(entries[19].title, 'Referral Intake from Portals, Documents, and Connected Systems')
   assert.equal(entries[489].title, 'AI Evaluation Coverage Mapping Against Clinical Eligibility Criteria')
+  const pages = catalogSourcePages(entries)
+  assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
+    ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
+  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 19, planned: 469 })
+  const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
+  assert.equal(search('size=all').length, 490)
+  const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })
+  assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
+  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27])
+  assert.equal(search('source=10&coverage=planned').length, 49)
+  assert.equal(search('q=ArabIC').some(entry => entry.id === 11), true)
+  assert.deepEqual(capabilityCoverage(27), { status: 'supported', detail: 'capAppointments', route: 'appointments' })
+  assert.deepEqual(capabilityCoverage(490), { status: 'planned', detail: 'capPlanned', route: undefined })
+})
+
+test('the capability source PDF is available to signed-in staff', async t => {
+  const { login, base } = await demoClient(t)
+  const path = base + '/api/capabilities/source'
+  const auditor = await login('auditor')
+  const patient = await login('patient')
+  assert.equal((await fetch(path)).status, 401)
+  assert.equal((await fetch(path, { headers: { Cookie: patient } })).status, 403)
+  const response = await fetch(path, { headers: { Cookie: auditor } })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'application/pdf')
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync(
+    new URL('../docs/healthcare-ai-capabilities-490.pdf', import.meta.url)))
 })

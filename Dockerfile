@@ -8,7 +8,8 @@ RUN --mount=type=secret,id=npm_ca \
     && install -d -m 0700 -o node -g node /app/data
 COPY src ./src
 COPY public ./public
-RUN chmod -R a+rX /app/src /app/public
+COPY --chmod=0644 docs/healthcare-ai-capabilities-490.pdf ./docs/healthcare-ai-capabilities-490.pdf
+RUN chmod -R a+rX /app/src /app/public /app/docs
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s CMD ["node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]

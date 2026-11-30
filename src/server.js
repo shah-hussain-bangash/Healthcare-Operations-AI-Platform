@@ -19,6 +19,7 @@ const publicAssets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/scheduling.js', ['scheduling.js', 'text/javascript']],
+  ['/catalog.js', ['catalog.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/capabilities.json', ['capabilities.json', 'application/json']]
@@ -74,6 +75,7 @@ export async function buildServer(env = process.env) {
   if (!['production', 'demo'].includes(mode)) throw new Error('Invalid APP_MODE')
   const demo = mode === 'demo'
   const origin = publicOrigin(env.APP_ORIGIN ?? (demo ? 'http://localhost:3000' : ''), demo)
+  const sourcePdf = readFileSync(new URL('../docs/healthcare-ai-capabilities-490.pdf', import.meta.url))
   const assets = new Map([...publicAssets].map(([url, [file, type]]) =>
     [url, [readFileSync(new URL('../public/' + file, import.meta.url)), type]]
   ))
@@ -210,6 +212,12 @@ export async function buildServer(env = process.env) {
         })
         res.setHeader('Set-Cookie', cookie(sessionName, '', 0))
         return reply(res, 200, { signedOut: true })
+      }
+      if (req.method === 'GET' && route === '/api/capabilities/source') {
+        if (user.role === 'patient') throw new HttpError(403, 'forbidden')
+        res.writeHead(200, { 'Content-Type': 'application/pdf',
+          'Content-Disposition': 'inline; filename="healthcare-ai-capabilities-490.pdf"' })
+        return res.end(sourcePdf)
       }
       if (req.method === 'GET' && route === '/api/overview') return reply(res, 200, overview(db, user))
       if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams))
