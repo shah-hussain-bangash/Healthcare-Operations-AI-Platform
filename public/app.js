@@ -1,4 +1,5 @@
 import { ar, en } from './copy.js'
+import { scheduling } from './scheduling.js'
 
 const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
@@ -6,10 +7,10 @@ const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'ge
 const statuses = ['submitted', 'needs_info', 'approved']
 const coverage = new Map([
   [1, 'partial'], [2, 'supported'], [4, 'partial'], [8, 'partial'], [13, 'partial'],
-  [16, 'partial'], [20, 'partial'], [22, 'partial'], [23, 'partial'], [26, 'partial'],
-  [113, 'partial'], [130, 'partial'], [141, 'partial'], [142, 'partial'], [148, 'partial']
+  [16, 'partial'], [27, 'supported'], [28, 'partial'], [20, 'partial'], [22, 'partial'], [23, 'partial'], [26, 'partial'],
+  [113, 'partial'], [130, 'partial'], [141, 'partial'], [142, 'partial'], [148, 'partial'], [155, 'partial']
 ])
-const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷' }
+const symbols = { overview: '▦', queue: '☷', myReferrals: '☷', capabilities: '◈', audit: '◷', appointments: '▣' }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
 let renderId = 0
@@ -155,7 +156,8 @@ function shell(route) {
         ${brand()}
         <nav aria-label="${t('workspace')}">
           <div class="nav-group"><span class="nav-label">${t('workspace')}</span>
-          ${navItem('overview', route)}${navItem('queue', route, patient() ? 'myReferrals' : 'queue')}</div>
+          ${navItem('overview', route)}${navItem('queue', route, patient() ? 'myReferrals' : 'queue')}
+          ${navItem('appointments', route)}</div>
           ${patient() ? '' : `<div class="nav-group"><span class="nav-label">${t('portfolio')}</span>${navItem('capabilities', route)}</div>`}
           ${showAudit() ? `<div class="nav-group"><span class="nav-label">${t('security')}</span>${navItem('audit', route)}</div>` : ''}
         </nav>
@@ -307,7 +309,9 @@ async function auditView() {
     </section>`
 }
 
-const views = { overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView }
+const schedule = scheduling({ t, escape, date, number, button, option, request, modal, commit, notify, render,
+  patient, role: () => session.user?.role, services, frame: () => renderId })
+const views = { overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -368,6 +372,9 @@ async function openReferral(id) {
     ${resubmit ? `<form class="stack transition" data-transition="resubmit">
       <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto">${escape(row.reason)}</textarea></label>
       <button class="button primary" type="submit">${t('resubmit')}</button></form>` : ''}
+    ${button('referralMessages', 'secondary', `data-referral-messages="${escape(row.id)}"`)}
+    ${patient() && row.status === 'approved' ? button('bookAppointment', 'secondary',
+      `data-schedule-action="book" data-referral="${escape(row.id)}"`) : ''}
     ${exportable ? `<form id="export" class="stack"><p class="muted">${t('exportIntro')}</p>
       <button class="button primary" type="submit">${t('export')}</button></form>` : ''}`)
   for (const form of dialog.querySelectorAll('.transition')) {
@@ -393,6 +400,54 @@ async function openReferral(id) {
       notify(t('downloadNotice'))
     })
   })
+}
+
+async function openMessages(id, page = 1) {
+  const frame = renderId
+  const dialog = modal('referralMessages', `<p role="status">${t('loading')}</p>`)
+  let thread
+  try {
+    thread = await request('/api/referrals/' + id + '/messages?' + new URLSearchParams({ page }))
+  } catch (error) {
+    dialog.close()
+    throw error
+  }
+  if (frame !== renderId || !dialog.open) return
+
+  modal('referralMessages', `
+    <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
+    <p class="muted">${t('messageUse')}</p>
+    ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered">
+      <div class="message-meta"><strong>${t(message.sender)}</strong><time datetime="${escape(message.created)}">${date(message.created)}</time></div>
+      <p dir="auto">${escape(message.text)}</p>
+    </li>`).join('')}</ol>` : `<p>${t('messageEmpty')}</p>`}
+    ${page > 1 || thread.hasNext ? `<div class="schedule-actions">
+      ${button('previous', 'secondary', `data-thread-page="${page - 1}" ${page === 1 ? 'disabled' : ''}`)}
+      ${button('next', 'secondary', `data-thread-page="${page + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
+    </div>` : ''}
+    <form id="message-form" class="stack">
+      <label>${t('messageText')}<textarea name="text" required maxlength="1500" rows="4" dir="auto"></textarea></label>
+      <button class="button primary" type="submit">${t('sendMessage')}</button>
+    </form>
+    ${button('details', 'text', `data-open="${escape(id)}"`)}`)
+  const messageId = crypto.randomUUID()
+  dialog.querySelector('#message-form').addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const text = new FormData(form).get('text')
+    commit(form, async () => {
+      await request('/api/referrals/' + id + '/messages', { id: messageId, text })
+      try {
+        if (frame === renderId && dialog.open && form.isConnected) await openMessages(id)
+        notify(t('messageSent'))
+      } catch (error) {
+        showError(error)
+      }
+    })
+  })
+  for (const control of dialog.querySelectorAll('[data-thread-page]')) {
+    control.addEventListener('click', () => openMessages(id, Number(control.dataset.threadPage)).catch(showError))
+  }
 }
 
 function updatePage(route, control) {
@@ -461,12 +516,17 @@ app.addEventListener('click', async event => {
       filters = { q: '', status: '', service: '', page: 1 }
       auditTrail = []
       auditBefore = null
+      schedule.reset()
       history.replaceState(null, '', '/')
       render()
     } else if (control.matches('[data-new]')) {
       newReferral()
+    } else if (control.dataset.referralMessages) {
+      await openMessages(control.dataset.referralMessages)
     } else if (control.dataset.open) {
       await openReferral(control.dataset.open)
+    } else if (control.matches('[data-schedule-action], [data-schedule-page]')) {
+      await schedule.handle(control)
     } else if (control.matches('[data-retry]')) {
       location.reload()
     }

@@ -8,7 +8,7 @@ To revoke portal access and current application sessions, use `npm run provision
 
 ## Network and storage
 
-Supply a canonical HTTPS `APP_ORIGIN` equivalent to the browser's origin. For a direct install, bind Node to loopback behind your proxy. For containers, keep the service on a private network and expose only the proxy. Configure the proxy to reject unrecognized hostnames and apply rate and connection limits. Avoid logging the OIDC callback query string, cookies, request bodies, or FHIR responses. Use protected access to the health endpoint where appropriate.
+Supply a canonical HTTPS `APP_ORIGIN` equivalent to the browser's origin. For a direct install, bind Node to loopback behind your proxy. For containers, keep the service on a private network and expose only the proxy. Configure the proxy to reject unrecognized hostnames and apply rate and connection limits. Avoid logging the OIDC callback query string, cookies, request bodies, or FHIR responses. Referral messages are stored with referral data and follow the same access, encryption, backup, and retention policies. Use protected access to the health endpoint where appropriate.
 
 If your build network uses a private certificate authority for npm, pass its CA bundle with `docker build --secret id=npm_ca,src=/path/to/ca-bundle.pem -t careops .`. The build uses this bundle during dependency installation.
 
@@ -20,4 +20,4 @@ The database is initialized on first start. Keep a verified backup before upgrad
 
 The export is a locally generated FHIR R4 draft with a facility patient-identifier namespace and locally provisioned identifier. A clinical reviewer can download it after approving the referral. Validate the draft against the receiving organization's profiles, identifier rules, and terminology before exchange. Delivery, acknowledgment tracking, consent enforcement for cross-organizational exchange, and EHR connectivity require integration work.
 
-The service list, workflow transitions, and approval roles are intentionally bounded to the included referral flow. This release has no automated clinical scoring or diagnosis. Review operational security, privacy requirements, and clinical workflows with the deploying organization before admitting patient data. Horizontal scaling and high availability require a different deployment and storage design.
+The service list, workflow transitions, and approval roles are intentionally bounded to the included referral, messaging, and scheduling workflows. This release has no automated clinical scoring or diagnosis. Review operational security, privacy requirements, and clinical workflows with the deploying organization before admitting patient data. Horizontal scaling and high availability require a different deployment and storage design.

@@ -58,6 +58,28 @@ export function openDatabase(path, mode) {
         );
         CREATE INDEX IF NOT EXISTS referral_queue ON referrals(facility,updated DESC,id);
         CREATE INDEX IF NOT EXISTS patient_queue ON referrals(facility,patient,updated DESC,id);
+        CREATE TABLE IF NOT EXISTS appointment_slots (
+          id TEXT PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id), service TEXT NOT NULL,
+          starts TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1 CHECK(is_open IN (0,1)),
+          UNIQUE(facility,service,starts)
+        );
+        CREATE TABLE IF NOT EXISTS appointments (
+          id TEXT PRIMARY KEY, slot TEXT NOT NULL REFERENCES appointment_slots(id),
+          referral TEXT NOT NULL REFERENCES referrals(id), previous TEXT REFERENCES appointments(id),
+          status TEXT NOT NULL CHECK(status IN ('scheduled','cancelled','rescheduled')),
+          created TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS active_slot ON appointments(slot) WHERE status='scheduled';
+        CREATE UNIQUE INDEX IF NOT EXISTS active_referral ON appointments(referral) WHERE status='scheduled';
+        CREATE INDEX IF NOT EXISTS appointment_history ON appointments(referral,created DESC,id);
+        CREATE TABLE IF NOT EXISTS appointment_waitlist (
+          referral TEXT PRIMARY KEY REFERENCES referrals(id), joined TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS referral_messages (
+          id TEXT PRIMARY KEY, referral TEXT NOT NULL REFERENCES referrals(id), author TEXT NOT NULL REFERENCES users(id),
+          text TEXT NOT NULL, created TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS referral_message_order ON referral_messages(referral,created DESC,id DESC);
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
           actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL
@@ -87,25 +109,35 @@ export function audit(db, user, action, referral = null) {
 export function seedDemo(db) {
   transaction(db, () => {
     for (const [id, name] of [['meridian', 'Meridian Medical Center'], ['harbor', 'Harbor Specialty Clinic']]) {
-      if (db.prepare('SELECT id FROM facilities WHERE id=?').get(id)) continue
-      db.prepare('INSERT INTO facilities VALUES(?,?,?)').run(id, name, `https://demo.invalid/${id}/patient-id`)
-      const profiles = [
-        ['reviewer', 'Dana Morgan'], ['coordinator', 'Noor Haddad'],
-        ['auditor', 'Avery Brooks'], ['patient', 'Sam Lee']
-      ]
-      for (const [role, name] of profiles) {
-        db.prepare('INSERT INTO users(id,issuer,subject,facility,name,role,patient_identifier) VALUES(?,?,?,?,?,?,?)')
-          .run(`${id}-${role}`, 'demo', `${id}-${role}`, id, name, role, role === 'patient' ? `DEMO-${id}` : null)
-      }
+      if (!db.prepare('SELECT id FROM facilities WHERE id=?').get(id)) {
+        db.prepare('INSERT INTO facilities VALUES(?,?,?)').run(id, name, `https://demo.invalid/${id}/patient-id`)
+        const profiles = [
+          ['reviewer', 'Dana Morgan'], ['coordinator', 'Noor Haddad'],
+          ['auditor', 'Avery Brooks'], ['patient', 'Sam Lee']
+        ]
+        for (const [role, name] of profiles) {
+          db.prepare('INSERT INTO users(id,issuer,subject,facility,name,role,patient_identifier) VALUES(?,?,?,?,?,?,?)')
+            .run(`${id}-${role}`, 'demo', `${id}-${role}`, id, name, role, role === 'patient' ? `DEMO-${id}` : null)
+        }
 
-      const count = id === 'meridian' ? 32 : 10
-      for (let i = 0; i < count; i++) {
-        const status = i % 7 < 3 ? 'submitted' : i % 7 < 5 ? 'needs_info' : 'approved'
-        const created = new Date(Date.now() - (Math.floor(i / 3) * 86400000 + (i % 3 + 1) * 3600000)).toISOString()
-        const service = services[i % services.length]
-        db.prepare('INSERT INTO referrals(id,facility,patient,service,reason,status,request,updated,created) VALUES(?,?,?,?,?,?,?,?,?)')
-          .run(randomUUID(), id, `${id}-patient`, service, 'Synthetic referral for a specialty appointment.',
-            status, status === 'needs_info' ? 'Please confirm the referring clinic and preferred time of day.' : '', created, created)
+        const count = id === 'meridian' ? 32 : 10
+        for (let i = 0; i < count; i++) {
+          const status = i % 7 < 3 ? 'submitted' : i % 7 < 5 ? 'needs_info' : 'approved'
+          const created = new Date(Date.now() - (Math.floor(i / 3) * 86400000 + (i % 3 + 1) * 3600000)).toISOString()
+          const service = services[i % services.length]
+          db.prepare('INSERT INTO referrals(id,facility,patient,service,reason,status,request,updated,created) VALUES(?,?,?,?,?,?,?,?,?)')
+            .run(randomUUID(), id, `${id}-patient`, service, 'Synthetic referral for a specialty appointment.',
+              status, status === 'needs_info' ? 'Please confirm the referring clinic and preferred time of day.' : '', created, created)
+        }
+      }
+      const day = new Date()
+      day.setUTCHours(8, 0, 0, 0)
+      const addSlot = db.prepare('INSERT OR IGNORE INTO appointment_slots(id,facility,service,starts) VALUES(?,?,?,?)')
+      for (const service of services) {
+        for (let offset = 1; offset <= 5; offset++) {
+          const starts = new Date(day.valueOf() + offset * 86400000).toISOString()
+          addSlot.run(randomUUID(), id, service, starts)
+        }
       }
     }
   })

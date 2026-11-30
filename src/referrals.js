@@ -29,7 +29,7 @@ function scope(user) {
     : ['facility=?', [user.facility]]
 }
 
-function find(db, user, id) {
+export function findReferral(db, user, id) {
   const [where, parameters] = scope(user)
   const row = db.prepare(`SELECT * FROM referrals WHERE ${where} AND id=?`).get(...parameters, id)
   if (!row) throw new HttpError(404, 'not_found')
@@ -69,7 +69,7 @@ export function queue(db, user, query) {
 export function getReferral(db, user, id) {
   allow(user, 'coordinator', 'reviewer', 'patient')
   return transaction(db, () => {
-    const { service, reason, status, request, created, updated, version } = find(db, user, id)
+    const { service, reason, status, request, created, updated, version } = findReferral(db, user, id)
     audit(db, user, 'referral_viewed', id)
     return { id, service, reason, status, request, created, updated, version }
   })
@@ -109,7 +109,7 @@ export function transition(db, user, id, input) {
   else throw new HttpError(400, 'invalid_input')
 
   return transaction(db, () => {
-    const row = find(db, user, id)
+    const row = findReferral(db, user, id)
     const expected = input.action === 'resubmit' ? 'needs_info' : 'submitted'
     if (row.version !== input.version || row.status !== expected) throw new HttpError(409, 'conflict')
     const status = input.action === 'approve' ? 'approved' : input.action === 'resubmit' ? 'submitted' : 'needs_info'
@@ -126,7 +126,7 @@ export function transition(db, user, id, input) {
 export function exportReferral(db, user, id) {
   allow(user, 'reviewer')
   return transaction(db, () => {
-    const row = find(db, user, id)
+    const row = findReferral(db, user, id)
     if (row.status !== 'approved') throw new HttpError(409, 'approval_required')
     const identity = db.prepare(`SELECT u.patient_identifier, f.patient_system FROM users u
       JOIN facilities f ON f.id=u.facility WHERE u.id=? AND u.facility=?`).get(row.patient, user.facility)

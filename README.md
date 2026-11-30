@@ -1,6 +1,6 @@
 # Healthcare Operations AI Platform
 
-CareOps is an Arabic–English operations dashboard and patient portal for referral intake, staff review, and auditable HL7 FHIR draft export. It includes a searchable catalog of all 490 requirements from the [source PDF](docs/healthcare-ai-capabilities-490.pdf) and records the [coverage of this release](docs/capability-coverage.md).
+CareOps is an Arabic–English operations dashboard and patient portal for referral intake, staff review, appointment scheduling, care-team messaging, and auditable HL7 FHIR draft export. It includes a searchable catalog of all 490 requirements from the [source PDF](docs/healthcare-ai-capabilities-490.pdf) and records the [coverage of this release](docs/capability-coverage.md).
 
 ## Run the demo
 
@@ -15,12 +15,24 @@ Open [http://localhost:3000](http://localhost:3000). Choose a demo facility and 
 
 | Role | Access |
 | --- | --- |
-| Patient | Submit referrals, view their status, and respond to information requests |
-| Referral coordinator | View facility referrals and request more information |
-| Clinical reviewer | Review facility referrals, request information, approve referrals, download FHIR drafts, and view the audit log |
-| Auditor | View facility activity, queue metadata, and audit events |
+| Patient | Submit referrals, view their status, respond to information requests, and manage appointments and waitlist entries |
+| Referral coordinator | View facility referrals and request more information, manage slots, and book for waitlisted patients |
+| Clinical reviewer | Review facility referrals, request information, approve referrals, download FHIR drafts, manage scheduling, and view the audit log |
+| Auditor | View facility activity, queue and appointment metadata, and audit events |
 
 A typical workflow starts with a patient submitting a referral. A coordinator or reviewer can request information before a reviewer approves it. The patient sees each status change. After approval, a reviewer can download a FHIR R4 `ServiceRequest` with `status=draft` and `intent=proposal`. Downloads and changes are recorded in the audit log.
+
+## Schedule an appointment
+
+1. As a coordinator or reviewer, open **Appointments** and add a future slot for a service. The demo seeds five upcoming slots per service and facility.
+2. As a patient, open an approved referral under **My referrals** and select **Book appointment**. Choose a time or join the waitlist and allow staff to book an available time for that referral.
+3. In **Appointments**, reschedule or cancel a future booking. The old slot becomes available, and the appointment history and audit log record the change.
+
+Slots are 30 minutes and each facility can publish one slot per service at each start time. The browser displays times in its configured time zone. A patient can hold one appointment per referral, and time conflicts across that patient's referrals are rejected. Scheduling data is stored in the application's database. External calendars and appointment notification delivery require integration.
+
+## Message the care team
+
+Open a referral and select **Referral messages**. Patients can send follow-up messages on their own referrals. Coordinators and reviewers can read and reply from the facility queue. Thread reads and sends are recorded in the audit log. Replies appear when the thread is reopened. This workflow uses the portal and requires staff to check referral threads.
 
 ## Configure a deployment
 

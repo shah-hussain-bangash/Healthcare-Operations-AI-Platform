@@ -10,7 +10,7 @@ import { buildServer } from '../src/server.js'
 
 const origin = 'http://localhost:3000'
 
-test('referral lifecycle, tenancy, role restrictions, export and audit', async t => {
+async function demoClient(t) {
   const server = await buildServer({ APP_MODE: 'demo', APP_ORIGIN: origin, DB_PATH: ':memory:' })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -38,6 +38,11 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
     return cookie.split(';')[0]
   }
 
+  return { call, login, base }
+}
+
+test('referral lifecycle, tenancy, role restrictions, export and audit', async t => {
+  const { call, login, base } = await demoClient(t)
   await call('/api/referrals', { expected: 401 })
   await call('/auth/demo', { data: { role: 'reviewer', facility: 'meridian' }, requestOrigin: 'https://external.invalid', expected: 403 })
   const [patient, reviewer, coordinator, auditor, outside] = await Promise.all([
@@ -88,6 +93,114 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   assert.ok(!(await call('/api/audit', { cookie: outside })).json.rows.some(event => event.referral === id))
   await call('/api/signout', { ...p, data: {} })
   await call('/api/referrals', { ...p, expected: 401 })
+})
+
+test('approved referrals can book, reschedule, cancel and fill recovered slots through the waitlist', async t => {
+  const { call, login } = await demoClient(t)
+  const patient = { cookie: await login('patient') }
+  const reviewer = { cookie: await login('reviewer') }
+  const coordinator = { cookie: await login('coordinator') }
+  const auditor = { cookie: await login('auditor') }
+  const other = { cookie: await login('coordinator', 'harbor') }
+  const slots = '/api/appointment-slots'
+  const appointments = '/api/appointments'
+  const waitlist = '/api/appointment-waitlist'
+
+  const createReferral = async service => {
+    const id = randomUUID()
+    await call('/api/referrals', { ...patient, data: { id, service, reason: 'Synthetic scheduling check' }, expected: 201 })
+    return id
+  }
+  const approve = referral => call('/api/referrals/' + referral + '/transition', {
+    ...reviewer, data: { action: 'approve', version: 1 }
+  })
+  const createSlot = (service, starts, expected = 200) => call(slots, {
+    ...coordinator, expected, data: { action: 'create', service, starts }
+  })
+  const first = await createReferral('cardiology')
+  const second = await createReferral('cardiology')
+  const third = await createReferral('neurology')
+  await call(slots + '?referral=' + first, { ...patient, expected: 409 })
+  await Promise.all([first, second, third].map(approve))
+
+  const start = new Date(Math.ceil(Date.now() / 1800000) * 1800000 + 86400000 * 9)
+  const later = new Date(start.valueOf() + 1800000)
+  const firstSlot = (await createSlot('cardiology', start.toISOString())).json.id
+  const laterSlot = (await createSlot('cardiology', later.toISOString())).json.id
+  const wrongService = (await createSlot('neurology', start.toISOString())).json.id
+  assert.equal((await createSlot('cardiology', start.toISOString(), 409)).json.error, 'slot_exists')
+  await call(slots, { ...patient, data: { action: 'close', id: firstSlot }, expected: 403 })
+  await call(slots, { ...other, data: { action: 'close', id: firstSlot }, expected: 404 })
+  await call(slots, { ...auditor, expected: 403 })
+  await call(slots + '?referral=' + first, { ...other, expected: 404 })
+
+  const post = (path, identity, data, expected = 200) => call(path, { ...identity, data, expected })
+  const appointment = { id: randomUUID(), action: 'book', referral: first, slot: firstSlot }
+  const competing = { id: randomUUID(), action: 'book', referral: second, slot: firstSlot }
+  assert.equal((await post(appointments, coordinator, appointment, 409)).json.error, 'waitlist_required')
+  await post(appointments, patient, appointment)
+  await post(appointments, patient, appointment)
+  assert.equal((await post(appointments, patient, competing, 409)).json.error, 'slot_unavailable')
+  assert.equal((await post(appointments, patient, {
+    id: randomUUID(), action: 'book', referral: third, slot: wrongService
+  }, 409)).json.error, 'appointment_overlap')
+
+  const move = { id: randomUUID(), action: 'reschedule', referral: first, slot: laterSlot, previous: appointment.id }
+  await post(slots, coordinator, { action: 'close', id: laterSlot })
+  await post(appointments, patient, move, 409)
+  assert.equal((await call(appointments, patient)).json.rows[0].status, 'scheduled')
+  await post(slots, coordinator, { action: 'reopen', id: laterSlot })
+  await post(appointments, patient, move)
+  await post(appointments, patient, move)
+  await post(appointments, patient, { action: 'cancel', referral: first, id: appointment.id }, 409)
+  await post(appointments, other, { action: 'cancel', referral: first, id: move.id }, 404)
+  await post(appointments, patient, { action: 'cancel', referral: first, id: move.id })
+
+  await post(waitlist, patient, { action: 'join', referral: second })
+  await post(waitlist, patient, { action: 'join', referral: second })
+  const waiting = (await call(waitlist, coordinator)).json.rows
+  assert.deepEqual(waiting.map(({ referral, available }) => [referral, available]), [[second, 1]])
+  assert.equal((await call(waitlist, other)).json.rows.length, 0)
+  await post(appointments, coordinator, competing)
+  assert.equal((await call(waitlist, patient)).json.rows.length, 0)
+  assert.equal((await call(appointments, other)).json.rows.length, 0)
+
+  const history = (await call(appointments, auditor)).json.rows
+  assert.deepEqual(history.map(row => row.status), ['scheduled', 'cancelled', 'rescheduled'])
+  const activity = (await call('/api/audit', auditor)).json.rows.map(row => row.action)
+  for (const action of ['appointment_booked', 'appointment_rescheduled', 'appointment_cancelled', 'appointment_waitlisted']) {
+    assert.ok(activity.includes(action), action)
+  }
+  assert.equal(activity.filter(action => action === 'appointment_booked').length, 2)
+})
+
+test('referral threads persist messages and restrict access to the patient and facility care team', async t => {
+  const { call, login } = await demoClient(t)
+  const patient = { cookie: await login('patient') }
+  const clinician = { cookie: await login('reviewer') }
+  const coordinator = { cookie: await login('coordinator') }
+  const auditor = { cookie: await login('auditor') }
+  const outside = { cookie: await login('reviewer', 'harbor') }
+  const referral = randomUUID()
+  const path = '/api/referrals/' + referral + '/messages'
+  await call('/api/referrals', { ...patient, data: { id: referral, service: 'general', reason: 'Synthetic follow-up' }, expected: 201 })
+  await call(path, { ...outside, expected: 404 })
+  await call(path, { ...auditor, expected: 403 })
+  const question = { id: randomUUID(), text: 'Can my care team confirm the location?' }
+  const answer = { id: randomUUID(), text: 'Please use the outpatient entrance.' }
+  await call(path, { ...patient, data: { id: randomUUID(), text: '   ' }, expected: 400 })
+  await call(path, { ...patient, data: question, expected: 201 })
+  await call(path, { ...patient, data: question, expected: 201 })
+  await call(path, { ...coordinator, data: question, expected: 409 })
+  await call(path, { ...outside, data: answer, expected: 404 })
+  await call(path, { ...clinician, data: answer, expected: 201 })
+  const thread = (await call(path, patient)).json
+  assert.deepEqual(thread.rows.map(({ text, sender }) => [text, sender]), [[answer.text, 'careTeam'], [question.text, 'patient']])
+  assert.deepEqual((await call(path, coordinator)).json.rows, thread.rows)
+  const events = (await call('/api/audit', auditor)).json.rows.filter(event => event.referral === referral)
+  assert.equal(events.filter(event => event.action === 'referral_message_sent').length, 2)
+  assert.equal(events.filter(event => event.action === 'referral_messages_viewed').length, 2)
+  assert.ok(!JSON.stringify(events).includes(answer.text))
 })
 
 test('demo database cannot be opened in production mode', () => {

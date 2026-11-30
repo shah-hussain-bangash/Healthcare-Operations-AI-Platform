@@ -1,0 +1,159 @@
+export function scheduling({ t, escape, date, number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
+  let pages = { appointments: 1, slots: 1, waitlist: 1 }
+  const staff = () => ['coordinator', 'reviewer'].includes(role())
+  const reference = value => `<bdi class="ref" title="${escape(value)}">#${escape(value.slice(0, 8).toUpperCase())}</bdi>`
+  const status = key => `<span class="badge ${escape(key)}">${t(key)}</span>`
+  const upcoming = row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now()
+  const attributes = values => Object.entries(values).map(([key, value]) => `data-${key}="${escape(value)}"`).join(' ')
+  const action = (label, data) => button(label, 'secondary', attributes(data))
+
+  function section(title, rows, headings, kind, hasNext, extra = '') {
+    const index = pages[kind]
+    return `<section class="card schedule-card"><div class="card-head"><h2>${t(title)}</h2>${extra}</div>
+      ${rows.length ? `<div class="table-scroll"><table><thead><tr>${headings.map(key => `<th scope="col">${t(key)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(cells => `<tr>${cells.map(content => `<td>${content}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      : `<p class="empty">${t('scheduleEmpty')}</p>`}
+      ${index > 1 || hasNext ? `<div class="pager">
+        ${button('previous', 'secondary', `data-schedule-page="${kind}" data-step="-1" ${index === 1 ? 'disabled' : ''}`)}
+        <span>${t('page')} ${number(index)}</span>
+        ${button('next', 'secondary', `data-schedule-page="${kind}" data-step="1" ${hasNext ? '' : 'disabled'}`)}
+        </div>` : ''}
+      </section>`
+  }
+
+  async function view() {
+    const requests = [request('/api/appointments?page=' + pages.appointments)]
+    if (staff()) requests.push(request('/api/appointment-slots?page=' + pages.slots))
+    if (staff() || patient()) requests.push(request('/api/appointment-waitlist?page=' + pages.waitlist))
+    const [appointments, ...other] = await Promise.all(requests)
+    const slots = staff() ? other[0] : null
+    const waitlist = staff() ? other[1] : other[0]
+    const editable = role() !== 'auditor'
+    const headings = ['reference', 'service', 'appointmentTime', 'status', ...(editable ? ['action'] : [])]
+    const rows = appointments.rows.map(row => [
+      reference(row.referral), t(row.service), date(row.starts),
+      status(row.status === 'scheduled' && !upcoming(row) ? 'pastAppointment' : row.status),
+      ...(editable ? [upcoming(row) ? `<div class="schedule-actions">
+        ${action('reschedule', { 'schedule-action': 'reschedule', referral: row.referral, previous: row.id })}
+        ${action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id })}
+      </div>` : '—'] : [])
+    ])
+    return `<p class="page-intro">${t(patient() ? 'appointmentsPatientIntro' : 'appointmentsStaffIntro')}</p>
+      ${section('appointmentHistory', rows, headings, 'appointments', appointments.hasNext,
+        patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '')}
+      ${slots ? section('appointmentSlots', slots.rows.map(row => [
+        t(row.service), date(row.starts), status(row.occupied ? 'slotOccupied' : row.is_open ? 'slotOpen' : 'slotClosed'),
+        row.occupied ? '—' : action(row.is_open ? 'closeSlot' : 'openSlot', {
+          'schedule-action': row.is_open ? 'close-slot' : 'reopen-slot', slot: row.id
+        })
+      ]), ['service', 'appointmentTime', 'status', 'action'], 'slots', slots.hasNext,
+      action('createSlot', { 'schedule-action': 'create-slot' })) : ''}
+      ${waitlist ? section('appointmentWaitlist', waitlist.rows.map(row => [
+        reference(row.referral), t(row.service), date(row.joined), status(row.available ? 'slotOpen' : 'waiting'),
+        `<div class="schedule-actions">
+          ${row.available ? action('bookAppointment', { 'schedule-action': 'book', referral: row.referral }) : ''}
+          ${patient() ? action('leaveWaitlist', { 'schedule-action': 'leave', referral: row.referral }) : ''}
+        </div>`
+      ]), ['reference', 'service', 'waitlistJoined', 'status', 'action'], 'waitlist', waitlist.hasNext) : ''}`
+  }
+
+  function form(dialog, submit, onSuccess) {
+    dialog.querySelector('.schedule-form')?.addEventListener('submit', event => {
+      event.preventDefault()
+      const current = event.currentTarget
+      const values = Object.fromEntries(new FormData(current))
+      commit(current, async () => {
+        await submit(values)
+        dialog.close()
+        notify(t('scheduleSaved'))
+        if (onSuccess) onSuccess()
+        else render()
+      })
+    })
+  }
+
+  async function booking(referral, previous, page = 1, id = crypto.randomUUID()) {
+    const current = frame()
+    const title = previous ? 'reschedule' : 'bookAppointment'
+    const dialog = modal(title, `<p role="status">${t('loading')}</p>`)
+    try {
+      const slots = await request('/api/appointment-slots?' + new URLSearchParams({ referral, page }))
+      if (current !== frame() || !dialog.open) return
+      modal(title, `
+        ${slots.rows.length ? `<form class="stack schedule-form">
+          <label>${t('appointmentTime')}<select name="slot" required>
+            ${option('', t('chooseSlot'), '')}${slots.rows.map(row => option(row.id, date(row.starts))).join('')}
+          </select></label><button class="button primary" type="submit">${t(title)}</button></form>` : `<p>${t('noOpenSlots')}</p>`}
+        ${page > 1 || slots.hasNext ? `<div class="schedule-actions">
+          ${button('previous', 'secondary', `data-slot-step="-1" ${page === 1 ? 'disabled' : ''}`)}
+          ${button('next', 'secondary', `data-slot-step="1" ${slots.hasNext ? '' : 'disabled'}`)}
+        </div>` : ''}
+        ${patient() && !previous ? action('joinWaitlist', { 'schedule-action': 'join', referral }) : ''}`)
+      form(dialog, ({ slot }) => request('/api/appointments', { action: previous ? 'reschedule' : 'book', id, slot, referral, previous }),
+        () => {
+          pages = { appointments: 1, slots: 1, waitlist: 1 }
+          if (location.hash !== '#appointments') location.hash = 'appointments'
+          else render()
+        })
+      for (const control of dialog.querySelectorAll('[data-slot-step]')) {
+        control.addEventListener('click', () => {
+          booking(referral, previous, page + Number(control.dataset.slotStep), id)
+            .catch(error => notify(t(error.message), true))
+        })
+      }
+    } catch (error) {
+      dialog.close()
+      throw error
+    }
+  }
+
+  function confirmation(title, message, submit) {
+    const dialog = modal(title, `<form class="stack schedule-form"><p>${t(message)}</p>
+      <button class="button primary" type="submit">${t(title)}</button></form>`)
+    form(dialog, submit)
+  }
+
+  function createSlot() {
+    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone
+    const dialog = modal('createSlot', `<form class="stack schedule-form">
+      <label>${t('service')}<select name="service" required>${option('', t('choose'), '')}${services.map(key => option(key, t(key))).join('')}</select></label>
+      <label>${t('appointmentTime')} <bdi>${escape(zone)}</bdi><input name="starts" type="datetime-local" step="1800" required></label>
+      <p class="muted">${t('slotTimeHint')}</p><button class="button primary" type="submit">${t('createSlot')}</button>
+      </form>`)
+    form(dialog, ({ service, starts }) => {
+      const time = new Date(starts)
+      if (!Number.isFinite(time.valueOf())) throw new Error('slot_time_invalid')
+      return request('/api/appointment-slots', { action: 'create', service, starts: time.toISOString() })
+    })
+  }
+
+  async function handle(control) {
+    const { scheduleAction, referral, previous, appointment, slot, schedulePage, step } = control.dataset
+    if (schedulePage && Object.hasOwn(pages, schedulePage)) {
+      pages[schedulePage] += Number(step)
+      return render()
+    }
+    switch (scheduleAction) {
+      case 'book':
+      case 'reschedule':
+        return booking(referral, previous)
+      case 'create-slot':
+        return createSlot()
+      case 'cancel':
+        return confirmation('cancelAppointment', 'cancelAppointmentConfirm',
+          () => request('/api/appointments', { action: 'cancel', referral, id: appointment }))
+      case 'join':
+      case 'leave':
+        return confirmation(scheduleAction === 'join' ? 'joinWaitlist' : 'leaveWaitlist',
+          scheduleAction === 'join' ? 'joinWaitlistConfirm' : 'leaveWaitlistConfirm',
+          () => request('/api/appointment-waitlist', { action: scheduleAction, referral }))
+      case 'close-slot':
+      case 'reopen-slot':
+        return confirmation(scheduleAction === 'close-slot' ? 'closeSlot' : 'openSlot',
+          scheduleAction === 'close-slot' ? 'closeSlotConfirm' : 'openSlotConfirm',
+          () => request('/api/appointment-slots', { action: scheduleAction === 'close-slot' ? 'close' : 'reopen', id: slot }))
+    }
+  }
+
+  return { view, handle, reset: () => { pages = { appointments: 1, slots: 1, waitlist: 1 } } }
+}

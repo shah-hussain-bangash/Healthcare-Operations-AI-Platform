@@ -7,6 +7,10 @@ import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
 import { auditFeed, exportReferral, getReferral, HttpError, overview, queue, referralId, submit, transition } from './referrals.js'
 
+import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, waitlist } from './appointments.js'
+
+import { messageList, sendMessage } from './messages.js'
+
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
 const FLOW_TTL = 5 * 60000
@@ -15,6 +19,7 @@ const randomToken = () => randomBytes(32).toString('base64url')
 const publicAssets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/scheduling.js', ['scheduling.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/capabilities.json', ['capabilities.json', 'application/json']]
@@ -211,9 +216,26 @@ export async function buildServer(env = process.env) {
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams.get('before')))
 
+      if (route === '/api/appointments') {
+        if (req.method === 'GET') return reply(res, 200, listAppointments(db, user, url.searchParams))
+        return reply(res, 200, changeAppointment(db, user, await body(req)))
+      }
+      if (route === '/api/appointment-slots') {
+        if (req.method === 'GET') return reply(res, 200, listSlots(db, user, url.searchParams))
+        return reply(res, 200, changeSlot(db, user, await body(req)))
+      }
+      if (route === '/api/appointment-waitlist') {
+        if (req.method === 'GET') return reply(res, 200, waitlist(db, user, url.searchParams))
+        return reply(res, 200, changeWaitlist(db, user, await body(req)))
+      }
+
       const [, api, entity, id, operation, extra] = route.split('/')
       if (api === 'api' && entity === 'referrals' && id && referralId.test(id) && extra === undefined) {
         if (req.method === 'GET' && operation === undefined) return reply(res, 200, getReferral(db, user, id))
+        if (operation === 'messages') {
+          if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams))
+          return reply(res, 201, sendMessage(db, user, id, await body(req)))
+        }
         if (req.method === 'POST' && operation === 'transition') {
           return reply(res, 200, transition(db, user, id, await body(req)))
         }

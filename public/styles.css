@@ -247,3 +247,16 @@ details .stack { margin-top: .65rem; }
 @media (prefers-reduced-motion: no-preference) {
   .button, .nav-item { transition: background-color .16s ease; }
 }
+
+.schedule-card + .schedule-card { margin-block-start: 1rem; }
+.schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.badge.scheduled, .badge.slotOpen { background: #dcf5e9; color: #106141; }
+.badge.cancelled, .badge.slotClosed { background: #ecf0f7; color: #435873; }
+.badge.waiting, .badge.slotOccupied { background: #fff0d3; color: #754704; }
+.badge.rescheduled, .badge.pastAppointment { background: #e4efff; color: #114d97; }
+
+.message-list { padding: 0; margin: 0; list-style: none; display: grid; gap: .5rem; }
+.message-list .entered { white-space: normal; }
+.message-list p { white-space: pre-wrap; }
+.message-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; margin-block-end: .35rem; }
+.message-meta time { color: var(--muted); font-size: .85rem; }
