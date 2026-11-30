@@ -1,0 +1,175 @@
+import { randomUUID } from 'node:crypto'
+import { audit, services, transaction } from './database.js'
+import { allow, HttpError, referralId } from './referrals.js'
+
+const staff = ['coordinator', 'reviewer']
+const duration = 30 * 60000
+const now = () => new Date().toISOString()
+const pageSize = 12
+
+function page(query) {
+  const value = Number(query.get('page') ?? 1)
+  if (!Number.isSafeInteger(value) || value < 1 || value > 10000) throw new HttpError(400, 'invalid_filter')
+  return (value - 1) * pageSize
+}
+function result(rows) {
+  return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize }
+}
+function checkedId(value) {
+  if (typeof value !== 'string' || !referralId.test(value)) throw new HttpError(400, 'invalid_input')
+  return value
+}
+function approvedReferral(db, user, id) {
+  const row = db.prepare('SELECT * FROM referrals WHERE id=? AND facility=?').get(checkedId(id), user.facility)
+  if (!row || (user.role === 'patient' && row.patient !== user.id)) throw new HttpError(404, 'not_found')
+  if (row.status !== 'approved') throw new HttpError(409, 'approval_required')
+  return row
+}
+function previousAppointment(db, user, id, referral) {
+  const row = db.prepare(`SELECT a.*,s.starts FROM appointments a JOIN appointment_slots s ON s.id=a.slot
+    WHERE a.id=? AND a.referral=? AND s.facility=?`).get(checkedId(id), referral, user.facility)
+  if (!row) throw new HttpError(404, 'not_found')
+  return row
+}
+
+export function listAppointments(db, user, query) {
+  allow(user, ...staff, 'patient', 'auditor')
+  const patient = user.role === 'patient' ? [user.id] : []
+  const rows = db.prepare(`SELECT a.id,a.referral,a.status,s.starts,s.service
+    FROM appointments a JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
+    WHERE s.facility=? ${patient.length ? 'AND r.patient=?' : ''}
+    ORDER BY CASE WHEN a.status='scheduled' AND s.starts>? THEN s.starts END ASC NULLS LAST,
+      s.starts DESC, a.id LIMIT ? OFFSET ?`)
+    .all(user.facility, ...patient, now(), pageSize + 1, page(query))
+  return result(rows)
+}
+
+export function listSlots(db, user, query) {
+  allow(user, ...staff, 'patient')
+  const referral = query.get('referral')
+  if (!referral) allow(user, ...staff)
+  const parameters = [user.facility, now()]
+  let filter = ''
+  if (referral) {
+    const row = approvedReferral(db, user, referral)
+    filter = 'AND s.service=? AND s.is_open=1 AND a.id IS NULL'
+    parameters.push(row.service)
+  }
+  const rows = db.prepare(`SELECT s.id,s.service,s.starts,s.is_open,a.id IS NOT NULL AS occupied
+    FROM appointment_slots s LEFT JOIN appointments a ON a.slot=s.id AND a.status='scheduled'
+    WHERE s.facility=? AND s.starts>? ${filter}
+    ORDER BY s.starts,s.service,s.id LIMIT ? OFFSET ?`).all(...parameters, pageSize + 1, page(query))
+  return result(rows)
+}
+
+export function changeSlot(db, user, input) {
+  allow(user, ...staff)
+  return transaction(db, () => {
+    if (input.action === 'create') {
+      const starts = typeof input.starts === 'string' ? Date.parse(input.starts) : NaN
+      if (!services.includes(input.service) || !Number.isFinite(starts) || starts % duration !== 0 ||
+          new Date(starts).toISOString() !== input.starts || starts <= Date.now() || starts > Date.now() + 365 * 86400000) throw new HttpError(400, 'slot_time_invalid')
+      const id = randomUUID()
+      const created = db.prepare('INSERT OR IGNORE INTO appointment_slots(id,facility,service,starts) VALUES(?,?,?,?)')
+        .run(id, user.facility, input.service, new Date(starts).toISOString())
+      if (!created.changes) throw new HttpError(409, 'slot_exists')
+      audit(db, user, 'appointment_slot_created')
+      return { id }
+    }
+    if (input.action !== 'close' && input.action !== 'reopen') throw new HttpError(400, 'invalid_input')
+    const id = checkedId(input.id)
+    const slot = db.prepare('SELECT * FROM appointment_slots WHERE id=? AND facility=?').get(id, user.facility)
+    if (!slot) throw new HttpError(404, 'not_found')
+    if (slot.starts <= now() || db.prepare("SELECT 1 FROM appointments WHERE slot=? AND status='scheduled'").get(id)) {
+      throw new HttpError(409, 'slot_unavailable')
+    }
+    const open = input.action === 'reopen' ? 1 : 0
+    if (slot.is_open !== open) {
+      db.prepare('UPDATE appointment_slots SET is_open=? WHERE id=?').run(open, id)
+      audit(db, user, open ? 'appointment_slot_opened' : 'appointment_slot_closed')
+    }
+    return { id }
+  })
+}
+
+export function changeAppointment(db, user, input) {
+  allow(user, ...staff, 'patient')
+  return transaction(db, () => {
+    const referral = approvedReferral(db, user, input.referral)
+    if (input.action === 'cancel') {
+      const old = previousAppointment(db, user, input.id, referral.id)
+      if (old.status === 'cancelled') return { id: old.id }
+      if (old.status !== 'scheduled' || old.starts <= now()) throw new HttpError(409, 'appointment_changed')
+      db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(old.id)
+      audit(db, user, 'appointment_cancelled', referral.id)
+      return { id: old.id }
+    }
+
+    if (!['book', 'reschedule'].includes(input.action)) throw new HttpError(400, 'invalid_input')
+    const id = checkedId(input.id)
+    const slot = checkedId(input.slot)
+    const previous = input.action === 'reschedule' ? checkedId(input.previous) : null
+    const replay = db.prepare('SELECT referral,slot,previous FROM appointments WHERE id=?').get(id)
+    if (replay) {
+      if (replay.referral !== referral.id || replay.slot !== slot || replay.previous !== previous) {
+        throw new HttpError(409, 'appointment_changed')
+      }
+      return { id }
+    }
+    if (previous) {
+      const old = previousAppointment(db, user, previous, referral.id)
+      if (old.status !== 'scheduled' || old.starts <= now() || old.slot === slot) throw new HttpError(409, 'appointment_changed')
+      db.prepare("UPDATE appointments SET status='rescheduled' WHERE id=?").run(previous)
+    } else {
+      if (user.role !== 'patient' && !db.prepare('SELECT 1 FROM appointment_waitlist WHERE referral=?').get(referral.id)) {
+        throw new HttpError(409, 'waitlist_required')
+      }
+      if (db.prepare("SELECT 1 FROM appointments WHERE referral=? AND status='scheduled'").get(referral.id)) {
+        throw new HttpError(409, 'appointment_exists')
+      }
+    }
+    const available = db.prepare(`SELECT s.starts FROM appointment_slots s WHERE s.id=? AND s.facility=? AND s.service=?
+      AND s.is_open=1 AND s.starts>? AND NOT EXISTS
+      (SELECT 1 FROM appointments a WHERE a.slot=s.id AND a.status='scheduled')`)
+      .get(slot, user.facility, referral.service, now())
+    if (!available) throw new HttpError(409, 'slot_unavailable')
+    const overlap = db.prepare(`SELECT 1 FROM appointments a JOIN appointment_slots s ON s.id=a.slot
+      JOIN referrals r ON r.id=a.referral WHERE r.facility=? AND r.patient=? AND a.status='scheduled' AND s.starts=?`)
+      .get(referral.facility, referral.patient, available.starts)
+    if (overlap) throw new HttpError(409, 'appointment_overlap')
+    db.prepare("INSERT INTO appointments VALUES(?,?,?,?,'scheduled',?)").run(id, slot, referral.id, previous, now())
+    db.prepare('DELETE FROM appointment_waitlist WHERE referral=?').run(referral.id)
+    audit(db, user, previous ? 'appointment_rescheduled' : 'appointment_booked', referral.id)
+    return { id }
+  })
+}
+
+export function waitlist(db, user, query) {
+  allow(user, ...staff, 'patient')
+  const patient = user.role === 'patient' ? [user.id] : []
+  const rows = db.prepare(`SELECT r.id AS referral,r.service,w.joined,
+    EXISTS (SELECT 1 FROM appointment_slots s WHERE s.facility=r.facility AND s.service=r.service AND s.is_open=1
+      AND s.starts>? AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.slot=s.id AND a.status='scheduled')) AS available
+    FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral
+    WHERE r.facility=? ${patient.length ? 'AND r.patient=?' : ''}
+    ORDER BY w.joined,r.id LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient, pageSize + 1, page(query))
+  return result(rows)
+}
+
+export function changeWaitlist(db, user, input) {
+  allow(user, 'patient')
+  return transaction(db, () => {
+    const referral = approvedReferral(db, user, input.referral)
+    if (input.action === 'join') {
+      if (db.prepare("SELECT 1 FROM appointments WHERE referral=? AND status='scheduled'").get(referral.id)) {
+        throw new HttpError(409, 'appointment_exists')
+      }
+      const added = db.prepare('INSERT OR IGNORE INTO appointment_waitlist VALUES(?,?)').run(referral.id, now())
+      if (added.changes) audit(db, user, 'appointment_waitlisted', referral.id)
+    } else if (input.action === 'leave') {
+      const removed = db.prepare('DELETE FROM appointment_waitlist WHERE referral=?').run(referral.id)
+      if (removed.changes) audit(db, user, 'appointment_waitlist_left', referral.id)
+    } else throw new HttpError(400, 'invalid_input')
+    return { id: referral.id }
+  })
+}
