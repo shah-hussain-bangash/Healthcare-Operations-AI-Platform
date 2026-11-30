@@ -4,6 +4,12 @@ import { allow, findReferral, HttpError, serviceRequest } from './referrals.js'
 
 const timeout = 8000
 const lease = 30000
+const facilityDeliveries = `WITH facility_deliveries AS (
+  SELECT d.referral,r.service,d.attempts,d.updated,
+    CASE WHEN d.state='sending' AND d.started<=? THEN 'retryable' ELSE d.state END AS status
+  FROM referral_deliveries d JOIN referrals r ON r.id=d.referral
+  WHERE d.recipient=? AND r.facility=?
+)`
 
 function recipientKey(facility, name, endpoint, system) {
   return createHash('sha256').update(JSON.stringify([facility, name, endpoint, system])).digest('hex')
@@ -84,16 +90,21 @@ export function exchangeQueue(db, user, config, query) {
   if ((status && !['sending', 'retryable', 'rejected', 'delivered'].includes(status)) ||
       !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
   const rows = db.prepare(`
-    WITH facility_deliveries AS (
-      SELECT d.referral,r.service,d.attempts,d.updated,
-        CASE WHEN d.state='sending' AND d.started<=? THEN 'retryable' ELSE d.state END AS status
-      FROM referral_deliveries d JOIN referrals r ON r.id=d.referral
-      WHERE d.recipient=? AND r.facility=?
-    )
+    ${facilityDeliveries}
     SELECT * FROM facility_deliveries ${status ? 'WHERE status=?' : ''}
     ORDER BY updated DESC,referral LIMIT 13 OFFSET ?
   `).all(Date.now() - lease, target.key, user.facility, ...(status ? [status] : []), (page - 1) * 12)
   return { enabled: true, rows: rows.slice(0, 12), hasNext: rows.length > 12 }
+}
+
+export function exchangeExceptions(db, user, config) {
+  allow(user, 'coordinator', 'reviewer')
+  const target = recipient(config, user)
+  if (!target) return null
+  return db.prepare(`${facilityDeliveries}
+    SELECT COUNT(CASE WHEN status='retryable' THEN 1 END) AS retryable,
+      COUNT(CASE WHEN status='rejected' THEN 1 END) AS rejected
+    FROM facility_deliveries`).get(Date.now() - lease, target.key, user.facility)
 }
 
 export function changeConsent(db, user, id, config, input) {

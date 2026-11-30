@@ -263,10 +263,11 @@ function charts(data) {
 
 async function overviewView() {
   const isPatient = patient()
-  const [data, list, extra, appointmentData] = await Promise.all([
+  const [data, list, extra, appointmentData, operations] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     (isPatient ? request('/api/inbox') : loadCatalog()).catch(() => null),
-    isPatient ? request('/api/appointments').catch(() => null) : null
+    isPatient ? request('/api/appointments').catch(() => null) : null,
+    showExchange() ? request('/api/operations').catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
@@ -288,6 +289,7 @@ async function overviewView() {
       <div class="portal-hero-image"><img src="${photo}" width="${isPatient ? 1280 : 1500}" height="${isPatient ? 640 : 1000}"
         alt="${t(isPatient ? 'consultationAlt' : 'clinicalTeamAlt')}"></div>
     </section>
+    ${showExchange() ? operationsCenter(operations) : ''}
     <div class="metrics">
       ${[['total', total, '▤'], ['submitted', counts.get('submitted') ?? 0, '◷'],
         ['needs_info', counts.get('needs_info') ?? 0, '…'], ['approved', counts.get('approved') ?? 0, '✓']]
@@ -300,6 +302,42 @@ async function overviewView() {
       ${table(list.rows.slice(0, 5))}
     </section>
     ${isPatient ? '' : capabilitySummary(extra, true)}`
+}
+
+function operationsCenter(operations) {
+  if (!operations) return `<section class="card operations-center">
+    <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
+    <p class="empty">${t('operationsUnavailable')}</p>
+  </section>`
+  const { pending, scheduling, exchange } = operations
+  return `<section class="operations-center" aria-labelledby="operations-center-title">
+    <h2 id="operations-center-title">${t('operationsCenter')}</h2>
+    <div class="operations-grid">
+      <section class="card operations-card">
+        <h3>${t('oldestPending')}</h3>
+        ${pending.length ? `<ul class="operations-list">${pending.map(row => `<li>
+          <div><strong>${t(row.service)}</strong>
+            <time datetime="${escape(row.updated)}">${date(row.updated)}</time></div>
+          <button type="button" class="button text" data-open="${escape(row.id)}"
+            aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}">${t('view')}</button>
+        </li>`).join('')}</ul>` : `<p class="muted">${t('noPendingReview')}</p>`}
+        <a class="button secondary" href="#queue" data-queue-status="submitted">${t('openReviewQueue')}</a>
+      </section>
+      <section class="card operations-card">
+        <h3>${t('schedulingSnapshot')}</h3>
+        <dl class="operations-list">${[['upcoming48', scheduling.upcoming], ['waitlistTotal', scheduling.waiting],
+          ['waitlistWithSlots', scheduling.matching]].map(([key, count]) =>
+          `<div><dt>${t(key)}</dt><dd>${number(count)}</dd></div>`).join('')}</dl>
+        <a class="button secondary" href="#appointments">${t('openScheduling')}</a>
+      </section>
+      <section class="card operations-card">
+        <h3>${t('deliveryExceptions')}</h3>
+        ${exchange ? `<ul class="operations-list">${['retryable', 'rejected'].map(status =>
+          `<li><a href="#exchange?status=${status}"><span>${t(status)}</span><strong>${number(exchange[status])}</strong></a></li>`).join('')}</ul>
+          <a class="button secondary" href="#exchange">${t('exchange')}</a>` : `<p class="muted">${t('exchange_unavailable')}</p>`}
+      </section>
+    </div>
+  </section>`
 }
 
 function nextAppointmentCard(schedule) {
@@ -529,6 +567,8 @@ async function openReferral(id) {
 }
 
 async function exchangeView() {
+  const status = new URLSearchParams(location.hash.split('?')[1]).get('status') ?? ''
+  if (exchangeFilters.status !== status) exchangeFilters = { status, page: 1 }
   const result = await request('/api/exchange?' + new URLSearchParams(exchangeFilters))
   if (!result.enabled) return `<p class="page-intro">${t('exchange_unavailable')}</p>`
   return `<p class="page-intro">${t('exchangeIntro')}</p><section class="card">
@@ -599,7 +639,7 @@ async function openExchange(id) {
     commit(form, async () => {
       await request(path, { action: patient() ? consentAction : 'send', recipient: recipient.key, version: consent.version, confirm: true })
       if (frame === renderId && dialog.open && form.isConnected) {
-        if (location.hash === '#exchange') {
+        if (location.hash.split('?')[0] === '#exchange') {
           await render()
           await openExchange(id)
         } else await openExchange(id)
@@ -713,8 +753,9 @@ async function render() {
   })
   view.querySelector('#exchange-filters')?.addEventListener('submit', event => {
     event.preventDefault()
-    exchangeFilters = { status: new FormData(event.currentTarget).get('status'), page: 1 }
-    render()
+    const status = new FormData(event.currentTarget).get('status')
+    exchangeFilters.page = 1
+    go(status ? 'exchange?' + new URLSearchParams({ status }) : 'exchange')
   })
   for (const control of view.querySelectorAll('[data-page]')) {
     control.addEventListener('click', () => updatePage(route, control))

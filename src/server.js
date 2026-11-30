@@ -5,10 +5,10 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, exportReferral, getReferral, HttpError, overview, queue, referralId, submit, transition } from './referrals.js'
-import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, waitlist } from './appointments.js'
+import { auditFeed, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralId, submit, transition } from './referrals.js'
+import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
-import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeQueue, exchangeStatus } from './exchange.js'
+import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
 import { readDirectory, updateServiceProfile } from './directory.js'
 import { inbox, updateInbox } from './inbox.js'
 
@@ -226,6 +226,13 @@ export async function buildServer(env = process.env) {
         return res.end(sourcePdf)
       }
       if (req.method === 'GET' && route === '/api/overview') return reply(res, 200, overview(db, user))
+      if (req.method === 'GET' && route === '/api/operations') {
+        return reply(res, 200, {
+          pending: oldestPendingReferrals(db, user),
+          scheduling: schedulingSnapshot(db, user),
+          exchange: exchangeExceptions(db, user, exchange)
+        })
+      }
       if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))

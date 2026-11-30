@@ -45,6 +45,12 @@ export function overview(db, user) {
   return { counts, byService, days }
 }
 
+export function oldestPendingReferrals(db, user) {
+  allow(user, 'coordinator', 'reviewer')
+  return db.prepare(`SELECT id,service,updated FROM referrals WHERE facility=? AND status='submitted'
+    ORDER BY updated ASC,id LIMIT 3`).all(user.facility)
+}
+
 export function queue(db, user, query) {
   const [where, parameters] = scope(user)
   const status = query.get('status') || ''
