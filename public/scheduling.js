@@ -9,7 +9,8 @@ export function scheduling({ t, escape, date, number, button, option, request, m
 
   function section(title, rows, headings, kind, hasNext, extra = '') {
     const index = pages[kind]
-    return `<section class="card schedule-card"><div class="card-head"><h2>${t(title)}</h2>${extra}</div>
+    return `<section class="card schedule-card">
+      ${title || extra ? `<div class="card-head">${title ? `<h2>${t(title)}</h2>` : ''}${extra}</div>` : ''}
       ${rows.length ? `<div class="table-scroll"><table><thead><tr>${headings.map(key => `<th scope="col">${t(key)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(cells => `<tr>${cells.map(content => `<td>${content}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : `<p class="empty">${t('scheduleEmpty')}</p>`}
@@ -21,16 +22,17 @@ export function scheduling({ t, escape, date, number, button, option, request, m
       </section>`
   }
 
-  async function view() {
-    const requests = [request('/api/appointments?page=' + pages.appointments)]
-    if (staff()) requests.push(request('/api/appointment-slots?page=' + pages.slots))
-    if (staff() || patient()) requests.push(request('/api/appointment-waitlist?page=' + pages.waitlist))
-    const [appointments, ...other] = await Promise.all(requests)
-    const slots = staff() ? other[0] : null
-    const waitlist = staff() ? other[1] : other[0]
+  async function view(selected = 'all') {
+    const read = (kind, path, allowed = true) => allowed && (selected === 'all' || selected === kind)
+      ? request(path + '?page=' + pages[kind]) : null
+    const [appointments, slots, waitlist] = await Promise.all([
+      read('appointments', '/api/appointments'),
+      read('slots', '/api/appointment-slots', staff()),
+      read('waitlist', '/api/appointment-waitlist', staff() || patient())
+    ])
     const editable = role() !== 'auditor'
     const headings = ['reference', 'service', 'appointmentTime', 'status', ...(editable ? ['action'] : [])]
-    const rows = appointments.rows.map(row => [
+    const rows = appointments?.rows.map(row => [
       reference(row.referral), t(row.service), date(row.starts),
       status(row.status === 'scheduled' && !upcoming(row) ? 'pastAppointment' : row.status),
       ...(editable ? [upcoming(row) ? `<div class="schedule-actions">
@@ -38,17 +40,17 @@ export function scheduling({ t, escape, date, number, button, option, request, m
         ${action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id })}
       </div>` : '—'] : [])
     ])
-    return `<p class="page-intro">${t(patient() ? 'appointmentsPatientIntro' : 'appointmentsStaffIntro')}</p>
-      ${section('appointmentHistory', rows, headings, 'appointments', appointments.hasNext,
-        patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '')}
-      ${slots ? section('appointmentSlots', slots.rows.map(row => [
+    return `${selected === 'all' ? `<p class="page-intro">${t(patient() ? 'appointmentsPatientIntro' : 'appointmentsStaffIntro')}</p>` : ''}
+      ${appointments ? section('appointmentHistory', rows, headings, 'appointments', appointments.hasNext,
+        patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '') : ''}
+      ${slots ? section(selected === 'slots' ? null : 'appointmentSlots', slots.rows.map(row => [
         t(row.service), date(row.starts), status(row.occupied ? 'slotOccupied' : row.is_open ? 'slotOpen' : 'slotClosed'),
         row.occupied ? '—' : action(row.is_open ? 'closeSlot' : 'openSlot', {
           'schedule-action': row.is_open ? 'close-slot' : 'reopen-slot', slot: row.id
         })
       ]), ['service', 'appointmentTime', 'status', 'action'], 'slots', slots.hasNext,
       action('createSlot', { 'schedule-action': 'create-slot' })) : ''}
-      ${waitlist ? section('appointmentWaitlist', waitlist.rows.map(row => [
+      ${waitlist ? section(selected === 'waitlist' ? null : 'appointmentWaitlist', waitlist.rows.map(row => [
         reference(row.referral), t(row.service), date(row.joined), status(row.available ? 'slotOpen' : 'waiting'),
         `<div class="schedule-actions">
           ${row.available ? action('bookAppointment', { 'schedule-action': 'book', referral: row.referral }) : ''}
