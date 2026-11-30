@@ -11,7 +11,9 @@ export function facilityDirectory({ t, escape, date, request, modal, commit, not
 
   async function view() {
     const { profiles, canEdit } = await request('/api/directory')
-    return `<p class="page-intro">${t(patient() ? 'serviceDirectoryPatientIntro' : 'serviceDirectoryStaffIntro')}</p>
+    const intro = canEdit ? 'serviceDirectoryStaffIntro'
+      : patient() ? 'serviceDirectoryPatientIntro' : 'serviceDirectoryReadOnlyIntro'
+    return `<p class="page-intro">${t(intro)}</p>
       <div class="service-directory">${profiles.map(profile => {
         const state = profile.intakeOpen ? 'serviceIntakeOpen' : 'serviceIntakePaused'
         const details = fields.map(field => {
