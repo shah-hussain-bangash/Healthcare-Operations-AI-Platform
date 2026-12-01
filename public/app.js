@@ -34,7 +34,8 @@ const showAudit = () => ['reviewer', 'auditor'].includes(session.user?.role)
 const option = (value, label, selected) =>
   `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(label)}</option>`
 const facilityLabel = () => session.demo ? t(session.user.facility) : session.user.facilityName
-const badge = status => `<span class="badge ${escape(status)}">${t(status)}</span>`
+const referralStatus = status => t(patient() && statuses.includes(status) ? 'patient_' + status : status)
+const badge = status => `<span class="badge ${escape(status)}">${referralStatus(status)}</span>`
 const button = (label, classes, attributes = '') => `<button type="button" class="button ${classes}" ${attributes}>${t(label)}</button>`
 
 function notify(message, error = false) {
@@ -65,9 +66,8 @@ async function request(url, payload, file = false) {
 function showError(error, form) {
   const translation = t(error.message)
   const message = translation === error.message ? t('server_error') : translation
-  const dialog = form?.closest('dialog[open]')
-  if (!dialog) return notify(message, true)
-  const alert = dialog.querySelector('.form-error')
+  const alert = form?.closest('dialog[open], [data-referral-panel]')?.querySelector('.form-error')
+  if (!alert) return notify(message, true)
   alert.hidden = false
   alert.textContent = message
   alert.focus()
@@ -76,7 +76,7 @@ function showError(error, form) {
 async function commit(form, run) {
   const controls = Array.from(form.querySelectorAll('button, input, textarea, select')).filter(control => !control.disabled)
   for (const control of controls) control.disabled = true
-  const alert = form.closest('dialog')?.querySelector('.form-error')
+  const alert = form.closest('dialog, [data-referral-panel]')?.querySelector('.form-error')
   if (alert) alert.hidden = true
   form.setAttribute('aria-busy', 'true')
   try { await run() } catch (error) { showError(error, form) }
@@ -162,12 +162,14 @@ function signIn() {
   })
 }
 
-function queueHash({ q = '', status = '', service = '', page = 1 } = {}) {
+function queueHash({ q = '', status = '', service = '', sort = 'newest', page = 1, referral = '' } = {}) {
   const query = new URLSearchParams()
   if (q) query.set('q', q)
   if (status) query.set('status', status)
   if (service) query.set('service', service)
+  if (sort !== 'newest') query.set('sort', sort)
   if (page !== 1) query.set('page', page)
+  if (referral) query.set('referral', referral)
   return 'queue' + (query.size ? '?' + query : '')
 }
 
@@ -175,7 +177,7 @@ function currentQueueFilters() {
   const query = new URLSearchParams(location.hash.split('?')[1])
   return {
     q: query.get('q') ?? '', status: query.get('status') ?? '',
-    service: query.get('service') ?? '', page: Number(query.get('page') ?? 1)
+    service: query.get('service') ?? '', sort: query.get('sort') || 'newest', page: Number(query.get('page') ?? 1)
   }
 }
 
@@ -249,15 +251,18 @@ function shell(route) {
   document.querySelector('#workspace-navigation').scrollTop = menuScroll
 }
 
-function table(rows) {
+function table(rows, filters = null, selected = null) {
   if (!rows.length) return `<p class="empty">${t('empty')}</p>`
   return `<div class="table-scroll"><table><thead><tr>
       ${['reference', 'service', 'status', 'updated'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
       ${session.user.role === 'auditor' ? '' : `<th scope="col">${t('action')}</th>`}
-    </tr></thead><tbody>${rows.map(row => `<tr>
+    </tr></thead><tbody>${rows.map(row => `<tr${row.id === selected ? ' class="selected-referral"' : ''}>
       <td class="ref"><span dir="ltr" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</span></td>
       <td>${t(row.service)}</td><td>${badge(row.status)}</td><td class="muted">${date(row.updated)}</td>
-      ${session.user.role === 'auditor' ? '' : `<td>${button('view', 'text', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}</td>`}
+      ${session.user.role === 'auditor' ? '' : `<td>${filters
+        ? `<a class="button text" href="#${escape(queueHash({ ...filters, referral: row.id }))}"
+          aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
+        : button('view', 'text', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}</td>`}
     </tr>`).join('')}</tbody></table></div>`
 }
 
@@ -270,11 +275,15 @@ function pager(page, hasNext) {
 }
 
 function filtersBar(filters) {
-  return `<form class="filters" id="queue-filters">
+  return `<form class="filters queue-filters" id="queue-filters">
     <label>${t('searchRef')}<input name="q" type="search" maxlength="36" pattern="[A-Fa-f0-9\\-]*" dir="ltr" value="${escape(filters.q)}" placeholder="e.g. 3d7a"></label>
-    <label>${t('status')}<select name="status">${option('', t('allStatuses'), filters.status)}${statuses.map(key => option(key, t(key), filters.status)).join('')}</select></label>
+    <label>${t('status')}<select name="status">${option('', t('allStatuses'), filters.status)}${statuses.map(key => option(key, referralStatus(key), filters.status)).join('')}</select></label>
     <label>${t('service')}<select name="service">${option('', t('allServices'), filters.service)}${services.map(key => option(key, t(key), filters.service)).join('')}</select></label>
-    <button class="button secondary" type="submit">${t('search')}</button>
+    <label>${t('queueSort')}<select name="sort">${option('newest', t('newestUpdates'), filters.sort)}
+      ${option('oldest', t('oldestUpdates'), filters.sort)}</select></label>
+    <div class="queue-filter-actions"><button class="button primary" type="submit">${t('applyFilters')}</button>
+      ${filters.q || filters.status || filters.service || filters.sort !== 'newest'
+        ? `<a class="button text" href="#queue">${t('resetFilters')}</a>` : ''}</div>
   </form>`
 }
 
@@ -316,33 +325,20 @@ async function overviewView() {
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
-  const priority = isPatient ? extra?.unread : counts.get('submitted') ?? 0
-  const priorityLabel = isPatient ? 'unreadUpdates' : 'submitted'
-  const priorityLink = isPatient ? `href="#inbox"` : `href="#${queueHash({ status: 'submitted' })}"`
-  const photo = isPatient ? '/images/consultation.webp' : '/images/clinical-team.webp'
+  const next = appointmentData?.rows.find(row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now())
+  const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
-    <section class="hero portal-hero">
-      <div class="portal-hero-copy">
-        <h2>${t('welcome')}, ${escape(session.user.name.trim().split(/\s+/)[0])}</h2>
-        <p>${t(isPatient ? 'patientIntro' : 'staffIntro')}</p>
-        <div class="hero-actions"><a class="button primary" href="#queue">${t(isPatient ? 'viewReferrals' : 'openQueue')}</a>
-          ${isPatient ? `<a class="button secondary" href="#directory">${t('browseServices')}</a>` : ''}</div>
-        ${priority === undefined ? '' : `<a ${priorityLink} class="hero-priority">
-          <span aria-hidden="true">${isPatient ? '▰' : '◷'}</span><strong>${number(priority)}</strong><span>${t(priorityLabel)}</span>
-        </a>`}
-      </div>
-      <div class="portal-hero-image"><img src="${photo}" width="${isPatient ? 1280 : 1500}" height="${isPatient ? 640 : 1000}"
-        alt="${t(isPatient ? 'consultationAlt' : 'clinicalTeamAlt')}"></div>
-    </section>
-    ${operationsStaff() ? operationsCenter(operations) : ''}
+    ${isPatient ? patientNextStep(data.referralActions, next) : operationsStaff() ? operationsCenter(operations) : ''}
+    ${isPatient ? (next && !data.referralActions?.needsInfo ? updates
+      : `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>`) : ''}
     <div class="metrics">
       ${[['total', total, '▤'], ['submitted', counts.get('submitted') ?? 0, '◷'],
         ['needs_info', counts.get('needs_info') ?? 0, '…'], ['approved', counts.get('approved') ?? 0, '✓']]
         .map(([key, value, icon]) => `<a class="card metric overview-metric" href="#${queueHash({ status: key === 'total' ? '' : key })}">
           <span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
-          <div><h2>${t(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
+          <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(appointmentData)}${inboxUI.summary(extra)}</div>` : charts(data)}
+    ${isPatient ? '' : charts(data)}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
     </section>
@@ -363,10 +359,10 @@ function operationsCenter(operations) {
         ${pending.length ? `<ul class="operations-list">${pending.map(row => `<li>
           <div><strong>${t(row.service)}</strong>
             <time datetime="${escape(row.updated)}">${date(row.updated)}</time></div>
-          <button type="button" class="button text" data-open="${escape(row.id)}"
-            aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}">${t('view')}</button>
+          <a class="button text operations-referral" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest', referral: row.id }))}"
+            aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}">${t('view')}</a>
         </li>`).join('')}</ul>` : `<p class="muted">${t('noPendingReview')}</p>`}
-        <a class="button secondary" href="#${queueHash({ status: 'submitted' })}">${t('openReviewQueue')}</a>
+        <a class="button secondary" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest' }))}">${t('openReviewQueue')}</a>
       </section>
       <section class="card operations-card">
         <h3>${t('schedulingSnapshot')}</h3>
@@ -385,9 +381,36 @@ function operationsCenter(operations) {
   </section>`
 }
 
-function nextAppointmentCard(schedule) {
-  const next = schedule?.rows.find(appointment => appointment.status === 'scheduled' &&
-    Date.parse(appointment.starts) > Date.now())
+function patientNextStep(actions, appointment) {
+  const needsInfo = actions?.needsInfo
+  const bookable = actions?.bookable
+  let heading = t('patientWelcome')
+  let description = t('patientIntro')
+  let action = `<a class="button primary" href="#queue">${t('viewReferrals')}</a>`
+  if (needsInfo) {
+    heading = t('nextStepReply')
+    description = t(needsInfo.service)
+    action = button('respondToRequest', 'primary', `data-open="${escape(needsInfo.id)}"`)
+  } else if (appointment) {
+    heading = t('nextStepAppointment')
+    description = `${t(appointment.service)} · ${date(appointment.starts)}`
+    action = `<a class="button primary" href="#appointments">${t('viewAppointmentDetails')}</a>`
+  } else if (bookable) {
+    heading = t('nextStepBook')
+    description = t(bookable.service)
+    action = button('bookAppointment', 'primary', `data-schedule-action="book" data-referral="${escape(bookable.id)}"`)
+  }
+  return `<section class="hero portal-hero">
+    <div class="portal-hero-copy">
+      <span class="next-step-label">${t('yourNextStep')}</span>
+      <h2>${heading}</h2><p>${description}</p>
+      <div class="hero-actions">${action}</div>
+    </div>
+    <div class="portal-hero-image"><img src="/images/consultation.webp" width="1280" height="640" alt="${t('consultationAlt')}"></div>
+  </section>`
+}
+
+function nextAppointmentCard(next, schedule) {
   return `<section class="card next-appointment">
     <div class="card-head"><h2>${t('nextAppointment')}</h2></div>
     <div class="next-appointment-body">
@@ -401,9 +424,23 @@ function nextAppointmentCard(schedule) {
 
 async function queueView() {
   const filters = currentQueueFilters()
+  const selection = new URLSearchParams(location.hash.split('?')[1]).get('referral')
+  const selected = operationsStaff() && /^[a-f0-9-]{36}$/.test(selection ?? '') ? selection : null
   const { rows, hasNext } = await request('/api/referrals?' + new URLSearchParams(filters))
-  return `<p class="page-intro">${t(patient() ? 'myReferralsIntro' : 'queueIntro')}</p>
-    <section class="card">${filtersBar(filters)}${table(rows)}${pager(filters.page, hasNext)}</section>`
+  const close = escape(queueHash(filters))
+  return `<div class="review-workspace${selected ? ' has-selection' : ''}">
+    <div class="queue-results">
+      <p class="page-intro">${t(patient() ? 'myReferralsIntro' : 'queueIntro')}</p>
+      <section class="card">${filtersBar(filters)}${table(rows, operationsStaff() ? filters : null, selected)}
+        ${filters.page > 1 || hasNext ? pager(filters.page, hasNext) : ''}</section>
+    </div>
+    ${selected ? `<section class="card referral-panel" data-referral-panel="${escape(selected)}"
+       aria-labelledby="referral-panel-title">
+      <header class="card-head"><h2 id="referral-panel-title" tabindex="-1">${t('details')}</h2>
+        <a class="button secondary" href="#${close}">${t('backToQueue')}</a></header>
+      <div class="referral-panel-body" aria-busy="true"><p role="status">${t('loading')}</p></div>
+    </section>` : ''}
+  </div>`
 }
 
 async function loadCatalog() {
@@ -554,22 +591,40 @@ async function newReferral(preselected = '') {
   })
 }
 
-async function openReferral(id) {
+async function openReferral(id, panel = null) {
   const frame = renderId
-  const dialog = modal('details', `<p role="status">${t('loading')}</p>`)
-  const row = await request('/api/referrals/' + id).catch(error => {
+  const dialog = panel ? null : modal('details', `<p role="status">${t('loading')}</p>`)
+  const content = panel?.querySelector('.referral-panel-body')
+  let row
+  try {
+    row = await request('/api/referrals/' + encodeURIComponent(id))
+  } catch (error) {
+    if (frame !== renderId) return
+    if (content) {
+      const key = error.message === 'not_found' ? 'referralUnavailable' : 'server_error'
+      content.innerHTML = `<p class="inline-error" role="alert">${t(key)}</p>`
+      content.setAttribute('aria-busy', 'false')
+      return
+    }
     dialog?.close()
     throw error
-  })
-  if (frame !== renderId || !dialog.open) return
+  }
+  if (frame !== renderId || (!panel && !dialog?.open)) return
   const review = !patient() && row.status === 'submitted'
   const approve = review && session.user.role === 'reviewer'
   const exportable = session.user.role === 'reviewer' && row.status === 'approved'
   const resubmit = patient() && row.status === 'needs_info'
-  modal('details', `
-    <div class="detail-meta"><span class="ref" dir="ltr">#${escape(row.id)}</span>${badge(row.status)}</div>
-    <dl class="detail"><div><dt>${t('service')}</dt><dd>${t(row.service)}</dd></div>
-      <div><dt>${t('created')}</dt><dd>${date(row.created)}</dd></div></dl>
+  const nextAction = patient()
+    ? ({ needs_info: 'respondToRequest', submitted: 'waitingForReview', approved: 'approvedNextStep' })[row.status]
+    : ({ needs_info: 'waitingForPatient', submitted: 'reviewNextStep', approved: 'readyForScheduling' })[row.status]
+  const details = `
+    <div class="referral-summary">
+      <div class="detail-meta"><span class="ref" dir="ltr" title="${escape(id)}">#${escape(id.slice(0, 8).toUpperCase())}</span>${badge(row.status)}</div>
+      <h3>${t(row.service)}</h3>
+      <p>${t(nextAction)}</p>
+    </div>
+    <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
+      <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
     <h3>${t('reason')}</h3><p class="entered" dir="auto">${escape(row.reason)}</p>
     ${row.request ? `<h3>${t('requestLabel')}</h3><p class="entered" dir="auto">${escape(row.request)}</p>` : ''}
     ${review ? `<details><summary>${t('requestInformation')}</summary><form class="stack transition" data-transition="request_information">
@@ -579,27 +634,44 @@ async function openReferral(id) {
       <label class="check"><input type="checkbox" required> ${t('confirmApprove')}</label>
       <button class="button primary" type="submit">${t('approve')}</button></form>` : ''}
     ${resubmit ? `<form class="stack transition" data-transition="resubmit">
-      <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto">${escape(row.reason)}</textarea></label>
+      <label>${t('updatedReferralInfo')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto">${escape(row.reason)}</textarea></label>
       <button class="button primary" type="submit">${t('resubmit')}</button></form>` : ''}
-    ${button('referralMessages', 'secondary', `data-referral-messages="${escape(row.id)}"`)}
-    ${button('referralExchange', 'secondary', `data-referral-exchange="${escape(row.id)}"`)}
+    <div class="referral-tools">
+      ${button('referralMessages', 'secondary', `data-referral-messages="${escape(id)}"`)}
+      ${button('referralExchange', 'secondary', `data-referral-exchange="${escape(id)}"`)}
+    </div>
     ${patient() && row.status === 'approved' ? button('bookAppointment', 'secondary',
       `data-schedule-action="book" data-referral="${escape(row.id)}"`) : ''}
     ${exportable ? `<form id="export" class="stack"><p class="muted">${t('exportIntro')}</p>
-      <button class="button primary" type="submit">${t('export')}</button></form>` : ''}`)
-  for (const form of dialog.querySelectorAll('.transition')) {
+      <button class="button primary" type="submit">${t('export')}</button></form>` : ''}`
+  if (content) {
+    content.innerHTML = `<p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>${details}`
+    content.setAttribute('aria-busy', 'false')
+  } else {
+    modal('details', details)
+  }
+  const target = panel ?? dialog
+  for (const form of target.querySelectorAll('.transition')) {
     form.addEventListener('submit', event => {
       event.preventDefault()
       const data = Object.fromEntries(new FormData(form))
       commit(form, async () => {
         await request('/api/referrals/' + id + '/transition', { ...data, action: form.dataset.transition, version: row.version })
-        dialog.close()
-        notify(t('saved'))
-        render()
+        const feedback = { request_information: 'requestSentNext', approve: 'approvalNext', resubmit: 'resubmittedNext' }
+        notify(t(feedback[form.dataset.transition]))
+        if (frame !== renderId) return
+        if (panel) {
+          history.replaceState(null, '', '#' + queueHash(currentQueueFilters()))
+          await render()
+          document.querySelector('#queue-filters input')?.focus()
+        } else {
+          dialog.close()
+          render()
+        }
       })
     })
   }
-  dialog.querySelector('#export')?.addEventListener('submit', event => {
+  target.querySelector('#export')?.addEventListener('submit', event => {
     event.preventDefault()
     commit(event.currentTarget, async () => {
       const blob = await request('/api/referrals/' + id + '/fhir', {}, true)
@@ -805,6 +877,11 @@ async function render() {
   })
   for (const control of view.querySelectorAll('[data-page]')) {
     control.addEventListener('click', () => updatePage(route, control))
+  }
+  const panel = view.querySelector('[data-referral-panel]')
+  if (panel) {
+    panel.querySelector('h2').focus({ preventScroll: true })
+    await openReferral(panel.dataset.referralPanel, panel)
   }
 }
 

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
 import { auditFeed, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralId, submit, transition } from './referrals.js'
-import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, schedulingSnapshot, waitlist } from './appointments.js'
+import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
 import { readDirectory, updateServiceProfile } from './directory.js'
@@ -225,7 +225,11 @@ export async function buildServer(env = process.env) {
           'Content-Disposition': 'inline; filename="healthcare-ai-capabilities-490.pdf"' })
         return res.end(sourcePdf)
       }
-      if (req.method === 'GET' && route === '/api/overview') return reply(res, 200, overview(db, user))
+      if (req.method === 'GET' && route === '/api/overview') {
+        const stats = overview(db, user)
+        if (user.role === 'patient') stats.referralActions = patientReferralActions(db, user)
+        return reply(res, 200, stats)
+      }
       if (req.method === 'GET' && route === '/api/operations') {
         return reply(res, 200, {
           pending: oldestPendingReferrals(db, user),
