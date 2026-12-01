@@ -1,5 +1,5 @@
 import { ar, en } from './copy.js'
-import { capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
+import { capabilityArea, capabilityAreaGroups, capabilityAreas, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
 import { facilityDirectory } from './directory.js'
 import { patientInbox } from './inbox.js'
 import { scheduling } from './scheduling.js'
@@ -355,11 +355,11 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
+    ${isPatient ? '' : capabilityMap(extra)}
     ${isPatient ? '' : charts(data)}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
-    </section>
-    ${isPatient ? '' : capabilitySummary(extra, true)}`
+    </section>`
 }
 
 function operationsCenter(operations) {
@@ -475,14 +475,40 @@ function currentCatalogFilters() {
   return catalogFilters(new URLSearchParams(location.hash.split('?')[1]))
 }
 
-function capabilitySummary(entries, overview = false) {
-  const title = overview ? 'capabilityPortfolio' : 'capabilityCoverage'
-  const link = overview ? '' : `<a class="button secondary" href="/api/capabilities/source" target="_blank" rel="noopener">${t('openRequirements')}</a>`
-  const counts = entries && coverageCounts(entries)
+function coverageTiles(entries, area = '') {
+  const counts = coverageCounts(entries)
+  return `<div class="catalog-stats">${coverageStates.map(key =>
+    `<a href="${escape(catalogURL({ area, coverage: key }))}">${badge(key)}<strong>${number(counts[key])}</strong></a>`).join('')}</div>`
+}
+
+function capabilityMap(entries) {
+  return `<section class="capability-map card" aria-labelledby="capability-map-title">
+    <div class="card-head">
+      <div><h2 id="capability-map-title">${t('capabilityMap')}</h2>
+        <p class="muted">${entries ? `${number(entries.length)} ${t('capabilityMapDescription')}` : t('capabilityMapUnavailable')}</p>
+      </div>
+      <a class="button secondary" href="${catalogURL()}">${t('browseCapabilities')}</a>
+    </div>
+    ${entries ? `${coverageTiles(entries)}<ul class="capability-areas">
+      ${Array.from(capabilityAreaGroups(entries), ([area, group]) => {
+        const counts = coverageCounts(group)
+        return `<li><a href="${escape(catalogURL({ area }))}" class="capability-area">
+          <div class="capability-area-heading"><h3>${t(area)}</h3><span>${number(group.length)} ${t('capabilityItems')}</span></div>
+          <div class="capability-area-status">${coverageStates.filter(key => counts[key]).map(key =>
+            `<span class="badge ${key}">${number(counts[key])} ${t('area_' + key)}</span>`).join('')}</div>
+        </a></li>`
+      }).join('')}
+    </ul>` : ''}
+  </section>`
+}
+
+function capabilitySummary(entries, area) {
+  const group = area ? entries.filter(entry => capabilityArea(entry.id) === area) : entries
   return `<section class="card capability-summary">
-    <div class="card-head"><div><h2>${t(title)}</h2>${entries ? `<p class="muted">${number(entries.length)} ${t('entries')}</p>` : ''}</div>${link}</div>
-    ${counts ? `<div class="catalog-stats">${coverageStates.map(key =>
-      `<a href="${catalogURL({ coverage: key })}">${badge(key)}<strong>${number(counts[key])}</strong></a>`).join('')}</div>` : ''}
+    <div class="card-head"><div><h2>${t(area || 'capabilityCoverage')}</h2>
+      <p class="muted">${number(group.length)} ${t('entries')}</p></div>
+      <a class="button secondary" href="/api/capabilities/source" target="_blank" rel="noopener">${t('openRequirements')}</a></div>
+    ${coverageTiles(group, area)}
   </section>`
 }
 
@@ -497,10 +523,12 @@ async function catalogView() {
   const pageLabels = catalogSourcePages(entries).map(group => option(group.page,
     `${t('page')} ${number(group.page)} · ${number(group.first)}–${number(group.last)}`, Number(filters.source))).join('')
   return `<p class="page-intro">${t('catalogIntro')}</p>
-    ${capabilitySummary(entries)}
+    ${capabilitySummary(entries, filters.area)}
     <section class="card capability-results">
       <form class="filters catalog-library-filters" id="catalog-filters">
         <label>${t('catalogSearch')}<input name="q" type="search" value="${escape(filters.q)}" maxlength="140"></label>
+        <label>${t('capabilityAreaLabel')}<select name="area">${option('', t('allCapabilityAreas'), filters.area)}
+          ${capabilityAreas.map(area => option(area, t(area), filters.area)).join('')}</select></label>
         <label>${t('coverage')}<select name="coverage">${option('', t('allCoverage'), filters.coverage)}
           ${coverageStates.map(key => option(key, t(key), filters.coverage)).join('')}</select></label>
         <label>${t('sourcePage')}<select name="source">${option('', t('allSourcePages'), filters.source)}${pageLabels}</select></label>
@@ -515,7 +543,8 @@ async function catalogView() {
       ${visible.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">${t('title')}</th>
         <th scope="col">${t('coverage')}</th><th scope="col">${t('action')}</th></tr></thead>
         <tbody>${visible.map(({ id, title }) => `<tr>
-          <td class="ref">#${number(id)}</td><td><bdi lang="en">${escape(title)}</bdi></td><td>${badge(capabilityCoverage(id).status)}</td>
+          <td class="ref">#${number(id)}</td><td><bdi lang="en">${escape(title)}</bdi>${filters.area ? '' : `<small class="catalog-area-label">${t(capabilityArea(id))}</small>`}</td>
+          <td>${badge(capabilityCoverage(id).status)}</td>
           <td>${button('view', 'text', `data-capability="${id}" aria-label="${t('view')} #${number(id)}"`)}</td></tr>`).join('')}</tbody></table></div>`
         : `<p class="empty">${t('noCapabilities')}</p>`}
       ${found.length > size ? pager(page, page * size < found.length) : ''}
@@ -527,11 +556,13 @@ async function openCapability(id) {
   const entry = (await loadCatalog()).find(row => row.id === id)
   if (!entry) return
   const { status, detail, route } = capabilityCoverage(id)
+  const area = capabilityArea(id)
   const hasWorkflow = route && (route !== 'exchange' || operationsStaff()) && (route !== 'audit' || showAudit())
   modal('capabilityDetails', `
     <div class="detail-meta"><bdi class="ref">#${number(entry.id)}</bdi>${badge(status)}</div>
     <h3><bdi lang="en">${escape(entry.title)}</bdi></h3>
     <p>${t(detail)}</p>
+    ${area ? `<a href="${escape(catalogURL({ area }))}" class="catalog-detail-area" data-close-modal>${t(area)}</a>` : ''}
     <div class="catalog-actions">
       ${hasWorkflow ? `<a class="button primary" href="#${route}" data-close-modal>${t(route)}</a>` : ''}
       <a class="button secondary" href="/api/capabilities/source#page=${entry.page}" target="_blank" rel="noopener">

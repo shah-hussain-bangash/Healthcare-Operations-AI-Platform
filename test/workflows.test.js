@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, selectCapabilities } from '../public/catalog.js'
+import { capabilityAreaGroups, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, selectCapabilities } from '../public/catalog.js'
 import { openDatabase } from '../src/database.js'
 import { buildServer } from '../src/server.js'
 
@@ -426,6 +426,18 @@ test('capability inventory preserves all 490 numbered entries', () => {
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
   assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 24, planned: 464 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
+  const areas = capabilityAreaGroups(entries)
+  assert.equal(areas.size, 12)
+  const areaIds = Array.from(areas.values()).flat().map(entry => entry.id).sort((left, right) => left - right)
+  assert.deepEqual(areaIds, entries.map(entry => entry.id))
+  for (const [area, group] of areas) {
+    assert.ok(group.length > 0)
+    assert.deepEqual(search('area=' + area), group)
+  }
+  assert.deepEqual(search('area=patientAccess&coverage=supported').map(entry => entry.id), [27])
+  assert.deepEqual(search('area=aiGovernance&q=%23490').map(entry => entry.id), [490])
+  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27])
+  assert.equal(catalogURL({ area: 'patientAccess', coverage: 'partial' }), '#capabilities?area=patientAccess&coverage=partial')
   assert.equal(catalogFilters(new URLSearchParams()).size, 'all')
   assert.equal(search('').length, 490)
   assert.equal(catalogURL({ size: 'all' }), '#capabilities')
