@@ -60,6 +60,9 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   assert.equal(pending.length, 3)
   assert.deepEqual(pending.map(row => row.updated), pending.map(row => row.updated).sort())
   assert.deepEqual(Object.keys(pending[0]).sort(), ['id', 'service', 'updated'])
+  const { rows: oldest } = (await call('/api/referrals?status=submitted&sort=oldest', c)).json
+  assert.deepEqual(oldest.slice(0, 3).map(row => row.id), pending.map(row => row.id))
+  await call('/api/referrals?sort=unknown', { ...c, expected: 400 })
   for (const { id } of pending) {
     assert.equal((await call('/api/referrals/' + id, r)).json.status, 'submitted')
     await call('/api/referrals/' + id, { cookie: outside, expected: 404 })
@@ -80,7 +83,12 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   await call(path + '/transition', { ...c, data: { action: 'approve', version: 1 }, expected: 403 })
   await call(path + '/transition', { ...c, data: { action: 'request_information', version: 1, request: 'Confirm preferred time' } })
   assert.equal((await call(path, p)).json.request, 'Confirm preferred time')
+  assert.deepEqual((await call('/api/overview', p)).json.referralActions.needsInfo, { id, service: 'cardiology' })
+  assert.equal((await call('/api/overview', r)).json.referralActions, undefined)
+  const outsidePatient = { cookie: await login('patient', 'harbor') }
+  assert.notEqual((await call('/api/overview', outsidePatient)).json.referralActions.needsInfo?.id, id)
   await call(path + '/transition', { ...p, data: { action: 'resubmit', version: 2, reason: 'Synthetic follow-up, morning preferred' } })
+  assert.notEqual((await call('/api/overview', p)).json.referralActions.needsInfo?.id, id)
   await call('/api/referrals', { ...p, data: form, expected: 201 })
   await call('/api/referrals', { ...p, data: { ...form, reason: 'Different submission' }, expected: 409 })
   const { json: detail } = await call(path, r)
@@ -178,6 +186,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await call(waitlist, other)).json.rows.length, 0)
   await post(appointments, coordinator, competing)
   assert.deepEqual((await call('/api/operations', reviewer)).json.scheduling, { upcoming: 1, waiting: 0, matching: 0 })
+  const { bookable } = (await call('/api/overview', patient)).json.referralActions
+  assert.ok(bookable)
+  assert.notEqual(bookable.id, second)
+  assert.ok((await call(slots + '?referral=' + bookable.id, patient)).json.rows.length)
   assert.equal((await call(waitlist, patient)).json.rows.length, 0)
   assert.equal((await call(appointments, other)).json.rows.length, 0)
 

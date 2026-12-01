@@ -56,8 +56,10 @@ export function queue(db, user, query) {
   const status = query.get('status') || ''
   const service = query.get('service') || ''
   const search = (query.get('q') || '').trim().toLowerCase()
+  const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
   if ((status && !statuses.includes(status)) || (service && !services.includes(service)) ||
+      !['newest', 'oldest'].includes(sort) ||
       (search && !/^[a-f0-9-]{1,36}$/.test(search)) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
@@ -67,8 +69,9 @@ export function queue(db, user, query) {
   if (service) { constraints.push('service=?'); parameters.push(service) }
   if (search) { constraints.push('id LIKE ?'); parameters.push(search + '%') }
   const filter = constraints.join(' AND ')
+  const direction = sort === 'oldest' ? 'ASC' : 'DESC'
   const rows = db.prepare(`SELECT ${summary} FROM referrals WHERE ${filter}
-    ORDER BY updated DESC,id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
+    ORDER BY updated ${direction},id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
   return { rows: rows.slice(0, 12), hasNext: rows.length > 12 }
 }
 
