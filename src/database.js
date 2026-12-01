@@ -65,6 +65,12 @@ export function openDatabase(path, mode) {
         CREATE TABLE IF NOT EXISTS referral_submissions (
           referral TEXT PRIMARY KEY REFERENCES referrals(id), fingerprint TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS referral_ownership (
+          referral TEXT PRIMARY KEY REFERENCES referrals(id),
+          assignee TEXT REFERENCES users(id),
+          escalated INTEGER NOT NULL CHECK(escalated IN (0,1)),
+          version INTEGER NOT NULL CHECK(version>0)
+        );
         CREATE INDEX IF NOT EXISTS referral_queue ON referrals(facility,updated DESC,id);
         CREATE INDEX IF NOT EXISTS patient_queue ON referrals(facility,patient,updated DESC,id);
         CREATE TABLE IF NOT EXISTS appointment_slots (

@@ -17,7 +17,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 27 | Supported workflow | Patients book from approved referrals and can reschedule or cancel future appointments. Coordinators and reviewers manage facility slots. |
 | 28 | Partial | Patients can opt in to a waitlist. Staff see candidate referrals in order of joining and book eligible freed slots by service. |
 | 29 | Partial | The patient inbox reminds signed-in patients about scheduled appointments within 48 hours. |
-| 113 | Partial | Filterable facility referral queue. |
+| 113 | Partial | Filterable facility referral queue with staff assignment, ownership queues, and manual escalation. |
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |
 | 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
@@ -25,6 +25,8 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 153 | Partial | Withdrawal blocks new sends and retries through CareOps. Management of previously delivered copies is handled by the recipient. |
 | 154 | Partial | Patients can enable or disable appointment reminders in their portal. |
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral, with access and send events recorded in the audit log. |
+| 232 | Partial | Reviewers and coordinators assign and escalate referrals within their facility. Changes are audited. Other care workflows and automated escalation policies remain planned. |
+| 268 | Partial | Staff can identify and filter referrals without an active owner, including referrals whose assignee was disabled. Detection across other care tasks remains planned. |
 | All other IDs | Planned | Catalog entries available for future implementation. |
 
 The application interface includes Arabic translations and right-to-left layout. The catalog preserves the English titles from the PDF.

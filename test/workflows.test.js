@@ -11,8 +11,8 @@ import { buildServer } from '../src/server.js'
 
 const origin = 'http://localhost:3000'
 
-async function demoClient(t) {
-  const server = await buildServer({ APP_MODE: 'demo', APP_ORIGIN: origin, DB_PATH: ':memory:' })
+async function demoClient(t, dbPath = ':memory:') {
+  const server = await buildServer({ APP_MODE: 'demo', APP_ORIGIN: origin, DB_PATH: dbPath })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise(resolve => server.close(resolve)))
@@ -113,6 +113,72 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   assert.ok(!(await call('/api/audit', { cookie: outside })).json.rows.some(event => event.referral === id))
   await call('/api/signout', { ...p, data: {} })
   await call('/api/referrals', { ...p, expected: 401 })
+})
+
+test('referral ownership is facility-scoped, persisted, versioned and auditable', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'careops-ownership-'))
+  const path = join(directory, 'careops.sqlite')
+  const { call, login } = await demoClient(t, path).catch(error => {
+    rmSync(directory, { recursive: true, force: true })
+    throw error
+  })
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const [p, r, c, a, other] = await Promise.all([
+    login('patient'), login('reviewer'), login('coordinator'), login('auditor'), login('reviewer', 'harbor')
+  ].map(async value => ({ cookie: await value })))
+  const id = randomUUID()
+  const detail = '/api/referrals/' + id
+  const ownership = detail + '/ownership'
+  const list = (identity, state) => call('/api/referrals?' + new URLSearchParams({ q: id, ownership: state }), identity)
+  await call('/api/referrals', { ...p, data: { id, service: 'cardiology', reason: 'Synthetic ownership check' }, expected: 201 })
+  const initial = (await call(detail, r)).json
+  assert.deepEqual(initial.ownership, { assignee: null, escalated: 0, version: 0 })
+  assert.deepEqual(initial.eligibleStaff.map(row => row.role).sort(), ['coordinator', 'reviewer'])
+  const assignee = initial.eligibleStaff.find(row => row.role === 'coordinator')
+  const initialCounts = (await call('/api/operations', c)).json.ownership
+  assert.equal((await list(r, 'unassigned')).json.rows[0].id, id)
+  const assign = { assignee: assignee.id, escalated: true, version: 0 }
+  await call(ownership, { ...p, data: assign, expected: 403 })
+  await call(ownership, { ...a, data: assign, expected: 403 })
+  await call(ownership, { ...other, data: assign, expected: 404 })
+  await call(ownership, { ...r, data: { ...assign, assignee: 'harbor-reviewer' }, expected: 409 })
+  await call(ownership, { ...r, data: { ...assign, escalated: 'true' }, expected: 400 })
+  assert.equal((await call(ownership, { ...r, data: assign })).json.version, 1)
+  assert.equal((await call(ownership, { ...c, data: { ...assign, escalated: false }, expected: 409 })).json.error, 'ownership_conflict')
+  assert.equal((await list(r, 'unassigned')).json.rows.length, 0)
+  assert.equal((await list(r, 'mine')).json.rows.length, 0)
+  assert.equal((await list(c, 'mine')).json.rows[0].owner, assignee.name)
+  assert.equal((await list(c, 'escalated')).json.rows[0].escalated, 1)
+  assert.equal((await list(other, 'escalated')).json.rows.length, 0)
+  assert.deepEqual((await call('/api/operations', c)).json.ownership, {
+    mine: initialCounts.mine + 1, unassigned: initialCounts.unassigned - 1, escalated: initialCounts.escalated + 1
+  })
+
+  const patientDetail = (await call(detail, p)).json
+  assert.equal(patientDetail.ownership, undefined)
+  assert.equal(patientDetail.eligibleStaff, undefined)
+  assert.equal((await list(p, '')).json.rows[0].owner, undefined)
+  await call('/api/referrals?ownership=escalated', { ...p, expected: 403 })
+  await call('/api/referrals?ownership=mine', { ...a, expected: 403 })
+
+  const reopened = openDatabase(path, 'demo')
+  try {
+    assert.deepEqual({ ...reopened.prepare('SELECT assignee,escalated,version FROM referral_ownership WHERE referral=?').get(id) },
+      { assignee: assignee.id, escalated: 1, version: 1 })
+    reopened.prepare('UPDATE users SET active=0 WHERE id=?').run(assignee.id)
+  } finally { reopened.close() }
+  assert.equal((await list(r, 'unassigned')).json.rows[0].id, id)
+  assert.equal((await call(detail, r)).json.ownership.assignee, null)
+  assert.equal((await call(ownership, { ...r, data: { ...assign, version: 1 }, expected: 409 })).json.error, 'owner_unavailable')
+
+  const resolve = { assignee: null, escalated: false, version: 1 }
+  assert.equal((await call(ownership, { ...r, data: resolve })).json.version, 2)
+  assert.equal((await call(ownership, { ...r, data: { ...resolve, version: 2 } })).json.version, 2)
+  assert.equal((await list(r, 'escalated')).json.rows.length, 0)
+  const events = (await call('/api/audit', a)).json.rows.filter(row => row.referral === id).map(row => row.action)
+  assert.deepEqual(events.filter(action => /referral_owner|referral_escalat/.test(action)), [
+    'referral_escalation_resolved', 'referral_owner_cleared', 'referral_escalated', 'referral_owner_assigned'
+  ])
 })
 
 test('approved referrals can book, reschedule, cancel and fill recovered slots through the waitlist', async t => {
@@ -358,7 +424,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 22, planned: 466 })
+  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 24, planned: 464 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   assert.equal(catalogFilters(new URLSearchParams()).size, 'all')
   assert.equal(search('').length, 490)

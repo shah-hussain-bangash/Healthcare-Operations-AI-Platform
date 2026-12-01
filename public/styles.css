@@ -133,7 +133,7 @@ small { font-size: .8rem; }
 
 .operations-center { margin-block: 0 1.3rem; }
 .operations-center > h2 { margin-block-end: .65rem; font-size: 1.2rem; }
-.operations-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.operations-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .operations-card {
   display: flex; flex-direction: column; align-items: stretch; padding: 1rem; gap: .65rem;
   border-block-start: 3px solid #6ca99c;
@@ -152,7 +152,8 @@ small { font-size: .8rem; }
 .operations-list a.operations-referral { width: auto; flex: none; }
 .operations-list dd, .operations-list a > strong { font-weight: 750; font-variant-numeric: tabular-nums; }
 .operations-list time { display: block; color: var(--muted); font-size: .83rem; margin-block-start: .18rem; }
-@media (max-width: 1020px) { .operations-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); } }
+@media (max-width: 1420px) { .operations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .operations-grid { grid-template-columns: minmax(0, 1fr); } }
 
 .charts { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: .55rem; padding: 1rem 1.15rem; }
@@ -189,6 +190,11 @@ td .button { min-height: 2.1rem; padding: .25rem .5rem; }
 .filters.queue-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
 .queue-filter-actions, .referral-tools { display: flex; flex-wrap: wrap; gap: .45rem; }
 .queue-results .selected-referral td { background: #e8f5f1; }
+.queue-owner { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-block-start: .28rem; color: var(--muted); font-size: .8rem; }
+.escalation-tag { display: inline-block; color: #754704; background: #fff0d3; padding: .12rem .42rem; border-radius: .35rem; font-size: .78rem; font-weight: 650; }
+.ownership-editor { border: 1px solid var(--line); border-radius: .6rem; padding: .72rem; }
+.ownership-editor summary bdi { margin-inline: .35rem; color: var(--muted); font-weight: 500; }
+.ownership-editor form { margin-block-start: .75rem; }
 .referral-panel .card-head { border-block-end: 1px solid var(--line); }
 .referral-panel-body { display: grid; gap: .84rem; padding: 1rem 1.15rem; min-width: 0; }
 .referral-summary { display: grid; gap: .45rem; background: #edf7f3; padding: .9rem; border-radius: .65rem; }
