@@ -342,15 +342,31 @@ details .stack { margin-top: .65rem; }
 .badge.retryable, .badge.rejected { background: #fff0d3; color: #754704; }
 
 .capability-summary { margin-block: 1rem; }
-.capability-summary .card-head p { margin-block-start: .3rem; }
-.capability-summary .catalog-stats { margin: 0; padding: 0 1.15rem 1rem; }
-.capability-summary .catalog-stats > a {
+:is(.capability-summary, .capability-map) .card-head p { margin-block-start: .3rem; }
+:is(.capability-summary, .capability-map) .catalog-stats { margin: 0; padding: 0 1.15rem 1rem; }
+:is(.capability-summary, .capability-map) .catalog-stats > a {
   display: flex; align-items: center; justify-content: space-between; gap: .55rem;
   padding: .65rem .8rem; background: var(--soft); border: 1px solid var(--line);
   border-radius: .65rem; text-decoration: none;
 }
-.capability-summary .catalog-stats > a:hover { background: #edf3fc; border-color: #a5badd; }
-.catalog-library-filters { grid-template-columns: minmax(9rem, 1.6fr) repeat(3, minmax(7rem, 1fr)); }
+:is(.capability-summary, .capability-map) .catalog-stats > a:hover { background: #edf3fc; border-color: #a5badd; }
+.capability-map > .card-head { flex-wrap: wrap; }
+.capability-areas {
+  list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .7rem; margin: 0; padding: 0 1.15rem 1.15rem;
+}
+.capability-area {
+  display: flex; flex-direction: column; justify-content: space-between; gap: .85rem; height: 100%;
+  padding: .85rem; border: 1px solid var(--line); border-radius: .7rem; text-decoration: none; background: var(--soft);
+}
+.capability-area:hover { background: #eaf7f1; border-color: #81aaa0; }
+.capability-area-heading { display: grid; gap: .3rem; }
+.capability-area-heading h3 { font-size: 1rem; overflow-wrap: anywhere; }
+.capability-area-heading span, .catalog-area-label { color: var(--muted); font-size: .85rem; }
+.capability-area-status { display: flex; flex-wrap: wrap; gap: .28rem; }
+.catalog-area-label { display: block; margin-block-start: .22rem; }
+.catalog-detail-area { justify-self: start; }
+.catalog-library-filters { grid-template-columns: minmax(9rem, 1.6fr) repeat(4, minmax(7rem, 1fr)); }
 .catalog-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 .catalog-library-filters .catalog-actions { grid-column: 1 / -1; }
 .capability-results th:first-child { width: 5.5rem; }

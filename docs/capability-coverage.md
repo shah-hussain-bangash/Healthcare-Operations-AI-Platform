@@ -30,3 +30,5 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | All other IDs | Planned | Catalog entries available for future implementation. |
 
 The application interface includes Arabic translations and right-to-left layout. The catalog preserves the English titles from the PDF.
+
+The staff dashboard groups the requirements into 12 areas. Each area opens the catalog with its filter selected. The map and catalog use the same implementation statuses.
