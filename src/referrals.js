@@ -21,12 +21,17 @@ function requiredText(value, max) {
 
 const statuses = ['submitted', 'needs_info', 'approved']
 export const referralId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
-const summary = 'id, service, status, created, updated, version'
+const careStaff = ['coordinator', 'reviewer']
+const activeCareStaff = "active=1 AND role IN ('coordinator','reviewer')"
+const ownershipJoin = `LEFT JOIN referral_ownership o ON o.referral=r.id
+  LEFT JOIN users owner ON owner.id=o.assignee AND owner.facility=r.facility
+    AND owner.active=1 AND owner.role IN ('coordinator','reviewer')`
+const ownershipFilter = { mine: 'owner.id=?', unassigned: 'owner.id IS NULL', escalated: 'o.escalated=1' }
 
-function scope(user) {
+function scope(user, prefix = '') {
   return user.role === 'patient'
-    ? ['facility=? AND patient=?', [user.facility, user.id]]
-    : ['facility=?', [user.facility]]
+    ? [`${prefix}facility=? AND ${prefix}patient=?`, [user.facility, user.id]]
+    : [`${prefix}facility=?`, [user.facility]]
 }
 
 export function findReferral(db, user, id) {
@@ -51,27 +56,42 @@ export function oldestPendingReferrals(db, user) {
     ORDER BY updated ASC,id LIMIT 3`).all(user.facility)
 }
 
+export function referralOwnershipCounts(db, user) {
+  allow(user, ...careStaff)
+  return db.prepare(`SELECT COUNT(CASE WHEN owner.id=? THEN 1 END) AS mine,
+    COUNT(CASE WHEN owner.id IS NULL THEN 1 END) AS unassigned,
+    COUNT(CASE WHEN o.escalated=1 THEN 1 END) AS escalated
+    FROM referrals r ${ownershipJoin} WHERE r.facility=?`).get(user.id, user.facility)
+}
+
 export function queue(db, user, query) {
-  const [where, parameters] = scope(user)
   const status = query.get('status') || ''
   const service = query.get('service') || ''
   const search = (query.get('q') || '').trim().toLowerCase()
+  const ownership = query.get('ownership') || ''
+  const staff = careStaff.includes(user.role)
   const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
   if ((status && !statuses.includes(status)) || (service && !services.includes(service)) ||
-      !['newest', 'oldest'].includes(sort) ||
+      !['newest', 'oldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
       (search && !/^[a-f0-9-]{1,36}$/.test(search)) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
 
+  if (ownership) allow(user, ...careStaff)
+  const [where, parameters] = scope(user, 'r.')
   const constraints = [where]
-  if (status) { constraints.push('status=?'); parameters.push(status) }
-  if (service) { constraints.push('service=?'); parameters.push(service) }
-  if (search) { constraints.push('id LIKE ?'); parameters.push(search + '%') }
+  if (status) { constraints.push('r.status=?'); parameters.push(status) }
+  if (service) { constraints.push('r.service=?'); parameters.push(service) }
+  if (search) { constraints.push('r.id LIKE ?'); parameters.push(search + '%') }
+  if (ownership) constraints.push(ownershipFilter[ownership])
+  if (ownership === 'mine') parameters.push(user.id)
   const filter = constraints.join(' AND ')
   const direction = sort === 'oldest' ? 'ASC' : 'DESC'
-  const rows = db.prepare(`SELECT ${summary} FROM referrals WHERE ${filter}
-    ORDER BY updated ${direction},id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
+  const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
+    ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
+    FROM referrals r ${staff ? ownershipJoin : ''} WHERE ${filter}
+    ORDER BY r.updated ${direction},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
   return { rows: rows.slice(0, 12), hasNext: rows.length > 12 }
 }
 
@@ -80,7 +100,40 @@ export function getReferral(db, user, id) {
   return transaction(db, () => {
     const { service, reason, status, request, created, updated, version } = findReferral(db, user, id)
     audit(db, user, 'referral_viewed', id)
-    return { id, service, reason, status, request, created, updated, version }
+    const detail = { id, service, reason, status, request, created, updated, version }
+    if (careStaff.includes(user.role)) {
+      detail.ownership = db.prepare(`SELECT owner.id AS assignee,COALESCE(o.escalated,0) AS escalated,
+        COALESCE(o.version,0) AS version FROM referrals r ${ownershipJoin} WHERE r.id=?`).get(id)
+      detail.eligibleStaff = db.prepare(`SELECT id,name,role FROM users WHERE facility=? AND ${activeCareStaff}
+        ORDER BY name COLLATE NOCASE,id`).all(user.facility)
+    }
+    return detail
+  })
+}
+
+export function changeReferralOwnership(db, user, id, input) {
+  allow(user, ...careStaff)
+  const { assignee, escalated, version } = input
+  if (!(assignee === null || (typeof assignee === 'string' && assignee.length > 0 && assignee.length <= 128)) ||
+      typeof escalated !== 'boolean' || !Number.isSafeInteger(version) || version < 0) {
+    throw new HttpError(400, 'invalid_input')
+  }
+  return transaction(db, () => {
+    findReferral(db, user, id)
+    const current = db.prepare('SELECT assignee,escalated,version FROM referral_ownership WHERE referral=?').get(id)
+      ?? { assignee: null, escalated: 0, version: 0 }
+    if (current.version !== version) throw new HttpError(409, 'ownership_conflict')
+    if (assignee && !db.prepare(`SELECT 1 FROM users WHERE id=? AND facility=? AND ${activeCareStaff}`).get(assignee, user.facility)) {
+      throw new HttpError(409, 'owner_unavailable')
+    }
+    const escalation = Number(escalated)
+    if (current.assignee === assignee && current.escalated === escalation) return { version }
+    db.prepare(`INSERT INTO referral_ownership(referral,assignee,escalated,version) VALUES(?,?,?,?)
+      ON CONFLICT(referral) DO UPDATE SET assignee=excluded.assignee,escalated=excluded.escalated,version=excluded.version`)
+      .run(id, assignee, escalation, version + 1)
+    if (current.assignee !== assignee) audit(db, user, assignee ? 'referral_owner_assigned' : 'referral_owner_cleared', id)
+    if (current.escalated !== escalation) audit(db, user, escalated ? 'referral_escalated' : 'referral_escalation_resolved', id)
+    return { version: version + 1 }
   })
 }
 

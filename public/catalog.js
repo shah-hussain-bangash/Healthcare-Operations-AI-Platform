@@ -25,7 +25,9 @@ const implemented = new Map([
   [148, ['partial', 'capMetrics', 'overview']],
   [153, ['partial', 'capWithdrawal', 'queue']],
   [154, ['partial', 'capPreferences']],
-  [155, ['partial', 'capMessages', 'queue']]
+  [155, ['partial', 'capMessages', 'queue']],
+  [232, ['partial', 'capReferralOwnership', 'queue']],
+  [268, ['partial', 'capUnassignedReferrals', 'queue']]
 ])
 
 export function capabilityCoverage(id) {

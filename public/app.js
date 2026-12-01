@@ -8,9 +8,11 @@ const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
 const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
 const statuses = ['submitted', 'needs_info', 'approved']
+const ownershipQueues = { mine: 'myAssignedReferrals', unassigned: 'unassignedReferrals', escalated: 'escalatedReferrals' }
 const symbols = {
   overview: '▦', queue: '☷', myReferrals: '☷', submitted: '◷', needs_info: '…', approved: '✓',
   appointments: '▣', appointmentSlots: '⊞', appointmentWaitlist: '≡', directory: '▤', inbox: '▰',
+  myAssignedReferrals: '●', unassignedReferrals: '○', escalatedReferrals: '!',
   exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷'
 }
 const session = { user: null, demo: false }
@@ -162,11 +164,12 @@ function signIn() {
   })
 }
 
-function queueHash({ q = '', status = '', service = '', sort = 'newest', page = 1, referral = '' } = {}) {
+function queueHash({ q = '', status = '', service = '', ownership = '', sort = 'newest', page = 1, referral = '' } = {}) {
   const query = new URLSearchParams()
   if (q) query.set('q', q)
   if (status) query.set('status', status)
   if (service) query.set('service', service)
+  if (ownership) query.set('ownership', ownership)
   if (sort !== 'newest') query.set('sort', sort)
   if (page !== 1) query.set('page', page)
   if (referral) query.set('referral', referral)
@@ -177,16 +180,21 @@ function currentQueueFilters() {
   const query = new URLSearchParams(location.hash.split('?')[1])
   return {
     q: query.get('q') ?? '', status: query.get('status') ?? '',
-    service: query.get('service') ?? '', sort: query.get('sort') || 'newest', page: Number(query.get('page') ?? 1)
+    service: query.get('service') ?? '', ownership: query.get('ownership') ?? '', sort: query.get('sort') || 'newest', page: Number(query.get('page') ?? 1)
   }
 }
 
 function sidebarNavigation(route) {
   const canCoordinate = operationsStaff()
   const isPatient = patient()
-  const status = new URLSearchParams(location.hash.split('?')[1]).get('status')
+  const query = new URLSearchParams(location.hash.split('?')[1])
+  const status = query.get('status')
+  const ownership = query.get('ownership')
   let active = route
-  if (route === 'queue' && canCoordinate && statuses.includes(status)) active = queueHash({ status })
+  if (route === 'queue' && canCoordinate) {
+    if (Object.hasOwn(ownershipQueues, ownership)) active = queueHash({ ownership })
+    else if (statuses.includes(status)) active = queueHash({ status })
+  }
   if (route === 'exchange' && ['retryable', 'rejected'].includes(status)) active = 'exchange?status=' + status
 
   const item = (target, label = target) => {
@@ -201,6 +209,8 @@ function sidebarNavigation(route) {
     group('workspace', [item('overview'), ...(isPatient ? [item('inbox')] : [])]),
     group('referralNavigation', [item('queue', isPatient ? 'myReferrals' : 'queue'),
       ...(canCoordinate ? statuses.map(status => item(queueHash({ status }), status)) : [])]),
+    ...(canCoordinate ? [group('referralOwnership', Object.entries(ownershipQueues)
+      .map(([ownership, label]) => item(queueHash({ ownership }), label)))] : []),
     group('schedulingNavigation', [item('appointments'),
       ...(canCoordinate ? [item('slots', 'appointmentSlots')] : []),
       ...(canCoordinate || isPatient ? [item('waitlist', 'appointmentWaitlist')] : [])]),
@@ -258,7 +268,10 @@ function table(rows, filters = null, selected = null) {
       ${session.user.role === 'auditor' ? '' : `<th scope="col">${t('action')}</th>`}
     </tr></thead><tbody>${rows.map(row => `<tr${row.id === selected ? ' class="selected-referral"' : ''}>
       <td class="ref"><span dir="ltr" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</span></td>
-      <td>${t(row.service)}</td><td>${badge(row.status)}</td><td class="muted">${date(row.updated)}</td>
+      <td>${t(row.service)}</td><td>${badge(row.status)}
+        ${operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
+          ${row.escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</div>` : ''}
+      </td><td class="muted">${date(row.updated)}</td>
       ${session.user.role === 'auditor' ? '' : `<td>${filters
         ? `<a class="button text" href="#${escape(queueHash({ ...filters, referral: row.id }))}"
           aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
@@ -279,10 +292,14 @@ function filtersBar(filters) {
     <label>${t('searchRef')}<input name="q" type="search" maxlength="36" pattern="[A-Fa-f0-9\\-]*" dir="ltr" value="${escape(filters.q)}" placeholder="e.g. 3d7a"></label>
     <label>${t('status')}<select name="status">${option('', t('allStatuses'), filters.status)}${statuses.map(key => option(key, referralStatus(key), filters.status)).join('')}</select></label>
     <label>${t('service')}<select name="service">${option('', t('allServices'), filters.service)}${services.map(key => option(key, t(key), filters.service)).join('')}</select></label>
+    ${operationsStaff() ? `<label>${t('referralOwnership')}<select name="ownership">
+      ${option('', t('allOwnership'), filters.ownership)}
+      ${Object.entries(ownershipQueues).map(([value, label]) => option(value, t(label), filters.ownership)).join('')}
+    </select></label>` : ''}
     <label>${t('queueSort')}<select name="sort">${option('newest', t('newestUpdates'), filters.sort)}
       ${option('oldest', t('oldestUpdates'), filters.sort)}</select></label>
     <div class="queue-filter-actions"><button class="button primary" type="submit">${t('applyFilters')}</button>
-      ${filters.q || filters.status || filters.service || filters.sort !== 'newest'
+      ${filters.q || filters.status || filters.service || filters.ownership || filters.sort !== 'newest'
         ? `<a class="button text" href="#queue">${t('resetFilters')}</a>` : ''}</div>
   </form>`
 }
@@ -350,7 +367,7 @@ function operationsCenter(operations) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, scheduling, exchange } = operations
+  const { pending, scheduling, exchange, ownership } = operations
   return `<section class="operations-center" aria-labelledby="operations-center-title">
     <h2 id="operations-center-title">${t('operationsCenter')}</h2>
     <div class="operations-grid">
@@ -363,6 +380,12 @@ function operationsCenter(operations) {
             aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}">${t('view')}</a>
         </li>`).join('')}</ul>` : `<p class="muted">${t('noPendingReview')}</p>`}
         <a class="button secondary" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest' }))}">${t('openReviewQueue')}</a>
+      </section>
+      <section class="card operations-card">
+        <h3>${t('referralOwnership')}</h3>
+        <ul class="operations-list">${Object.entries(ownershipQueues).map(([key, label]) =>
+          `<li><a href="#${queueHash({ ownership: key })}"><span>${t(label)}</span>
+            <strong>${number(ownership[key])}</strong></a></li>`).join('')}</ul>
       </section>
       <section class="card operations-card">
         <h3>${t('schedulingSnapshot')}</h3>
@@ -591,6 +614,23 @@ async function newReferral(preselected = '') {
   })
 }
 
+function ownershipForm(row) {
+  const { assignee, escalated } = row.ownership
+  const owner = row.eligibleStaff.find(staff => staff.id === assignee)
+  return `<details class="ownership-editor">
+    <summary>${t('referralOwnership')} <bdi>${escape(owner?.name ?? t('ownerUnassigned'))}</bdi>
+      ${escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</summary>
+    <form id="ownership-form" class="stack">
+      <label>${t('assignedTo')}<select name="assignee">${option('', t('ownerUnassigned'), assignee ?? '')}
+        ${row.eligibleStaff.map(staff => option(staff.id, `${staff.name} · ${t(staff.role)}`, assignee)).join('')}
+      </select></label>
+      <label class="check"><input type="checkbox" name="escalated"${escalated ? ' checked' : ''}>
+        ${t('keepEscalatedOpen')}</label>
+      <button type="submit" class="button secondary">${t('saveOwnership')}</button>
+    </form>
+  </details>`
+}
+
 async function openReferral(id, panel = null) {
   const frame = renderId
   const dialog = panel ? null : modal('details', `<p role="status">${t('loading')}</p>`)
@@ -623,6 +663,7 @@ async function openReferral(id, panel = null) {
       <h3>${t(row.service)}</h3>
       <p>${t(nextAction)}</p>
     </div>
+    ${row.ownership ? ownershipForm(row) : ''}
     <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
       <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
     <h3>${t('reason')}</h3><p class="entered" dir="auto">${escape(row.reason)}</p>
@@ -651,6 +692,22 @@ async function openReferral(id, panel = null) {
     modal('details', details)
   }
   const target = panel ?? dialog
+  target.querySelector('#ownership-form')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    commit(form, async () => {
+      await request('/api/referrals/' + id + '/ownership', {
+        assignee: data.get('assignee') || null, escalated: data.has('escalated'), version: row.ownership.version
+      })
+      if (frame !== renderId) return
+      const reopen = dialog?.open
+      dialog?.close()
+      await render()
+      if (reopen && frame + 1 === renderId) await openReferral(id)
+      notify(t('ownershipSaved'))
+    })
+  })
   for (const form of target.querySelectorAll('.transition')) {
     form.addEventListener('submit', event => {
       event.preventDefault()
