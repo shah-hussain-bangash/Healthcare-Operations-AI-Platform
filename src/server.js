@@ -11,6 +11,7 @@ import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
 import { readDirectory, updateServiceProfile } from './directory.js'
 import { inbox, updateInbox } from './inbox.js'
+import { changeComplaint, listComplaints, readComplaint, submitComplaint } from './complaints.js'
 
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
@@ -24,6 +25,7 @@ const publicAssets = new Map([
   ['/catalog.js', ['catalog.js', 'text/javascript']],
   ['/inbox.js', ['inbox.js', 'text/javascript']],
   ['/directory.js', ['directory.js', 'text/javascript']],
+  ['/complaints.js', ['complaints.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/images/clinical-team.webp', ['images/clinical-team.webp', 'image/webp']],
@@ -242,6 +244,8 @@ export async function buildServer(env = process.env) {
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
       if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams.get('before')))
+      if (req.method === 'GET' && route === '/api/complaints') return reply(res, 200, listComplaints(db, user, url.searchParams))
+      if (req.method === 'POST' && route === '/api/complaints') return reply(res, 201, submitComplaint(db, user, await body(req)))
 
       if (route === '/api/inbox') {
         if (req.method === 'GET') return reply(res, 200, inbox(db, user, url.searchParams))
@@ -267,6 +271,10 @@ export async function buildServer(env = process.env) {
       }
 
       const [, api, entity, id, operation, extra] = route.split('/')
+      if (api === 'api' && entity === 'complaints' && id && referralId.test(id) && operation === undefined) {
+        if (req.method === 'GET') return reply(res, 200, readComplaint(db, user, id))
+        if (req.method === 'POST') return reply(res, 200, changeComplaint(db, user, id, await body(req)))
+      }
       if (api === 'api' && entity === 'referrals' && id && referralId.test(id) && extra === undefined) {
         if (req.method === 'GET' && operation === undefined) return reply(res, 200, getReferral(db, user, id))
         if (operation === 'exchange') {

@@ -219,7 +219,7 @@ export function auditFeed(db, user, before) {
   if (before !== null && (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))) {
     throw new HttpError(400, 'invalid_filter')
   }
-  const rows = db.prepare(`SELECT a.id, a.action, a.referral, a.service, a.occurred, COALESCE(u.name, a.actor) AS actor
+  const rows = db.prepare(`SELECT a.id, a.action, a.referral, a.service, a.complaint, a.occurred, COALESCE(u.name, a.actor) AS actor
     FROM audit a LEFT JOIN users u ON u.id=a.actor AND u.facility=a.facility
     WHERE a.facility=? AND a.id < ? ORDER BY a.id DESC LIMIT 26`)
     .all(user.facility, before === null ? Number.MAX_SAFE_INTEGER : Number(before))

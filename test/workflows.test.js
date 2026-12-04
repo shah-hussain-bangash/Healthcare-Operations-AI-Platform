@@ -115,6 +115,57 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   await call('/api/referrals', { ...p, expected: 401 })
 })
 
+test('patients can track classified complaints through a facility-scoped resolution', async t => {
+  const { call, login } = await demoClient(t)
+  const [patient, reviewer, coordinator, auditor, other, otherPatient] = await Promise.all([
+    login('patient'), login('reviewer'), login('coordinator'), login('auditor'), login('reviewer', 'harbor'), login('patient', 'harbor')
+  ].map(async item => ({ cookie: await item })))
+  const path = '/api/complaints'
+  const id = randomUUID()
+  const item = path + '/' + id
+  const data = { id, category: 'access', description: 'Synthetic complaint about instructions' }
+  await call(path, { expected: 401 })
+  await call(path, { ...reviewer, data, expected: 403 })
+  await call(path, { ...patient, data, expected: 201 })
+  await call(path, { ...patient, data, expected: 201 })
+  await call(path, { ...patient, data: { ...data, description: 'Conflicting submission' }, expected: 409 })
+  assert.deepEqual((await call(path, patient)).json.counts, [{ status: 'received', count: 1 }])
+  assert.equal((await call(path, patient)).json.days, undefined)
+  assert.deepEqual((await call(path, reviewer)).json.days.map(day => day.count), [1])
+  assert.equal((await call(path, patient)).json.rows[0].description, undefined)
+  assert.equal((await call(path, other)).json.rows.length, 0)
+  assert.deepEqual((await call(path, other)).json.days, [])
+  await call(item, { ...other, expected: 404 })
+  await call(item, { ...otherPatient, expected: 404 })
+  await call(path, { ...auditor, expected: 403 })
+
+  const review = { action: 'review', category: 'communication', version: 1 }
+  const resolve = { action: 'resolve', category: 'communication', resolution: 'Synthetic response about clearer instructions', version: 1 }
+  await call(item, { ...patient, data: review, expected: 403 })
+  await call(item, { ...other, data: review, expected: 404 })
+  await call(item, { ...reviewer, data: resolve, expected: 409 })
+  assert.equal((await call(item, { ...coordinator, data: review })).json.status, 'in_review')
+  assert.equal((await call(item, patient)).json.status, 'in_review')
+  assert.deepEqual((await call(path + '?status=in_review&category=communication', reviewer)).json.groups,
+    [{ category: 'communication', count: 1 }])
+  await call(path, { ...patient, data, expected: 201 })
+  await call(item, { ...reviewer, data: resolve, expected: 409 })
+  await call(item, { ...reviewer, data: { ...resolve, version: 2, resolution: '' }, expected: 400 })
+  assert.equal((await call(item, { ...reviewer, data: { ...resolve, version: 2 } })).json.status, 'resolved')
+  const final = (await call(item, patient)).json
+  assert.equal(final.resolution, resolve.resolution)
+  assert.equal(final.status, 'resolved')
+  assert.equal(final.categories, undefined)
+  await call(item, { ...coordinator, data: { ...review, version: 3 }, expected: 409 })
+  assert.equal((await call(path + '?status=in_review', patient)).json.rows.length, 0)
+  const audit = (await call('/api/audit', auditor)).json.rows.filter(row => row.complaint === id)
+  assert.deepEqual(audit.filter(row => row.action !== 'complaint_viewed').map(row => row.action),
+    ['complaint_resolution_recorded', 'complaint_review_started', 'complaint_submitted'])
+  assert.ok(audit.every(row => row.referral === null))
+  assert.ok(!JSON.stringify(audit).includes(data.description))
+  assert.ok(!JSON.stringify(audit).includes(resolve.resolution))
+})
+
 test('referral ownership is facility-scoped, persisted, versioned and auditable', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'careops-ownership-'))
   const path = join(directory, 'careops.sqlite')
@@ -424,7 +475,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 2, partial: 24, planned: 464 })
+  assert.deepEqual(coverageCounts(entries), { supported: 3, partial: 25, planned: 462 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   const areas = capabilityAreaGroups(entries)
   assert.equal(areas.size, 12)
@@ -436,7 +487,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   }
   assert.deepEqual(search('area=patientAccess&coverage=supported').map(entry => entry.id), [27])
   assert.deepEqual(search('area=aiGovernance&q=%23490').map(entry => entry.id), [490])
-  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27])
+  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27, 117])
   assert.equal(catalogURL({ area: 'patientAccess', coverage: 'partial' }), '#capabilities?area=patientAccess&coverage=partial')
   assert.equal(catalogFilters(new URLSearchParams()).size, 'all')
   assert.equal(search('').length, 490)
@@ -444,8 +495,9 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.equal(catalogURL({ size: '24', page: 2 }), '#capabilities?size=24&page=2')
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })
   assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
-  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27])
+  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27, 117])
   assert.equal(search('source=10&coverage=planned').length, 49)
+  assert.deepEqual(search('area=qualityPublicHealth&coverage=partial&q=%23427').map(entry => entry.id), [427])
   assert.equal(search('q=ArabIC').some(entry => entry.id === 11), true)
   assert.deepEqual(capabilityCoverage(27), { status: 'supported', detail: 'capAppointments', route: 'appointments' })
   assert.deepEqual(capabilityCoverage(490), { status: 'planned', detail: 'capPlanned', route: undefined })

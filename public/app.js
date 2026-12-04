@@ -1,6 +1,7 @@
 import { ar, en } from './copy.js'
 import { capabilityArea, capabilityAreaGroups, capabilityAreas, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
 import { facilityDirectory } from './directory.js'
+import { patientComplaints } from './complaints.js'
 import { patientInbox } from './inbox.js'
 import { scheduling } from './scheduling.js'
 
@@ -13,7 +14,7 @@ const symbols = {
   overview: '▦', queue: '☷', myReferrals: '☷', submitted: '◷', needs_info: '…', approved: '✓',
   appointments: '▣', appointmentSlots: '⊞', appointmentWaitlist: '≡', directory: '▤', inbox: '▰',
   myAssignedReferrals: '●', unassignedReferrals: '○', escalatedReferrals: '!',
-  exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷'
+  exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷', complaints: '▰'
 }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
@@ -32,6 +33,7 @@ const number = (value) => new Intl.NumberFormat(lang).format(value)
 const date = (value) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 const patient = () => session.user?.role === 'patient'
 const operationsStaff = () => ['reviewer', 'coordinator'].includes(session.user?.role)
+const canUseComplaints = () => patient() || operationsStaff()
 const showAudit = () => ['reviewer', 'auditor'].includes(session.user?.role)
 const option = (value, label, selected) =>
   `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(label)}</option>`
@@ -214,7 +216,7 @@ function sidebarNavigation(route) {
     group('schedulingNavigation', [item('appointments'),
       ...(canCoordinate ? [item('slots', 'appointmentSlots')] : []),
       ...(canCoordinate || isPatient ? [item('waitlist', 'appointmentWaitlist')] : [])]),
-    group('careNetwork', [item('directory'), ...(canCoordinate ? [item('exchange'),
+    group('careNetwork', [item('directory'), ...(canUseComplaints() ? [item('complaints')] : []), ...(canCoordinate ? [item('exchange'),
       item('exchange?status=retryable', 'unconfirmedDeliveries'),
       item('exchange?status=rejected', 'rejectedDeliveries')] : [])]),
     ...(isPatient ? [] : [group('portfolio', [item('capabilities')])]),
@@ -304,8 +306,8 @@ function filtersBar(filters) {
   </form>`
 }
 
-function charts(data) {
-  const dayCounts = new Map(data.days.map(({ day, count }) => [day, count]))
+function weekChart(title, entries) {
+  const dayCounts = new Map(entries.map(({ day, count }) => [day, count]))
   const today = new Date()
   today.setUTCHours(0, 0, 0, 0)
   const weekdays = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' })
@@ -314,15 +316,19 @@ function charts(data) {
     return { name: weekdays.format(day), count: dayCounts.get(day.toISOString().slice(0, 10)) ?? 0 }
   })
   const high = Math.max(1, ...days.map(day => day.count))
-  const highService = Math.max(1, ...data.byService.map(entry => entry.count))
-  return `<div class="charts">
-    <section class="card trend"><div class="card-head"><h2>${t('trends')}</h2><span class="tag">${t('lastSeven')}</span></div>
+  return `<section class="card trend"><div class="card-head"><h2>${t(title)}</h2><span class="tag">${t('lastSeven')}</span></div>
       <div class="bar-chart">${days.map(day => `<div class="bar-item">
         <span aria-hidden="true">${number(day.count)}</span>
         <progress class="vertical" max="${high}" value="${day.count}" aria-label="${escape(day.name)}: ${number(day.count)}"></progress>
         <span aria-hidden="true">${escape(day.name)}</span>
       </div>`).join('')}</div>
-    </section>
+    </section>`
+}
+
+function charts(data) {
+  const highService = Math.max(1, ...data.byService.map(entry => entry.count))
+  return `<div class="charts">
+    ${weekChart('trends', data.days)}
     <section class="card services"><div class="card-head"><h2>${t('services')}</h2><span class="tag">${t('allTime')}</span></div>
       ${data.byService.length ? data.byService.map(entry => `<div class="service-line">
         <div><span>${t(entry.service)}</span><strong>${number(entry.count)}</strong></div>
@@ -369,7 +375,8 @@ function operationsCenter(operations) {
   </section>`
   const { pending, scheduling, exchange, ownership } = operations
   return `<section class="operations-center" aria-labelledby="operations-center-title">
-    <h2 id="operations-center-title">${t('operationsCenter')}</h2>
+    <div class="operations-heading"><h2 id="operations-center-title">${t('operationsCenter')}</h2>
+      <a class="button secondary" href="#complaints">${t('complaints')}</a></div>
     <div class="operations-grid">
       <section class="card operations-card">
         <h3>${t('oldestPending')}</h3>
@@ -557,7 +564,8 @@ async function openCapability(id) {
   if (!entry) return
   const { status, detail, route } = capabilityCoverage(id)
   const area = capabilityArea(id)
-  const hasWorkflow = route && (route !== 'exchange' || operationsStaff()) && (route !== 'audit' || showAudit())
+  const hasWorkflow = route && (route !== 'exchange' || operationsStaff()) && (route !== 'audit' || showAudit()) &&
+    (route !== 'complaints' || canUseComplaints())
   modal('capabilityDetails', `
     <div class="detail-meta"><bdi class="ref">#${number(entry.id)}</bdi>${badge(status)}</div>
     <h3><bdi lang="en">${escape(entry.title)}</bdi></h3>
@@ -579,7 +587,7 @@ async function auditView() {
       ${['event', 'actor', 'reference', 'time'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
       </tr></thead><tbody>${rows.map(row => `<tr>
         <td>${escape(t(row.action))}</td><td>${escape(row.actor)}</td>
-        <td class="ref"><bdi>${row.referral ? '#' + escape(row.referral.slice(0, 8).toUpperCase()) : row.service ? escape(t(row.service)) : '—'}</bdi></td>
+        <td class="ref"><bdi>${row.referral || row.complaint ? '#' + escape((row.referral ?? row.complaint).slice(0, 8).toUpperCase()) : row.service ? escape(t(row.service)) : '—'}</bdi></td>
         <td class="muted">${date(row.occurred)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('noEvents')}</p>`}
       <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
       <span>${t('page')} ${number(auditTrail.length + 1)}</span>
@@ -592,8 +600,11 @@ const schedule = scheduling({ t, escape, date, number, button, option, request, 
 const directory = facilityDirectory({ t, escape, date, request, modal, commit, notify, render, patient,
   language: () => lang, frame: () => renderId })
 const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages })
+const complaints = patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart,
+  patient, frame: () => renderId })
 const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view,
-  slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view }
+  slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
+  complaints: complaints.view }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -931,7 +942,9 @@ async function render() {
   document.querySelector('#skip').textContent = t('skip')
   if (!session.user) return signIn()
   let route = location.hash.slice(1).split('?')[0]
-  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) || (['exchange', 'slots'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff())) {
+  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) ||
+      (['exchange', 'slots'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff()) ||
+      (route === 'complaints' && !canUseComplaints())) {
     route = 'overview'
   }
   shell(route)
@@ -947,6 +960,7 @@ async function render() {
   } finally {
     view.setAttribute('aria-busy', 'false')
   }
+  if (route === 'complaints') complaints.bind(view)
   view.querySelector('#queue-filters')?.addEventListener('submit', event => {
     event.preventDefault()
     go(queueHash(Object.fromEntries(new FormData(event.currentTarget))))
@@ -1000,6 +1014,10 @@ app.addEventListener('click', async event => {
       render()
     } else if (control.dataset.inboxAction) {
       await inboxUI.handle(control)
+    } else if (control.matches('[data-new-complaint]')) {
+      await complaints.create()
+    } else if (control.dataset.openComplaint) {
+      await complaints.open(control.dataset.openComplaint)
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
     } else if (control.dataset.editService) {
