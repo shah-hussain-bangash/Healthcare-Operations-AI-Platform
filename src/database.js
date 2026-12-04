@@ -117,9 +117,19 @@ export function openDatabase(path, mode) {
           patient TEXT PRIMARY KEY REFERENCES users(id),
           appointment_reminders INTEGER NOT NULL CHECK(appointment_reminders IN (0,1))
         );
+        CREATE TABLE IF NOT EXISTS complaints (
+          id TEXT PRIMARY KEY, facility TEXT NOT NULL, patient TEXT NOT NULL,
+          submitted_category TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('received','in_review','resolved')),
+          resolution TEXT, created TEXT NOT NULL, updated TEXT NOT NULL,
+          version INTEGER NOT NULL CHECK(version>0),
+          FOREIGN KEY(patient,facility) REFERENCES users(id,facility)
+        );
+        CREATE INDEX IF NOT EXISTS facility_complaints ON complaints(facility,updated DESC,id);
+        CREATE INDEX IF NOT EXISTS patient_complaints ON complaints(facility,patient,updated DESC,id);
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
-          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT
+          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT
         );
         CREATE INDEX IF NOT EXISTS referral_activity ON audit(referral,occurred DESC);
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
@@ -128,9 +138,9 @@ export function openDatabase(path, mode) {
         CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
         BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
       `)
-      if (!db.prepare('PRAGMA table_info(audit)').all().some(column => column.name === 'service')) {
-        db.exec('ALTER TABLE audit ADD COLUMN service TEXT')
-      }
+      const auditColumns = db.prepare('PRAGMA table_info(audit)').all().map(column => column.name)
+      if (!auditColumns.includes('service')) db.exec('ALTER TABLE audit ADD COLUMN service TEXT')
+      if (!auditColumns.includes('complaint')) db.exec('ALTER TABLE audit ADD COLUMN complaint TEXT')
       const instance = db.prepare('SELECT mode FROM instance').get()
       if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
       if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)
@@ -142,9 +152,9 @@ export function openDatabase(path, mode) {
   return db
 }
 
-export function audit(db, user, action, referral = null, service = null) {
-  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred,service) VALUES(?,?,?,?,?,?)')
-    .run(user.facility, user.id, action, referral, new Date().toISOString(), service)
+export function audit(db, user, action, referral = null, service = null, complaint = null) {
+  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint) VALUES(?,?,?,?,?,?,?)')
+    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint)
 }
 
 export function seedDemo(db) {

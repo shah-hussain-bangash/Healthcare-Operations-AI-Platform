@@ -18,6 +18,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 28 | Partial | Patients can opt in to a waitlist. Staff see candidate referrals in order of joining and book eligible freed slots by service. |
 | 29 | Partial | The patient inbox reminds signed-in patients about scheduled appointments within 48 hours. |
 | 113 | Partial | Filterable facility referral queue with staff assignment, ownership queues, and manual escalation. |
+| 117 | Supported workflow | Patients submit and track portal complaints. Facility staff classify them, review counts by category and status, and record a patient-visible response. |
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |
 | 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
@@ -27,6 +28,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral, with access and send events recorded in the audit log. |
 | 232 | Partial | Reviewers and coordinators assign and escalate referrals within their facility. Changes are audited. Other care workflows and automated escalation policies remain planned. |
 | 268 | Partial | Staff can identify and filter referrals without an active owner, including referrals whose assignee was disabled. Detection across other care tasks remains planned. |
+| 427 | Partial | Staff can see seven-day complaint volume and category totals for portal submissions. Cross-channel and language-specific trend analysis remain planned. |
 | All other IDs | Planned | Catalog entries available for future implementation. |
 
 The application interface includes Arabic translations and right-to-left layout. The catalog preserves the English titles from the PDF.
