@@ -21,7 +21,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 115 | Supported workflow | Staff report facility safety incidents and near misses. Clinical reviewers apply category and patient-impact labels, record follow-up, and close cases. Reports and changes are access-controlled and audited. |
 | 116 | Supported workflow | Clinical reviewers can detect recurring incidents and near misses from classified facility reports. The rule groups two or more incidents by category and normalized location over 30 UTC calendar days and links to the reports. |
 | 117 | Supported workflow | Patients submit and track portal complaints. Facility staff classify them, review counts by category and status, and record a patient-visible response. |
-| 119 | Partial | Reviewers assign corrective actions for safety incidents, track due dates, and verify staff evidence or return actions for more work. Clinical audit sampling remains planned. |
+| 119 | Supported workflow | Reviewers save up to 25 randomly selected classified incidents from a facility and date range, record a finding for each case, and track linked corrective actions through assignment, evidence, and verification. |
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |
 | 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |

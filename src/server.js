@@ -14,6 +14,7 @@ import { inbox, updateInbox } from './inbox.js'
 import { changeComplaint, listComplaints, readComplaint, submitComplaint } from './complaints.js'
 import { changeIncident, listIncidentPatterns, listIncidents, readIncident, submitIncident } from './incidents.js'
 import { changeCorrectiveAction, correctiveActionOptions, createCorrectiveAction, listCorrectiveActions, readCorrectiveAction } from './corrective-actions.js'
+import { createAuditSample, listAuditSamples, readAuditSample, saveAuditFinding } from './audit-samples.js'
 
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
@@ -30,6 +31,7 @@ const publicAssets = new Map([
   ['/complaints.js', ['complaints.js', 'text/javascript']],
   ['/incidents.js', ['incidents.js', 'text/javascript']],
   ['/corrective-actions.js', ['corrective-actions.js', 'text/javascript']],
+  ['/audit-samples.js', ['audit-samples.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/images/clinical-team.webp', ['images/clinical-team.webp', 'image/webp']],
@@ -255,6 +257,8 @@ export async function buildServer(env = process.env) {
       if (req.method === 'GET' && route === '/api/incident-patterns') return reply(res, 200, listIncidentPatterns(db, user, url.searchParams))
       if (req.method === 'GET' && route === '/api/corrective-actions') return reply(res, 200, listCorrectiveActions(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/corrective-actions') return reply(res, 201, createCorrectiveAction(db, user, await body(req)))
+      if (req.method === 'GET' && route === '/api/audit-samples') return reply(res, 200, listAuditSamples(db, user, url.searchParams))
+      if (req.method === 'POST' && route === '/api/audit-samples') return reply(res, 201, createAuditSample(db, user, await body(req)))
 
       if (route === '/api/inbox') {
         if (req.method === 'GET') return reply(res, 200, inbox(db, user, url.searchParams))
@@ -280,6 +284,12 @@ export async function buildServer(env = process.env) {
       }
 
       const [, api, entity, id, operation, extra] = route.split('/')
+      if (api === 'api' && entity === 'audit-samples' && id && referralId.test(id) && extra === undefined) {
+        if (req.method === 'GET' && operation === undefined) return reply(res, 200, readAuditSample(db, user, id))
+        if (req.method === 'POST' && operation && referralId.test(operation)) {
+          return reply(res, 200, saveAuditFinding(db, user, id, operation, await body(req)))
+        }
+      }
       if (api === 'api' && entity === 'corrective-actions' && id && referralId.test(id) && operation === undefined) {
         if (req.method === 'GET') return reply(res, 200, readCorrectiveAction(db, user, id))
         if (req.method === 'POST') return reply(res, 200, changeCorrectiveAction(db, user, id, await body(req)))
