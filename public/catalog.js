@@ -99,6 +99,7 @@ const implemented = new Map([
   [29, ['partial', 'capReminders']],
   [113, ['partial', 'capQueue', 'queue']],
   [115, ['supported', 'capIncidents', 'incidents']],
+  [116, ['supported', 'capIncidentPatterns', 'incidentPatterns']],
   [117, ['supported', 'capComplaints', 'complaints']],
   [130, ['partial', 'capApproval', 'queue']],
   [141, ['partial', 'capAudit', 'audit']],

@@ -12,7 +12,7 @@ import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExcepti
 import { readDirectory, updateServiceProfile } from './directory.js'
 import { inbox, updateInbox } from './inbox.js'
 import { changeComplaint, listComplaints, readComplaint, submitComplaint } from './complaints.js'
-import { changeIncident, listIncidents, readIncident, submitIncident } from './incidents.js'
+import { changeIncident, listIncidentPatterns, listIncidents, readIncident, submitIncident } from './incidents.js'
 
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
@@ -250,6 +250,7 @@ export async function buildServer(env = process.env) {
       if (req.method === 'POST' && route === '/api/complaints') return reply(res, 201, submitComplaint(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/incidents') return reply(res, 200, listIncidents(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/incidents') return reply(res, 201, submitIncident(db, user, await body(req)))
+      if (req.method === 'GET' && route === '/api/incident-patterns') return reply(res, 200, listIncidentPatterns(db, user, url.searchParams))
 
       if (route === '/api/inbox') {
         if (req.method === 'GET') return reply(res, 200, inbox(db, user, url.searchParams))

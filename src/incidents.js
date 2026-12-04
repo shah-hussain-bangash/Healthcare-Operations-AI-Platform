@@ -6,6 +6,7 @@ const statuses = ['reported', 'classified', 'closed']
 const categories = ['medication', 'falls', 'equipment', 'handoff', 'other']
 const impacts = ['near_miss', 'no_harm', 'harm', 'undetermined']
 const pageSize = 12
+const recentWindow = "event_date BETWEEN date('now','-29 days') AND date('now')"
 
 function scope(user) {
   return user.role === 'reviewer'
@@ -30,20 +31,57 @@ function reportText(value, limit = 2000) {
   return value.trim()
 }
 
+function incidentPage(query) {
+  const page = Number(query.get('page') ?? 1)
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
+  return page
+}
+
+export function listIncidentPatterns(db, user, query) {
+  allow(user, 'reviewer')
+  const page = incidentPage(query)
+  const kind = query.get('kind') || ''
+  if (kind && kind !== 'near_miss') throw new HttpError(400, 'invalid_filter')
+  const rows = db.prepare(`WITH ranked AS (
+      SELECT id,category,location,event_date AS latest,
+        COUNT(*) OVER same_pattern AS reports,
+        SUM(impact='near_miss') OVER same_pattern AS nearMisses,
+        ROW_NUMBER() OVER (same_pattern ORDER BY event_date DESC,id) AS position
+      FROM safety_incidents
+      WHERE facility=? AND category IS NOT NULL AND ${recentWindow}
+      WINDOW same_pattern AS (PARTITION BY category,incident_location_key(location))
+    )
+    SELECT id,category,location,latest,reports,nearMisses FROM ranked
+    WHERE position=1 AND reports>=2 ${kind ? 'AND nearMisses>=2' : ''}
+    ORDER BY reports DESC,latest DESC,id LIMIT ? OFFSET ?`)
+    .all(user.facility, pageSize + 1, (page - 1) * pageSize)
+  return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize }
+}
+
 export function listIncidents(db, user, query) {
   allow(user, ...staff)
   const status = query.get('status') || ''
   const impact = query.get('impact') || ''
-  const page = Number(query.get('page') ?? 1)
+  const page = incidentPage(query)
+  const patternId = query.get('pattern') || ''
   if ((status && !statuses.includes(status)) || (impact && !impacts.includes(impact)) ||
-      !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
-  const [where, args] = scope(user)
+      (patternId && !referralId.test(patternId))) throw new HttpError(400, 'invalid_filter')
+  let [where, args] = scope(user)
+  let pattern
+  if (patternId) {
+    allow(user, 'reviewer')
+    const anchor = find(db, user, patternId)
+    if (!anchor.category) throw new HttpError(404, 'not_found')
+    pattern = { category: anchor.category, location: anchor.location }
+    where += ` AND category=? AND incident_location_key(location)=incident_location_key(?) AND ${recentWindow}`
+    args = [...args, pattern.category, pattern.location]
+  }
   const counts = db.prepare(`SELECT status,COUNT(*) AS count FROM safety_incidents WHERE ${where} GROUP BY status`).all(...args)
-  const rows = db.prepare(`SELECT id,category,impact,status,updated FROM safety_incidents WHERE ${where}
+  const rows = db.prepare(`SELECT id,category,impact,status,event_date AS eventDate,updated FROM safety_incidents WHERE ${where}
     ${status ? 'AND status=?' : ''} ${impact ? 'AND impact=?' : ''}
     ORDER BY updated DESC,id LIMIT ? OFFSET ?`).all(...args, ...(status ? [status] : []),
     ...(impact ? [impact] : []), pageSize + 1, (page - 1) * pageSize)
-  return { rows: rows.slice(0, pageSize), counts, hasNext: rows.length > pageSize, statuses, impacts }
+  return { rows: rows.slice(0, pageSize), counts, hasNext: rows.length > pageSize, statuses, impacts, pattern }
 }
 
 export function submitIncident(db, user, input) {
