@@ -166,6 +166,67 @@ test('staff safety incident reports are scoped, classified, closed and audited',
   assert.ok(!JSON.stringify(audit).includes(close.followUp))
 })
 
+test('corrective actions require staff evidence and reviewer verification within the facility', async t => {
+  const { call, login } = await demoClient(t)
+  const [reviewer, coordinator, patient, auditor, outside] = await Promise.all([
+    login('reviewer'), login('coordinator'), login('patient'), login('auditor'), login('reviewer', 'harbor')
+  ].map(async item => ({ cookie: await item })))
+  const post = (route, identity, data, expected = 200) => call(route, { ...identity, data, expected })
+  const incident = randomUUID()
+  const report = '/api/incidents/' + incident
+  const path = '/api/corrective-actions'
+  const id = randomUUID()
+  const detail = path + '/' + id
+  await post('/api/incidents', reviewer, { id: incident, eventDate: '2024-06-15', location: 'Synthetic unit',
+    description: 'Synthetic report only reviewers can read' }, 201)
+  await call(report + '/action-options', { ...reviewer, expected: 409 })
+  await post(report, reviewer, { action: 'classify', category: 'handoff', impact: 'near_miss', version: 1 })
+  const { assignees } = (await call(report + '/action-options', reviewer)).json
+  const assigned = assignees.find(row => row.role === 'coordinator').id
+  const reviewerId = assignees.find(row => row.role === 'reviewer').id
+  const data = { id, incident, assignee: assigned, dueDate: '2025-06-01', description: 'Synthetic action' }
+  await call(report + '/action-options', { ...outside, expected: 404 })
+  await call(report + '/action-options', { ...coordinator, expected: 403 })
+  await post(path, coordinator, data, 403)
+  await post(path, outside, data, 404)
+  await post(path, reviewer, { ...data, assignee: 'harbor-reviewer' }, 409)
+  await post(path, reviewer, { ...data, dueDate: '2025-02-30' }, 400)
+  await post(path, reviewer, data, 201)
+  await post(path, reviewer, data, 201)
+  await call(path, { ...auditor, expected: 403 })
+  await call(path, { ...patient, expected: 403 })
+  await call(detail, { ...outside, expected: 404 })
+  await call(report, { ...coordinator, expected: 404 })
+  assert.ok((await call(detail, coordinator)).json.canSubmit)
+  assert.equal((await call(detail, reviewer)).json.canSubmit, false)
+  assert.equal((await call(path + '?status=overdue&incident=' + incident, reviewer)).json.rows[0].id, id)
+  assert.deepEqual((await call(path + '?incident=' + incident, outside)).json.rows, [])
+  const reassign = { action: 'reassign', assignee: reviewerId, dueDate: data.dueDate, version: 1 }
+  await post(detail, reviewer, reassign)
+  await call(detail, { ...coordinator, expected: 404 })
+  await post(detail, reviewer, { ...reassign, assignee: assigned, version: 2 })
+  const work = { action: 'submit', evidence: 'Synthetic completion evidence', version: 3 }
+  await post(detail, reviewer, work, 403)
+  await post(detail, coordinator, { ...work, version: 1 }, 409)
+  await post(detail, coordinator, { ...work, evidence: ' ' }, 400)
+  assert.equal((await post(detail, coordinator, work)).json.status, 'submitted')
+  await post(detail, coordinator, { action: 'verify', version: 4 }, 403)
+  const sendBack = { action: 'return', version: 4, reviewNote: 'Synthetic request for more evidence' }
+  assert.equal((await post(detail, reviewer, sendBack)).json.status, 'open')
+  assert.equal((await call(detail, coordinator)).json.reviewNote, sendBack.reviewNote)
+  await post(detail, coordinator, { ...work, version: 5 })
+  assert.equal((await post(detail, reviewer, { action: 'verify', version: 6 })).json.status, 'verified')
+  await post(detail, coordinator, { ...work, version: 7 }, 409)
+  assert.deepEqual((await call(path + '?status=overdue', reviewer)).json.rows, [])
+  const audit = (await call('/api/audit', auditor)).json.rows.filter(row => row.correctiveAction === id)
+  assert.deepEqual(audit.filter(row => row.action !== 'corrective_action_viewed').map(row => row.action), [
+    'corrective_action_verified', 'corrective_action_submitted', 'corrective_action_returned',
+    'corrective_action_submitted', 'corrective_action_reassigned', 'corrective_action_reassigned', 'corrective_action_created'
+  ])
+  assert.ok(audit.every(row => row.incident === incident))
+  assert.ok(!JSON.stringify(audit).includes(work.evidence))
+})
+
 test('safety patterns group recent classified reports and keep matching reports facility-scoped', async t => {
   const { call, login } = await demoClient(t)
   const [reviewer, coordinator, patient, auditor, outside] = await Promise.all([
@@ -575,7 +636,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 5, partial: 25, planned: 460 })
+  assert.deepEqual(coverageCounts(entries), { supported: 5, partial: 26, planned: 459 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   const areas = capabilityAreaGroups(entries)
   assert.equal(areas.size, 12)

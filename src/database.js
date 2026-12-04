@@ -141,9 +141,19 @@ export function openDatabase(path, mode) {
         CREATE INDEX IF NOT EXISTS reporter_safety_incidents ON safety_incidents(facility,reporter,updated DESC,id);
         CREATE INDEX IF NOT EXISTS safety_incident_patterns ON safety_incidents(facility,event_date)
           WHERE category IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS corrective_actions (
+          id TEXT PRIMARY KEY, incident TEXT NOT NULL REFERENCES safety_incidents(id),
+          assignee TEXT NOT NULL REFERENCES users(id), description TEXT NOT NULL, due_date TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('open','submitted','verified')),
+          evidence TEXT, review_note TEXT, updated TEXT NOT NULL,
+          version INTEGER NOT NULL CHECK(version>0)
+        );
+        CREATE INDEX IF NOT EXISTS corrective_actions_incident ON corrective_actions(incident,due_date,id);
+        CREATE INDEX IF NOT EXISTS corrective_actions_assignee ON corrective_actions(assignee,due_date,id);
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
-          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT, incident TEXT
+          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT,
+          incident TEXT, corrective_action TEXT
         );
         CREATE INDEX IF NOT EXISTS referral_activity ON audit(referral,occurred DESC);
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
@@ -156,6 +166,7 @@ export function openDatabase(path, mode) {
       if (!auditColumns.includes('service')) db.exec('ALTER TABLE audit ADD COLUMN service TEXT')
       if (!auditColumns.includes('complaint')) db.exec('ALTER TABLE audit ADD COLUMN complaint TEXT')
       if (!auditColumns.includes('incident')) db.exec('ALTER TABLE audit ADD COLUMN incident TEXT')
+      if (!auditColumns.includes('corrective_action')) db.exec('ALTER TABLE audit ADD COLUMN corrective_action TEXT')
       const instance = db.prepare('SELECT mode FROM instance').get()
       if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
       if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)
@@ -167,9 +178,9 @@ export function openDatabase(path, mode) {
   return db
 }
 
-export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null) {
-  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident) VALUES(?,?,?,?,?,?,?,?)')
-    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident)
+export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null, correctiveAction = null) {
+  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident,corrective_action) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident, correctiveAction)
 }
 
 export function seedDemo(db) {

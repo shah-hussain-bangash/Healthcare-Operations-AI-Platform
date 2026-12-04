@@ -142,6 +142,11 @@ export function safetyIncidents({ t, escape, option, number, date, request, moda
         <div><dt>${t('incidentImpact')}</dt><dd>${label(row.impact)}</dd></div></dl>` : ''}
       <h3>${t('incidentDescription')}</h3><p class="entered" dir="auto">${escape(row.description)}</p>
       ${row.followUp ? `<h3>${t('incidentFollowUp')}</h3><p class="entered" dir="auto">${escape(row.followUp)}</p>` : ''}
+      ${row.category ? `<div class="operations-actions">
+        <a class="button secondary" href="#correctiveActions?incident=${escape(row.id)}" data-close-modal>${t('correctiveActions')}</a>
+        ${reviewer() ? `<button type="button" class="button primary" data-new-corrective-action="${escape(row.id)}">
+          ${t('createCorrectiveAction')}</button>` : ''}
+      </div>` : ''}
       ${canUpdate ? `<form id="incident-classify" class="stack case-review">
         ${field('category', 'incidentCategory', row.categories, row.category ?? '', 'choose', true)}
         ${field('impact', 'incidentImpact', row.impacts, row.impact ?? '', 'choose', true)}
