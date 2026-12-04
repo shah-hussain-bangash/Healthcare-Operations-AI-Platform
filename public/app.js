@@ -4,6 +4,7 @@ import { facilityDirectory } from './directory.js'
 import { patientComplaints } from './complaints.js'
 import { safetyIncidents } from './incidents.js'
 import { correctiveActions } from './corrective-actions.js'
+import { clinicalAuditSamples } from './audit-samples.js'
 import { patientInbox } from './inbox.js'
 import { scheduling } from './scheduling.js'
 
@@ -17,7 +18,7 @@ const symbols = {
   appointments: '▣', appointmentSlots: '⊞', appointmentWaitlist: '≡', directory: '▤', inbox: '▰',
   myAssignedReferrals: '●', unassignedReferrals: '○', escalatedReferrals: '!',
   exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷', complaints: '▰',
-  incidents: '!', incidentPatterns: '▥', correctiveActions: '✓'
+  incidents: '!', incidentPatterns: '▥', correctiveActions: '✓', auditSamples: '▤'
 }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
@@ -224,7 +225,7 @@ function sidebarNavigation(route) {
       item('exchange?status=retryable', 'unconfirmedDeliveries'),
       item('exchange?status=rejected', 'rejectedDeliveries')] : [])]),
     ...(canCoordinate ? [group('qualityAndSafety', [item('incidents'), item('correctiveActions'),
-      ...(clinicalReviewer() ? [item('incidentPatterns')] : [])])] : []),
+      ...(clinicalReviewer() ? [item('incidentPatterns'), item('auditSamples')] : [])])] : []),
     ...(isPatient ? [] : [group('portfolio', [item('capabilities')])]),
     ...(showAudit() ? [group('security', [item('audit')])] : [])
   ].join('')
@@ -574,7 +575,7 @@ async function openCapability(id) {
   const area = capabilityArea(id)
   const hasWorkflow = route && (route !== 'exchange' || operationsStaff()) && (route !== 'audit' || showAudit()) &&
     (route !== 'complaints' || canUseComplaints()) && (route !== 'incidents' || operationsStaff()) &&
-    (route !== 'incidentPatterns' || clinicalReviewer()) && (route !== 'correctiveActions' || operationsStaff())
+    (!['incidentPatterns', 'auditSamples'].includes(route) || clinicalReviewer()) && (route !== 'correctiveActions' || operationsStaff())
   modal('capabilityDetails', `
     <div class="detail-meta"><bdi class="ref">#${number(entry.id)}</bdi>${badge(status)}</div>
     <h3><bdi lang="en">${escape(entry.title)}</bdi></h3>
@@ -596,8 +597,8 @@ async function auditView() {
       ${['event', 'actor', 'reference', 'time'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
       </tr></thead><tbody>${rows.map(row => `<tr>
         <td>${escape(t(row.action))}</td><td>${escape(row.actor)}</td>
-        <td class="ref"><bdi>${row.referral || row.complaint || row.incident || row.correctiveAction
-          ? '#' + escape((row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident).slice(0, 8).toUpperCase())
+        <td class="ref"><bdi>${row.referral || row.complaint || row.incident || row.correctiveAction || row.auditSample
+          ? '#' + escape((row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident).slice(0, 8).toUpperCase())
           : row.service ? escape(t(row.service)) : '—'}</bdi></td>
         <td class="muted">${date(row.occurred)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('noEvents')}</p>`}
       <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
@@ -617,9 +618,12 @@ const incidents = safetyIncidents({ t, escape, option, number, date, request, mo
   reviewer: clinicalReviewer, frame: () => renderId })
 const corrective = correctiveActions({ t, escape, option, number, request, modal, commit, notify, render, go,
   reviewer: clinicalReviewer, frame: () => renderId })
+const auditSamples = clinicalAuditSamples({ t, escape, option, number, date, request, modal, commit, notify, render, go,
+  frame: () => renderId })
 const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view,
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
-  complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view }
+  complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view,
+  auditSamples: auditSamples.view }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -959,7 +963,7 @@ async function render() {
   let route = location.hash.slice(1).split('?')[0]
   if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) ||
       (['exchange', 'slots', 'incidents', 'correctiveActions'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff()) ||
-      (route === 'complaints' && !canUseComplaints()) || (route === 'incidentPatterns' && !clinicalReviewer())) {
+      (route === 'complaints' && !canUseComplaints()) || (['incidentPatterns', 'auditSamples'].includes(route) && !clinicalReviewer())) {
     route = 'overview'
   }
   shell(route)
@@ -1042,6 +1046,10 @@ app.addEventListener('click', async event => {
       await corrective.create(control.dataset.newCorrectiveAction)
     } else if (control.dataset.openCorrectiveAction) {
       await corrective.open(control.dataset.openCorrectiveAction)
+    } else if (control.matches('[data-new-audit-sample]')) {
+      await auditSamples.create()
+    } else if (control.dataset.auditFinding) {
+      await auditSamples.finding(control.dataset.auditSample, control.dataset.auditFinding)
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
     } else if (control.dataset.editService) {
