@@ -22,6 +22,8 @@ export function openDatabase(path, mode) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(path)
   db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
+  db.function('incident_location_key', { deterministic: true },
+    location => location.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase())
   try {
     transaction(db, () => {
       db.exec(`
@@ -137,6 +139,8 @@ export function openDatabase(path, mode) {
         );
         CREATE INDEX IF NOT EXISTS facility_safety_incidents ON safety_incidents(facility,updated DESC,id);
         CREATE INDEX IF NOT EXISTS reporter_safety_incidents ON safety_incidents(facility,reporter,updated DESC,id);
+        CREATE INDEX IF NOT EXISTS safety_incident_patterns ON safety_incidents(facility,event_date)
+          WHERE category IS NOT NULL;
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
           actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT, incident TEXT

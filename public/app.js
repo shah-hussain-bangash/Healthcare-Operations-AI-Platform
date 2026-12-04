@@ -15,7 +15,8 @@ const symbols = {
   overview: '▦', queue: '☷', myReferrals: '☷', submitted: '◷', needs_info: '…', approved: '✓',
   appointments: '▣', appointmentSlots: '⊞', appointmentWaitlist: '≡', directory: '▤', inbox: '▰',
   myAssignedReferrals: '●', unassignedReferrals: '○', escalatedReferrals: '!',
-  exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷', complaints: '▰', incidents: '!'
+  exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷', complaints: '▰',
+  incidents: '!', incidentPatterns: '▥'
 }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
@@ -34,6 +35,7 @@ const number = (value) => new Intl.NumberFormat(lang).format(value)
 const date = (value) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 const patient = () => session.user?.role === 'patient'
 const operationsStaff = () => ['reviewer', 'coordinator'].includes(session.user?.role)
+const clinicalReviewer = () => session.user?.role === 'reviewer'
 const canUseComplaints = () => patient() || operationsStaff()
 const showAudit = () => ['reviewer', 'auditor'].includes(session.user?.role)
 const option = (value, label, selected) =>
@@ -220,7 +222,8 @@ function sidebarNavigation(route) {
     group('careNetwork', [item('directory'), ...(canUseComplaints() ? [item('complaints')] : []), ...(canCoordinate ? [item('exchange'),
       item('exchange?status=retryable', 'unconfirmedDeliveries'),
       item('exchange?status=rejected', 'rejectedDeliveries')] : [])]),
-    ...(canCoordinate ? [group('qualityAndSafety', [item('incidents')])] : []),
+    ...(canCoordinate ? [group('qualityAndSafety', [item('incidents'),
+      ...(clinicalReviewer() ? [item('incidentPatterns')] : [])])] : []),
     ...(isPatient ? [] : [group('portfolio', [item('capabilities')])]),
     ...(showAudit() ? [group('security', [item('audit')])] : [])
   ].join('')
@@ -568,7 +571,8 @@ async function openCapability(id) {
   const { status, detail, route } = capabilityCoverage(id)
   const area = capabilityArea(id)
   const hasWorkflow = route && (route !== 'exchange' || operationsStaff()) && (route !== 'audit' || showAudit()) &&
-    (route !== 'complaints' || canUseComplaints()) && (route !== 'incidents' || operationsStaff())
+    (route !== 'complaints' || canUseComplaints()) && (route !== 'incidents' || operationsStaff()) &&
+    (route !== 'incidentPatterns' || clinicalReviewer())
   modal('capabilityDetails', `
     <div class="detail-meta"><bdi class="ref">#${number(entry.id)}</bdi>${badge(status)}</div>
     <h3><bdi lang="en">${escape(entry.title)}</bdi></h3>
@@ -608,10 +612,10 @@ const inboxUI = patientInbox({ t, escape, date, number, request, render, go, ope
 const complaints = patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart,
   patient, frame: () => renderId })
 const incidents = safetyIncidents({ t, escape, option, number, date, request, modal, commit, notify, render, go,
-  reviewer: () => session.user?.role === 'reviewer', frame: () => renderId })
+  reviewer: clinicalReviewer, frame: () => renderId })
 const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view,
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
-  complaints: complaints.view, incidents: incidents.view }
+  complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -951,7 +955,7 @@ async function render() {
   let route = location.hash.slice(1).split('?')[0]
   if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) ||
       (['exchange', 'slots', 'incidents'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff()) ||
-      (route === 'complaints' && !canUseComplaints())) {
+      (route === 'complaints' && !canUseComplaints()) || (route === 'incidentPatterns' && !clinicalReviewer())) {
     route = 'overview'
   }
   shell(route)
