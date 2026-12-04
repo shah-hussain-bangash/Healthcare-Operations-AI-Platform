@@ -18,6 +18,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 28 | Partial | Patients can opt in to a waitlist. Staff see candidate referrals in order of joining and book eligible freed slots by service. |
 | 29 | Partial | The patient inbox reminds signed-in patients about scheduled appointments within 48 hours. |
 | 113 | Partial | Filterable facility referral queue with staff assignment, ownership queues, and manual escalation. |
+| 115 | Supported workflow | Staff report facility safety incidents and near misses. Clinical reviewers apply category and patient-impact labels, record follow-up, and close cases. Reports and changes are access-controlled and audited. |
 | 117 | Supported workflow | Patients submit and track portal complaints. Facility staff classify them, review counts by category and status, and record a patient-visible response. |
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |

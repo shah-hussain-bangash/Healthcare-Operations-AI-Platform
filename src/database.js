@@ -127,9 +127,19 @@ export function openDatabase(path, mode) {
         );
         CREATE INDEX IF NOT EXISTS facility_complaints ON complaints(facility,updated DESC,id);
         CREATE INDEX IF NOT EXISTS patient_complaints ON complaints(facility,patient,updated DESC,id);
+        CREATE TABLE IF NOT EXISTS safety_incidents (
+          id TEXT PRIMARY KEY, facility TEXT NOT NULL, reporter TEXT NOT NULL,
+          description TEXT NOT NULL, location TEXT NOT NULL, event_date TEXT NOT NULL, category TEXT, impact TEXT,
+          status TEXT NOT NULL CHECK(status IN ('reported','classified','closed')),
+          follow_up TEXT, created TEXT NOT NULL, updated TEXT NOT NULL,
+          version INTEGER NOT NULL CHECK(version>0),
+          FOREIGN KEY(reporter,facility) REFERENCES users(id,facility)
+        );
+        CREATE INDEX IF NOT EXISTS facility_safety_incidents ON safety_incidents(facility,updated DESC,id);
+        CREATE INDEX IF NOT EXISTS reporter_safety_incidents ON safety_incidents(facility,reporter,updated DESC,id);
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
-          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT
+          actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT, incident TEXT
         );
         CREATE INDEX IF NOT EXISTS referral_activity ON audit(referral,occurred DESC);
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
@@ -141,6 +151,7 @@ export function openDatabase(path, mode) {
       const auditColumns = db.prepare('PRAGMA table_info(audit)').all().map(column => column.name)
       if (!auditColumns.includes('service')) db.exec('ALTER TABLE audit ADD COLUMN service TEXT')
       if (!auditColumns.includes('complaint')) db.exec('ALTER TABLE audit ADD COLUMN complaint TEXT')
+      if (!auditColumns.includes('incident')) db.exec('ALTER TABLE audit ADD COLUMN incident TEXT')
       const instance = db.prepare('SELECT mode FROM instance').get()
       if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
       if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)
@@ -152,9 +163,9 @@ export function openDatabase(path, mode) {
   return db
 }
 
-export function audit(db, user, action, referral = null, service = null, complaint = null) {
-  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint) VALUES(?,?,?,?,?,?,?)')
-    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint)
+export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null) {
+  db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident) VALUES(?,?,?,?,?,?,?,?)')
+    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident)
 }
 
 export function seedDemo(db) {

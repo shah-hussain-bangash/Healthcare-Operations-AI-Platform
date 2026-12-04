@@ -27,7 +27,7 @@ export function patientComplaints({ t, escape, option, number, date, request, mo
     const totalByStatus = new Map(counts.map(item => [item.status, item.count]))
     const hasPages = filters.page > 1 || hasNext
     return `<p class="page-intro">${t(patient() ? 'complaintsPatientIntro' : 'complaintsStaffIntro')}</p>
-      <div class="complaint-metrics">${statuses.map(status => `<a class="card metric overview-metric" href="#${escape(url({ status }))}">
+      <div class="case-metrics">${statuses.map(status => `<a class="card metric overview-metric" href="#${escape(url({ status }))}">
         <div><h2>${label(status)}</h2><strong>${number(totalByStatus.get(status) ?? 0)}</strong></div>
       </a>`).join('')}</div>
       ${!patient() ? `<div class="charts">${weekChart('complaintVolume', days)}
@@ -117,7 +117,7 @@ export function patientComplaints({ t, escape, option, number, date, request, mo
 
   function reviewForm(row) {
     const reviewing = row.status === 'in_review'
-    return `<form id="complaint-form" class="stack complaint-review">
+    return `<form id="complaint-form" class="stack case-review">
       ${categoryField(row.categories, row.category)}
       <button class="button secondary" type="submit" value="review">
         ${t(reviewing ? 'saveComplaintCategory' : 'startComplaintReview')}</button>

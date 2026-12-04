@@ -115,6 +115,57 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   await call('/api/referrals', { ...p, expected: 401 })
 })
 
+test('staff safety incident reports are scoped, classified, closed and audited', async t => {
+  const { call, login } = await demoClient(t)
+  const [patient, reviewer, coordinator, auditor, outside] = await Promise.all([
+    login('patient'), login('reviewer'), login('coordinator'), login('auditor'), login('reviewer', 'harbor')
+  ].map(async item => ({ cookie: await item })))
+  const path = '/api/incidents'
+  const id = randomUUID()
+  const item = path + '/' + id
+  const report = { id, eventDate: '2024-06-15', location: 'Synthetic intake unit', description: 'Synthetic handoff near miss' }
+  const post = (route, identity, data, expected = 200) => call(route, { ...identity, data, expected })
+  await call(path, { expected: 401 })
+  await post(path, patient, report, 403)
+  await post(path, auditor, report, 403)
+  await post(path, coordinator, { ...report, eventDate: '2024-02-30' }, 400)
+  await post(path, coordinator, report, 201)
+  await post(path, coordinator, report, 201)
+  await post(path, coordinator, { ...report, location: 'Changed unit' }, 409)
+  assert.deepEqual((await call(path, reviewer)).json.counts, [{ status: 'reported', count: 1 }])
+  assert.equal((await call(path, reviewer)).json.rows[0].description, undefined)
+  assert.equal((await call(item, coordinator)).json.eventDate, report.eventDate)
+  await call(item, { ...outside, expected: 404 })
+  await call(item, { ...patient, expected: 403 })
+  await call(item, { ...auditor, expected: 403 })
+  const reviewersReport = randomUUID()
+  await post(path, reviewer, { ...report, id: reviewersReport }, 201)
+  await call(path + '/' + reviewersReport, { ...coordinator, expected: 404 })
+  assert.deepEqual((await call(path, coordinator)).json.rows.map(row => row.id), [id])
+
+  const classify = { action: 'classify', category: 'handoff', impact: 'near_miss', version: 1 }
+  const close = { action: 'close', followUp: 'Synthetic follow-up documented', version: 1 }
+  await post(item, coordinator, classify, 403)
+  await post(item, outside, classify, 404)
+  await post(item, reviewer, close, 409)
+  assert.equal((await post(item, reviewer, classify)).json.status, 'classified')
+  assert.deepEqual((await call(path + '?impact=near_miss&status=classified', reviewer)).json.rows.map(row => row.id), [id])
+  await post(item, reviewer, close, 409)
+  await post(item, reviewer, { ...close, followUp: ' ', version: 2 }, 400)
+  assert.equal((await post(item, reviewer, { ...close, version: 2 })).json.status, 'closed')
+  await post(item, reviewer, { ...classify, version: 3 }, 409)
+  const final = (await call(item, coordinator)).json
+  assert.deepEqual([final.status, final.impact, final.followUp], ['closed', 'near_miss', close.followUp])
+  assert.equal(final.categories, undefined)
+  assert.deepEqual((await call(path, outside)).json.rows, [])
+  const audit = (await call('/api/audit', auditor)).json.rows.filter(row => row.incident === id)
+  assert.deepEqual(audit.filter(row => row.action !== 'incident_viewed').map(row => row.action),
+    ['incident_follow_up_closed', 'incident_classification_saved', 'incident_submitted'])
+  assert.ok(audit.every(row => row.referral === null && row.complaint === null))
+  assert.ok(!JSON.stringify(audit).includes(report.description))
+  assert.ok(!JSON.stringify(audit).includes(close.followUp))
+})
+
 test('patients can track classified complaints through a facility-scoped resolution', async t => {
   const { call, login } = await demoClient(t)
   const [patient, reviewer, coordinator, auditor, other, otherPatient] = await Promise.all([
@@ -475,7 +526,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 3, partial: 25, planned: 462 })
+  assert.deepEqual(coverageCounts(entries), { supported: 4, partial: 25, planned: 461 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   const areas = capabilityAreaGroups(entries)
   assert.equal(areas.size, 12)
@@ -487,7 +538,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   }
   assert.deepEqual(search('area=patientAccess&coverage=supported').map(entry => entry.id), [27])
   assert.deepEqual(search('area=aiGovernance&q=%23490').map(entry => entry.id), [490])
-  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27, 117])
+  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27, 115, 117])
   assert.equal(catalogURL({ area: 'patientAccess', coverage: 'partial' }), '#capabilities?area=patientAccess&coverage=partial')
   assert.equal(catalogFilters(new URLSearchParams()).size, 'all')
   assert.equal(search('').length, 490)
@@ -495,7 +546,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.equal(catalogURL({ size: '24', page: 2 }), '#capabilities?size=24&page=2')
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })
   assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
-  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27, 117])
+  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27, 115, 117])
   assert.equal(search('source=10&coverage=planned').length, 49)
   assert.deepEqual(search('area=qualityPublicHealth&coverage=partial&q=%23427').map(entry => entry.id), [427])
   assert.equal(search('q=ArabIC').some(entry => entry.id === 11), true)
