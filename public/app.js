@@ -75,7 +75,7 @@ async function request(url, payload, file = false) {
 function showError(error, form) {
   const translation = t(error.message)
   const message = translation === error.message ? t('server_error') : translation
-  const alert = form?.closest('dialog[open], [data-referral-panel]')?.querySelector('.form-error')
+  const alert = form?.closest('dialog[open], [data-referral-panel], #demo-form')?.querySelector('.form-error')
   if (!alert) return notify(message, true)
   alert.hidden = false
   alert.textContent = message
@@ -85,7 +85,7 @@ function showError(error, form) {
 async function commit(form, run) {
   const controls = Array.from(form.querySelectorAll('button, input, textarea, select')).filter(control => !control.disabled)
   for (const control of controls) control.disabled = true
-  const alert = form.closest('dialog, [data-referral-panel]')?.querySelector('.form-error')
+  const alert = form.closest('dialog, [data-referral-panel], #demo-form')?.querySelector('.form-error')
   if (alert) alert.hidden = true
   form.setAttribute('aria-busy', 'true')
   try { await run() } catch (error) { showError(error, form) }
@@ -110,8 +110,15 @@ function language() {
 
 function signIn() {
   const errors = { failed: 'signInFailed', expired: 'signInExpired', access: 'signInAccess' }
-  const problem = new URLSearchParams(location.search).get('signin')
+  const params = new URLSearchParams(location.search)
+  const problem = params.get('signin')
   const signin = Object.hasOwn(errors, problem) ? errors[problem] : null
+  const previous = document.querySelector('#demo-form')
+  const demoWorkspace = previous?.elements.audience.value || params.get('workspace')
+  const patientDemo = demoWorkspace === 'patient'
+  const facility = previous?.elements.facility.value || 'meridian'
+  const role = previous?.elements.role.value || 'reviewer'
+  const demoAction = isPatient => t(isPatient ? 'openPatientDemo' : 'openStaffDemo')
   app.innerHTML = `
     <div class="sign-layout">
       <main class="sign-panel" id="main" tabindex="-1">
@@ -119,25 +126,35 @@ function signIn() {
         <div class="sign-copy">
           ${session.demo ? `<span class="demo-pill sign-demo"><i></i>${t('demo')}</span>` : ''}
           <h1>${t('workspaceSignIn')}</h1>
-          <p>${t('signInIntro')}</p>
+          <p>${t(session.demo ? 'signInIntro' : 'organizationAccount')}</p>
           ${signin ? `<p class="inline-error" role="alert">${t(signin)}</p>` : ''}
           ${session.demo ? `
             <form id="demo-form" class="stack sign-form">
               <fieldset class="workspace-picker">
                 <legend>${t('chooseWorkspace')}</legend>
                 <div class="workspace-options">
-                  <label><input type="radio" name="audience" value="staff" checked><span>${t('staffWorkspace')}</span></label>
-                  <label><input type="radio" name="audience" value="patient"><span>${t('patientPortal')}</span></label>
+                  ${[['staff', 'staffWorkspace', 'staffDemoDescription', '✚'], ['patient', 'patientPortal', 'patientDemoDescription', '▤']]
+                    .map(([value, title, description, icon]) => `<label class="workspace-option">
+                      <span class="workspace-option-icon" aria-hidden="true">${icon}</span>
+                      <input type="radio" name="audience" value="${value}" aria-labelledby="demo-${value}-title"
+                        aria-describedby="demo-${value}-description"${value === (patientDemo ? 'patient' : 'staff') ? ' checked' : ''}>
+                      <span class="workspace-option-copy"><strong id="demo-${value}-title">${t(title)}</strong>
+                        <small id="demo-${value}-description">${t(description)}</small></span>
+                    </label>`).join('')}
                 </div>
               </fieldset>
-              <label>${t('facility')}<select name="facility">${['meridian', 'harbor'].map(id => option(id, t(id), 'meridian')).join('')}</select></label>
-              <label data-staff-profile>${t('role')}<select name="role">${['reviewer', 'coordinator', 'auditor'].map(id => option(id, t(id), 'reviewer')).join('')}</select></label>
-              <button class="button primary" type="submit">${t('demoAccess')}</button>
+              <div class="demo-profile${patientDemo ? ' patient-profile' : ''}">
+                <label>${t('facility')}<select name="facility">${['meridian', 'harbor'].map(id => option(id, t(id), facility)).join('')}</select></label>
+                <label data-staff-profile${patientDemo ? ' hidden' : ''}>${t('role')}<select name="role"${patientDemo ? ' disabled' : ''}>
+                  ${['reviewer', 'coordinator', 'auditor'].map(id => option(id, t(id), role)).join('')}</select></label>
+              </div>
+              <p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>
+              <button class="button primary" type="submit" data-demo-continue>${demoAction(patientDemo)}</button>
               <p class="form-help">${t('demoDataExplanation')}</p>
             </form>` : `
             <form method="post" action="/auth/start" class="stack sign-form">
               <button class="button primary" type="submit">${t('continue')}</button>
-              <p class="form-help">${t('organizationAccount')}</p>
+              <p class="form-help">${t('organizationAccessHelp')}</p>
             </form>`}
         </div>
       </main>
@@ -156,6 +173,8 @@ function signIn() {
     const staffProfile = demoForm.querySelector('[data-staff-profile]')
     staffProfile.hidden = patientWorkspace
     staffProfile.querySelector('select').disabled = patientWorkspace
+    demoForm.querySelector('.demo-profile').classList.toggle('patient-profile', patientWorkspace)
+    demoForm.querySelector('[data-demo-continue]').textContent = demoAction(patientWorkspace)
   })
   demoForm?.addEventListener('submit', event => {
     event.preventDefault()
@@ -960,6 +979,7 @@ async function render() {
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
   document.querySelector('#skip').textContent = t('skip')
   if (!session.user) return signIn()
+  if (location.pathname === '/signin') history.replaceState(null, '', '/' + location.hash)
   let route = location.hash.slice(1).split('?')[0]
   if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) ||
       (['exchange', 'slots', 'incidents', 'correctiveActions'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff()) ||
@@ -1030,7 +1050,7 @@ app.addEventListener('click', async event => {
       exchangeFilters = { status: '', page: 1 }
       schedule.reset()
       inboxUI.reset()
-      history.replaceState(null, '', '/')
+      history.replaceState(null, '', '/signin')
       render()
     } else if (control.dataset.inboxAction) {
       await inboxUI.handle(control)

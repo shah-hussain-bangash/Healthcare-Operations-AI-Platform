@@ -146,13 +146,13 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
   }
 
   const wrongState = await begin('wrong-state', 'staff-subject')
-  assert.equal((await wrongState('wrong')).headers.get('location'), '/?signin=failed')
+  assert.equal((await wrongState('wrong')).headers.get('location'), '/signin?signin=failed')
   assert.equal(tokenRequests, 0)
-  assert.equal((await wrongState()).headers.get('location'), '/?signin=expired')
+  assert.equal((await wrongState()).headers.get('location'), '/signin?signin=expired')
   const invalidSignature = await begin('bad-signature', 'staff-subject', true)
-  assert.equal((await invalidSignature()).headers.get('location'), '/?signin=failed')
+  assert.equal((await invalidSignature()).headers.get('location'), '/signin?signin=failed')
   const unknown = await begin('unknown-user', 'unprovisioned-subject')
-  assert.equal((await unknown()).headers.get('location'), '/?signin=access')
+  assert.equal((await unknown()).headers.get('location'), '/signin?signin=access')
   const finish = await begin('success', 'staff-subject')
   const completed = await finish()
   assert.equal(completed.headers.get('location'), '/')

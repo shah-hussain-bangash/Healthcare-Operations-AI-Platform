@@ -15,7 +15,7 @@ npm ci
 npm run demo
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Choose **Staff workspace** or **Patient portal**, then choose a demo facility. The staff workspace also offers a role selector. Demo data is synthetic and stored in `data/demo.sqlite`. The demo listener binds to loopback. Leave the demo and sign in as another role to walk through the same referral.
+Open [http://localhost:3000/signin](http://localhost:3000/signin). Choose **Staff workspace** or **Patient portal**, then choose a demo facility. The staff workspace also offers a role selector. The [patient demo link](http://localhost:3000/signin?workspace=patient) preselects the patient portal. Demo data is synthetic and stored in `data/demo.sqlite`. The demo listener binds to loopback. Leave the demo and sign in as another role to walk through the same referral.
 
 | Role | Access |
 | --- | --- |

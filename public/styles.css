@@ -262,7 +262,7 @@ details .stack { margin-top: .65rem; }
 .sign-panel .brand small { color: var(--muted); }
 .sign-panel .mark { background: #daf0e8; box-shadow: none; }
 .sign-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
-.sign-copy { width: min(100%, 27rem); padding-block: 2.5rem; margin-inline: auto; align-self: center; }
+.sign-copy { width: min(100%, 30rem); padding-block: 2.5rem; margin-inline: auto; align-self: center; }
 .sign-copy h1 { font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.05; margin-block: 0 .75rem; }
 .sign-copy > p { color: var(--muted); line-height: 1.6; margin-block: 0 1.4rem; }
 .sign-copy > .inline-error { color: #842a21; }
@@ -272,11 +272,23 @@ details .stack { margin-top: .65rem; }
 .sign-form .form-help { color: var(--muted); line-height: 1.5; font-size: .86rem; }
 .workspace-picker { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
 .workspace-picker legend { font-size: .88rem; font-weight: 650; padding: 0; margin-block-end: .44rem; }
-.workspace-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; }
-.workspace-options label { display: flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .6rem;
-  border: 1px solid #bacbe0; border-radius: .62rem; cursor: pointer; }
-.workspace-options label:has(input:checked) { background: #eaf6ef; color: #133f33; border-color: #709f8c; }
-.workspace-options input { accent-color: var(--accent); margin: 0; }
+.workspace-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.workspace-option {
+  display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center;
+  gap: .65rem; padding: .8rem; border: 1px solid #bacbe0; border-radius: .75rem; cursor: pointer;
+}
+.workspace-option:hover { border-color: #709f8c; }
+.workspace-option:has(input:checked) { background: #eaf6ef; color: #133f33; border-color: #709f8c; }
+.workspace-option:focus-within { outline: 2px solid #247770; outline-offset: 2px; }
+.workspace-option input[type="radio"] { width: 1.05rem; height: 1.05rem; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
+.workspace-option-icon { display: grid; place-items: center; width: 2rem; height: 2rem;
+  border-radius: .55rem; color: #17594a; background: #d8eee5; font-weight: 750; }
+.workspace-option-copy { display: grid; grid-column: 1 / -1; gap: .24rem; }
+.workspace-option-copy small { color: var(--muted); font-size: .81rem; font-weight: 500; line-height: 1.4; }
+.demo-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
+.demo-profile.patient-profile { grid-template-columns: minmax(0, 1fr); }
+.demo-profile select { min-height: 2.85rem; }
+@media (max-width: 340px) { .workspace-options { grid-template-columns: minmax(0, 1fr); } }
 .sign-form [hidden] { display: none; }
 .sign-brand {
   position: relative; isolation: isolate; min-height: 32rem; margin: clamp(.65rem, 1.65vw, 1.6rem);
@@ -315,6 +327,11 @@ details .stack { margin-top: .65rem; }
   .topbar { min-height: 3.5rem; }
   .content { padding-top: 1.12rem; }
 }
+@media (max-width: 760px) {
+  .sign-layout { display: block; }
+  .sign-brand { min-height: 14rem; margin: .75rem; }
+  .sign-copy { padding-block: 2rem; }
+}
 @media (max-width: 600px) {
   .metrics, .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .charts { grid-template-columns: 1fr; }
@@ -324,9 +341,6 @@ details .stack { margin-top: .65rem; }
   .header-actions { flex-wrap: wrap; justify-content: end; gap: .35rem; }
   .demo-pill { padding: .25rem .48rem; }
   .catalog-stats { grid-template-columns: 1fr; gap: .45rem; }
-  .sign-layout { display: block; }
-  .sign-brand { min-height: 14rem; margin: .75rem; }
-  .sign-copy { padding-block: 2rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .button, .nav-item { transition: background-color .16s ease; }

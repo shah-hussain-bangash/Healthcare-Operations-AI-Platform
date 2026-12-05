@@ -93,6 +93,7 @@ export async function buildServer(env = process.env) {
   const assets = new Map([...publicAssets].map(([url, [file, type]]) =>
     [url, [readFileSync(new URL('../public/' + file, import.meta.url)), type]]
   ))
+  assets.set('/signin', assets.get('/'))
   let identity
   if (!demo) {
     if (!env.OIDC_ISSUER || !env.OIDC_CLIENT_ID || !env.OIDC_CLIENT_SECRET) throw new Error('OIDC configuration is required')
@@ -163,7 +164,7 @@ export async function buildServer(env = process.env) {
     const token = cookiedToken(req, flowName)
     const flow = db.prepare('DELETE FROM oidc_flows WHERE digest=? RETURNING *').get(digest(token))
     res.setHeader('Set-Cookie', cookie(flowName, '', 0))
-    if (!flow || flow.expires <= Date.now()) return redirect(res, '/?signin=expired')
+    if (!flow || flow.expires <= Date.now()) return redirect(res, '/signin?signin=expired')
     let claims
     try {
       const tokens = await oidc.authorizationCodeGrant(identity, url, {
@@ -172,11 +173,11 @@ export async function buildServer(env = process.env) {
       claims = tokens.claims()
     } catch {
       console.warn('OIDC callback failed validation or token exchange')
-      return redirect(res, '/?signin=failed')
+      return redirect(res, '/signin?signin=failed')
     }
-    if (!claims?.sub || claims.iss !== env.OIDC_ISSUER) return redirect(res, '/?signin=failed')
+    if (!claims?.sub || claims.iss !== env.OIDC_ISSUER) return redirect(res, '/signin?signin=failed')
     const user = db.prepare('SELECT * FROM users WHERE issuer=? AND subject=? AND active=1').get(claims.iss, claims.sub)
-    if (!user) return redirect(res, '/?signin=access')
+    if (!user) return redirect(res, '/signin?signin=access')
     signIn(req, res, user)
     redirect(res, '/')
   }
