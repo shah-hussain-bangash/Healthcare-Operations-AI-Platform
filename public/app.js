@@ -109,6 +109,14 @@ function language() {
   return `<button type="button" data-language class="button language" aria-label="${lang === 'ar' ? 'English' : 'العربية'}" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button>`
 }
 
+function signInPhoto(patientWorkspace) {
+  return patientWorkspace
+    ? { source: '/images/consultation.webp', width: 1280, height: 640, alt: t('consultationAlt'),
+      title: t('signPatientHeading'), description: t('signPatientText') }
+    : { source: '/images/clinical-team.webp', width: 1500, height: 1000, alt: t('clinicalTeamAlt'),
+      title: t('signPhotoHeading'), description: t('signPhotoText') }
+}
+
 function signIn() {
   const errors = { failed: 'signInFailed', expired: 'signInExpired', access: 'signInAccess' }
   const params = new URLSearchParams(location.search)
@@ -120,6 +128,7 @@ function signIn() {
   const facility = previous?.elements.facility.value || 'meridian'
   const role = previous?.elements.role.value || 'reviewer'
   const demoAction = isPatient => t(isPatient ? 'openPatientDemo' : 'openStaffDemo')
+  const photo = signInPhoto(session.demo && patientDemo)
   app.innerHTML = `
     <div class="sign-layout">
       <main class="sign-panel" id="main" tabindex="-1">
@@ -160,10 +169,10 @@ function signIn() {
         </div>
       </main>
       <aside class="sign-brand" aria-labelledby="welcome-title">
-        <img class="sign-photo" src="/images/clinical-team.webp" width="1500" height="1000" alt="${t('clinicalTeamAlt')}" fetchpriority="high">
+        <img class="sign-photo" src="${photo.source}" width="${photo.width}" height="${photo.height}" alt="${photo.alt}" fetchpriority="high">
         <div class="sign-story">
-          <h2 id="welcome-title">${t('signPhotoHeading')}</h2>
-          <p>${t('signPhotoText')}</p>
+          <h2 id="welcome-title">${photo.title}</h2>
+          <p>${photo.description}</p>
         </div>
       </aside>
     </div>`
@@ -176,6 +185,10 @@ function signIn() {
     staffProfile.querySelector('select').disabled = patientWorkspace
     demoForm.querySelector('.demo-profile').classList.toggle('patient-profile', patientWorkspace)
     demoForm.querySelector('[data-demo-continue]').textContent = demoAction(patientWorkspace)
+    const { source, width, height, alt, title, description } = signInPhoto(patientWorkspace)
+    Object.assign(document.querySelector('.sign-photo'), { src: source, width, height, alt })
+    document.querySelector('#welcome-title').textContent = title
+    document.querySelector('.sign-story p').textContent = description
   })
   demoForm?.addEventListener('submit', event => {
     event.preventDefault()
@@ -378,7 +391,7 @@ async function overviewView() {
   const next = appointmentData?.rows.find(row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now())
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
-    ${isPatient ? patientNextStep(data.referralActions, next) : operationsStaff() ? operationsCenter(operations) : ''}
+    ${isPatient ? patientNextStep(data.referralActions, next) : operationsStaff() ? staffOverviewHero() : ''}
     ${isPatient ? (next && !data.referralActions?.needsInfo ? updates
       : `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>`) : ''}
     <div class="metrics">
@@ -388,11 +401,26 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${isPatient ? '' : capabilityMap(extra)}
+    ${operationsStaff() ? operationsCenter(operations) : ''}
     ${isPatient ? '' : charts(data)}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
-    </section>`
+    </section>
+    ${isPatient ? '' : capabilityMap(extra)}`
+}
+
+function staffOverviewHero() {
+  return `<section class="portal-hero staff-hero" aria-labelledby="staff-hero-title">
+    <div class="portal-hero-copy">
+      <h2 id="staff-hero-title">${t('staffOverviewHeading')}</h2>
+      <p>${t('staffOverviewDescription')}</p>
+      <div class="hero-actions">
+        <a class="button primary" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest' }))}">${t('openReviewQueue')}</a>
+        <a class="button secondary" href="#appointments">${t('appointments')}</a>
+      </div>
+    </div>
+    <div class="portal-hero-image"><img src="/images/clinical-team.webp" width="1500" height="1000" alt="${t('clinicalTeamAlt')}"></div>
+  </section>`
 }
 
 function operationsCenter(operations) {
@@ -465,7 +493,7 @@ function patientNextStep(actions, appointment) {
       <h2>${heading}</h2><p>${description}</p>
       <div class="hero-actions">${action}</div>
     </div>
-    <div class="portal-hero-image"><img src="/images/consultation.webp" width="1280" height="640" alt="${t('consultationAlt')}"></div>
+    <div class="portal-hero-image patient-hero-image"><img src="/images/consultation.webp" width="1280" height="640" alt="${t('consultationAlt')}"></div>
   </section>`
 }
 
