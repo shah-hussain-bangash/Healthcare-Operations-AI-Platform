@@ -15,6 +15,7 @@ import { changeComplaint, listComplaints, readComplaint, submitComplaint } from 
 import { changeIncident, listIncidentPatterns, listIncidents, readIncident, submitIncident } from './incidents.js'
 import { changeCorrectiveAction, correctiveActionOptions, createCorrectiveAction, listCorrectiveActions, readCorrectiveAction } from './corrective-actions.js'
 import { createAuditSample, listAuditSamples, readAuditSample, saveAuditFinding } from './audit-samples.js'
+import { qualityEvidence, qualityMeasures } from './quality-measures.js'
 
 const MAX_SESSION = 8 * 3600000
 const IDLE_SESSION = 30 * 60000
@@ -32,6 +33,7 @@ const publicAssets = new Map([
   ['/incidents.js', ['incidents.js', 'text/javascript']],
   ['/corrective-actions.js', ['corrective-actions.js', 'text/javascript']],
   ['/audit-samples.js', ['audit-samples.js', 'text/javascript']],
+  ['/quality-measures.js', ['quality-measures.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/images/clinical-team.webp', ['images/clinical-team.webp', 'image/webp']],
@@ -260,6 +262,12 @@ export async function buildServer(env = process.env) {
       if (req.method === 'POST' && route === '/api/corrective-actions') return reply(res, 201, createCorrectiveAction(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/audit-samples') return reply(res, 200, listAuditSamples(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/audit-samples') return reply(res, 201, createAuditSample(db, user, await body(req)))
+      if (req.method === 'GET' && route === '/api/quality-measures') return reply(res, 200, qualityMeasures(db, user, url.searchParams))
+      if (req.method === 'GET' && route === '/api/quality-measures/evidence') {
+        const evidence = qualityEvidence(db, user, url.searchParams)
+        res.setHeader('Content-Disposition', 'attachment; filename="careops-quality-evidence.json"')
+        return reply(res, 200, evidence)
+      }
 
       if (route === '/api/inbox') {
         if (req.method === 'GET') return reply(res, 200, inbox(db, user, url.searchParams))

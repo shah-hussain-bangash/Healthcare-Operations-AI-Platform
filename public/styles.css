@@ -137,6 +137,11 @@ small { font-size: .8rem; }
 .operations-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .incident-pattern-actions { flex-wrap: wrap; }
 .case-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; margin-block: 1rem; }
+.quality-metric { display: grid; gap: .38rem; text-decoration: none; }
+.quality-metric h2 { margin: 0; }
+.quality-metric small, .quality-metric p { color: var(--muted); }
+.quality-metric:hover, .quality-metric[aria-current="true"] { background: #edf7f3; border-color: #81aaa0; }
+.quality-evidence .card-head p { margin-block-start: .3rem; }
 .complaint-breakdown ul { display: flex; flex-wrap: wrap; gap: .55rem; list-style: none; margin: 0; padding: 0 1.15rem 1rem; }
 .complaint-breakdown a { display: inline-flex; gap: .55rem; align-items: center; padding: .48rem .65rem;
   background: var(--soft); border: 1px solid var(--line); border-radius: .5rem; text-decoration: none; }

@@ -5,6 +5,7 @@ import { patientComplaints } from './complaints.js'
 import { safetyIncidents } from './incidents.js'
 import { correctiveActions } from './corrective-actions.js'
 import { clinicalAuditSamples } from './audit-samples.js'
+import { safetyQualityMeasures } from './quality-measures.js'
 import { patientInbox } from './inbox.js'
 import { scheduling } from './scheduling.js'
 
@@ -18,7 +19,7 @@ const symbols = {
   appointments: '▣', appointmentSlots: '⊞', appointmentWaitlist: '≡', directory: '▤', inbox: '▰',
   myAssignedReferrals: '●', unassignedReferrals: '○', escalatedReferrals: '!',
   exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷', complaints: '▰',
-  incidents: '!', incidentPatterns: '▥', correctiveActions: '✓', auditSamples: '▤'
+  incidents: '!', incidentPatterns: '▥', correctiveActions: '✓', auditSamples: '▤', qualityMeasures: '▦'
 }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
@@ -244,7 +245,7 @@ function sidebarNavigation(route) {
       item('exchange?status=retryable', 'unconfirmedDeliveries'),
       item('exchange?status=rejected', 'rejectedDeliveries')] : [])]),
     ...(canCoordinate ? [group('qualityAndSafety', [item('incidents'), item('correctiveActions'),
-      ...(clinicalReviewer() ? [item('incidentPatterns'), item('auditSamples')] : [])])] : []),
+      ...(clinicalReviewer() ? [item('incidentPatterns'), item('auditSamples'), item('qualityMeasures')] : [])])] : []),
     ...(isPatient ? [] : [group('portfolio', [item('capabilities')])]),
     ...(showAudit() ? [group('security', [item('audit')])] : [])
   ].join('')
@@ -594,7 +595,8 @@ async function openCapability(id) {
   const area = capabilityArea(id)
   const hasWorkflow = route && (route !== 'exchange' || operationsStaff()) && (route !== 'audit' || showAudit()) &&
     (route !== 'complaints' || canUseComplaints()) && (route !== 'incidents' || operationsStaff()) &&
-    (!['incidentPatterns', 'auditSamples'].includes(route) || clinicalReviewer()) && (route !== 'correctiveActions' || operationsStaff())
+    (!['incidentPatterns', 'auditSamples', 'qualityMeasures'].includes(route) || clinicalReviewer()) &&
+    (route !== 'correctiveActions' || operationsStaff())
   modal('capabilityDetails', `
     <div class="detail-meta"><bdi class="ref">#${number(entry.id)}</bdi>${badge(status)}</div>
     <h3><bdi lang="en">${escape(entry.title)}</bdi></h3>
@@ -639,10 +641,12 @@ const corrective = correctiveActions({ t, escape, option, number, request, modal
   reviewer: clinicalReviewer, frame: () => renderId })
 const auditSamples = clinicalAuditSamples({ t, escape, option, number, date, request, modal, commit, notify, render, go,
   frame: () => renderId })
+const quality = safetyQualityMeasures({ t, escape, number, request, go,
+  percent: value => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(value) })
 const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view,
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
   complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view,
-  auditSamples: auditSamples.view }
+  auditSamples: auditSamples.view, qualityMeasures: quality.view }
 
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
@@ -983,7 +987,7 @@ async function render() {
   let route = location.hash.slice(1).split('?')[0]
   if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) ||
       (['exchange', 'slots', 'incidents', 'correctiveActions'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff()) ||
-      (route === 'complaints' && !canUseComplaints()) || (['incidentPatterns', 'auditSamples'].includes(route) && !clinicalReviewer())) {
+      (route === 'complaints' && !canUseComplaints()) || (['incidentPatterns', 'auditSamples', 'qualityMeasures'].includes(route) && !clinicalReviewer())) {
     route = 'overview'
   }
   shell(route)
@@ -1001,6 +1005,7 @@ async function render() {
   }
   if (route === 'complaints') complaints.bind(view)
   if (route === 'incidents') incidents.bind(view)
+  if (route === 'qualityMeasures') quality.bind(view)
   view.querySelector('#queue-filters')?.addEventListener('submit', event => {
     event.preventDefault()
     go(queueHash(Object.fromEntries(new FormData(event.currentTarget))))
@@ -1070,6 +1075,8 @@ app.addEventListener('click', async event => {
       await auditSamples.create()
     } else if (control.dataset.auditFinding) {
       await auditSamples.finding(control.dataset.auditSample, control.dataset.auditFinding)
+    } else if (control.dataset.qualityExport) {
+      await quality.download(control)
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
     } else if (control.dataset.editService) {

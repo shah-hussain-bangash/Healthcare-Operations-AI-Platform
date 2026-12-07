@@ -167,7 +167,7 @@ test('staff safety incident reports are scoped, classified, closed and audited',
 })
 
 test('clinical audit samples retain membership, findings and linked action counts', async t => {
-  const { call, login } = await demoClient(t)
+  const { call, login, base } = await demoClient(t)
   const [reviewer, coordinator, patient, auditor, outside] = await Promise.all([
     login('reviewer'), login('coordinator'), login('patient'), login('auditor'), login('reviewer', 'harbor')
   ].map(async item => ({ cookie: await item })))
@@ -226,6 +226,43 @@ test('clinical audit samples retain membership, findings and linked action count
   const audit = (await call('/api/audit', auditor)).json.rows.filter(row => row.auditSample === id)
   assert.deepEqual(audit.map(row => row.action), ['audit_sample_finding_saved', 'audit_sample_created'])
   assert.ok(!JSON.stringify(audit).includes(evidence.notes))
+
+  const quality = '/api/quality-measures'
+  const reportWindow = 'from=2024-06-15&through=2024-06-15&measure=incidentClassification'
+  await call(quality, { expected: 401 })
+  for (const user of [coordinator, patient, auditor]) {
+    await call(quality, { ...user, expected: 403 })
+    await call(quality + '/evidence?' + reportWindow, { ...user, expected: 403 })
+  }
+  await call(quality + '?from=2024-02-30', { ...reviewer, expected: 400 })
+  await call(quality + '?from=2024-06-16&through=2024-06-15', { ...reviewer, expected: 400 })
+  await call(quality + '?measure=unknown', { ...reviewer, expected: 400 })
+  const localQuality = (await call(quality + '?' + reportWindow, reviewer)).json
+  assert.deepEqual(localQuality.results, [
+    { key: 'incidentClassification', numerator: 4, denominator: 5 },
+    { key: 'actionVerification', numerator: 0, denominator: 0 },
+    { key: 'auditCaseReview', numerator: 0, denominator: 0 }
+  ])
+  assert.deepEqual(localQuality.evidence.rows.map(row => row.met), [0, 1, 1, 1, 1])
+  assert.ok(localQuality.evidence.rows.every(row => row.cohortDate === '2024-06-15'))
+  assert.equal((await call(quality + '?' + reportWindow + '&page=2', reviewer)).json.evidence.rows.length, 0)
+  assert.deepEqual((await call(quality + '?' + reportWindow, outside)).json.results[0],
+    { key: 'incidentClassification', numerator: 1, denominator: 1 })
+  const generated = new URLSearchParams({
+    from: original.created.slice(0, 10), through: original.created.slice(0, 10), measure: 'auditCaseReview'
+  })
+  const sampleQuality = (await call(quality + '?' + generated, reviewer)).json
+  assert.deepEqual(sampleQuality.results[2], { key: 'auditCaseReview', numerator: 1, denominator: 2 })
+  assert.ok(sampleQuality.evidence.rows.every(row => row.record === id))
+  const response = await fetch(base + quality + '/evidence?' + generated, { headers: { Cookie: reviewer.cookie } })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.match(response.headers.get('content-disposition'), /^attachment/)
+  const exported = await response.json()
+  assert.deepEqual(exported.rows, sampleQuality.evidence.rows)
+  assert.deepEqual([exported.numerator, exported.denominator, exported.basis], [1, 2, 'current_state'])
+  assert.deepEqual([exported.facility, exported.dateBasis], ['meridian', 'sample_creation_date'])
+  assert.ok(!JSON.stringify(exported).includes(evidence.notes))
 })
 
 test('corrective actions require staff evidence and reviewer verification within the facility', async t => {
@@ -287,6 +324,9 @@ test('corrective actions require staff evidence and reviewer verification within
   ])
   assert.ok(audit.every(row => row.incident === incident))
   assert.ok(!JSON.stringify(audit).includes(work.evidence))
+  const quality = (await call('/api/quality-measures?from=2025-06-01&through=2025-06-01&measure=actionVerification', reviewer)).json
+  assert.deepEqual(quality.results[1], { key: 'actionVerification', numerator: 1, denominator: 1 })
+  assert.deepEqual(quality.evidence.rows, [{ reference: id, record: id, cohortDate: '2025-06-01', met: 1 }])
 })
 
 test('safety patterns group recent classified reports and keep matching reports facility-scoped', async t => {
@@ -698,7 +738,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 6, partial: 25, planned: 459 })
+  assert.deepEqual(coverageCounts(entries), { supported: 7, partial: 25, planned: 458 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   const areas = capabilityAreaGroups(entries)
   assert.equal(areas.size, 12)
@@ -710,7 +750,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   }
   assert.deepEqual(search('area=patientAccess&coverage=supported').map(entry => entry.id), [27])
   assert.deepEqual(search('area=aiGovernance&q=%23490').map(entry => entry.id), [490])
-  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27, 115, 116, 117, 119])
+  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27, 115, 116, 117, 118, 119])
   assert.equal(catalogURL({ area: 'patientAccess', coverage: 'partial' }), '#capabilities?area=patientAccess&coverage=partial')
   assert.equal(catalogFilters(new URLSearchParams()).size, 'all')
   assert.equal(search('').length, 490)
@@ -718,7 +758,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.equal(catalogURL({ size: '24', page: 2 }), '#capabilities?size=24&page=2')
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })
   assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
-  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27, 115, 116, 117, 119])
+  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27, 115, 116, 117, 118, 119])
   assert.equal(search('source=10&coverage=planned').length, 49)
   assert.deepEqual(search('area=qualityPublicHealth&coverage=partial&q=%23427').map(entry => entry.id), [427])
   assert.equal(search('q=ArabIC').some(entry => entry.id === 11), true)
