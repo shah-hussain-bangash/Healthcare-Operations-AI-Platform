@@ -1,0 +1,17 @@
+# Remaining work and release boundaries
+
+| Priority | Remaining work | Owner or dependency |
+| --- | --- | --- |
+| P0 before live data | Update the container base and bundled tooling, rebuild, rescan, and triage runtime reachability. The tested archive had one critical and 42 high-severity package findings in Trivy, including an available Debian zlib fix and npm's bundled tar. | Engineering and security review |
+| P0 before live data | Agree on identity lifecycle, encryption and key management, retention and residency, monitoring, audit retention, clinical workflow acceptance, and incident response. The app uses a single SQLite replica. | Deploying organisation |
+| P0 before sending to a receiver | Confirm recipient approval, FHIR profiles and terminology, identifiers, authorization, receipt semantics, conditional create and reconciliation under failure. | Approved receiver and interoperability reviewers |
+| P1 before relying on generated context | Run fresh semantic cases with the configured model. Review omissions and chronology. Establish acceptable failure and latency thresholds and authorise the host and model. | Operations reviewer and engineering |
+| P1 before portfolio usability acceptance | Run the walkthrough with independent users in English and Arabic. Record completion, errors, and recovery observations. Review terminology with a fluent Arabic reviewer and keyboard flow with assistive technology. | Volunteer reviewers |
+| P1 before operational cutover | Test encrypted off-host backups, real restore timing and data loss bounds, session revocation after restore, and receiver reconciliation in approved staging. | Operations and security |
+| P2 | Add mobile scans for the still-scrollable audit and exchange lists, expand automated accessibility coverage, and reduce overlong histories through tested pagination. | Local engineering |
+
+The image finding totals count package rows, so one advisory can appear more than once. The [scanner output](evidence/container-scan.json) lists affected high and critical packages. The npm lockfile audit covers a different set of packages than the image scan.
+
+An independent reviewer can start with four synthetic tasks. Find a referral that needs review, return it for clarification, submit the patient reply and book, then verify consent and the delivery receipt and audit entry. Ask the reviewer to recover a failed submission and find the cited source in an AI draft. Record observed completion, errors, abandoned tasks, language or layout problems, and any assistance required. No outside usability session has been measured yet.
+
+Approved receiver access, regulatory review, hospital adoption, deployment approval, and clinical or production acceptance remain unverified. The capability catalog documents 490 requirements and their current coverage.

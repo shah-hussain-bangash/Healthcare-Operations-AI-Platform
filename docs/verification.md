@@ -1,0 +1,60 @@
+# CareOps verification
+
+Observed on 7 December 2026 with synthetic data. The audit baseline is [d4256a2](https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/commit/d4256a2a070de312da5eeb5c87e2cdeb233a7797). The screenshots and runtime results use application revision [30eaf19](https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/commit/30eaf19d4992a63968f6c66cf04ed0afd0b397b3). Later evidence-only commits preserve that runtime source.
+
+## Before and after
+
+| Screen | Baseline | Redesigned |
+| --- | --- | --- |
+| Staff overview, English desktop | [Before](evidence/before/en-1440-staff.jpg) | [After](evidence/after/en-1440-staff.jpg) |
+| Referral queue, Arabic mobile | [Before](evidence/before/ar-390-queue.jpg) | [After](evidence/after/ar-390-queue.jpg) |
+| Patient overview, Arabic mobile | [Before](evidence/before/ar-390-patient.jpg) | [After](evidence/after/ar-390-patient.jpg) |
+| Referral submission, Arabic mobile | [Before](evidence/before/ar-390-submission.jpg) | [After](evidence/after/ar-390-submission.jpg) |
+
+- The desktop reviewer overview went from 23 visible navigation options to seven top-level items. The pending queue and oldest pending referrals are visible in the initial viewport. The capability catalog remains accessible from the secondary sidebar link. The dashboard height dropped from 3,250 to 1,367 CSS pixels with the seeded workload at 1440 × 1000.
+- The mobile queue initially required scrolling past the full filter form and horizontally scrolling the table. Status tabs, collapsible filters, and stacked referral records now put the first action in the initial viewport at 390 × 844. Stacked records increase total queue height and keep each reference, status, owner, timestamp, and action visible.
+- In baseline captures, focus fell back to the document body after the submission, messaging, and exchange dialogs loaded. In the candidate, focus stays on the dialog heading. The browser journey verified Escape closes the new-referral dialog and returns focus to its trigger.
+- The large workspace photos and overview charts were a design preference. The redesign retains sign-in photography and puts referral tasks and patient updates earlier in the workspace. The audit found zero page-level horizontal overflow in the sampled baseline and candidate screens. The mobile audit table still scrolls within its table region.
+
+See the [baseline audit](evidence/baseline.jsonl), [candidate audit](evidence/candidate.jsonl), and [journey observations](evidence/journey.jsonl). The 36 observations per build cover nine screens in English and Arabic at 1440 × 1000 and 390 × 844. Date display used Asia/Dubai. Extra large text at a 320 px viewport was checked on the staff overview in both languages. Measured contrast for the stylesheet pairs was 15.75:1 for body text on white, 12.55:1 for sidebar text on navy, 7.24:1 for the primary button, and at least 6.51:1 for the three main referral badges. This was a sampled contrast check.
+
+## Test inventory and results
+
+| Check | Observed result |
+| --- | --- |
+| Baseline `npm test` | 17 passed |
+| Candidate `npm test` | 18 passed, zero skips |
+| `npm run catalog:generate && git diff --exit-code -- public/capabilities.json` | Reproduced the requirements index without a diff |
+| Chromium full journey | Four successful synthetic journeys covering English/Arabic and desktop/mobile. Confirmed duplicate submission handling separately in the API fixture |
+| Browser recovery and focus | First submit returned a synthetic 503 and retained the reason. Retrying created the referral. A late directory response could not replace the next dialog. Also checked Tab, Escape, focus restoration, empty search, and the AI review checkbox and source navigation |
+| HTTPS OIDC and FHIR fixture | Full referral journey, patient and facility isolation, stale transitions, signed sessions, revoked and expired sessions, consent checks, unconfirmed delivery, and conditional retry with two identical outbound payloads and one receiver record |
+| Workflow API regression | Exercises appointment conflicts, waitlists, service discovery, messaging, inbox, incidents, complaints, corrective actions, quality evidence, audit and export boundaries |
+| SQLite backup/restore | Online snapshot of active synthetic WAL database. Reopened read-only with integrity and foreign-key checks. Referrals, appointments, messages, consent, deliveries and audit rows matched |
+| npm dependency audit | Zero npm advisories reported for the lockfile |
+| Container | Built with the cloud CA supplied through the Dockerfile's existing build secret. Health check returned 200 as UID 1000. OS and bundled-tool findings remain in the [image scan](evidence/container-scan.json) |
+
+The first dependency install needed a writable npm cache. The local container initially failed npm certificate verification and succeeded with the documented CA option. A repeated browser run on a previously used demo database exhausted seeded Cardiology slots. The final scenario used fresh in-memory demo state, where each of the four journeys had a free slot. The OIDC suite emits validation errors for its deliberate negative callback cases.
+
+[Arabic booking](evidence/after/ar-390-journey-booked.jpg) · [Demo delivery](evidence/after/en-1440-journey-delivered.jpg) · [Source-linked AI draft](evidence/after/en-1440-journey-handover.jpg)
+
+## Reproduce
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm audit --omit=dev
+npm run catalog:generate
+git diff --exit-code -- public/capabilities.json
+docker build -t careops .
+```
+
+On Linux, run the following in separate terminal sessions. Use a dedicated Chromium profile because the evidence script clears that browser's cookies and demo preferences. Restart the isolated app before repeating the full journey. The original baseline can run the same screen harness from a separate checkout with the `baseline` argument.
+
+```sh
+PORT=3020 APP_ORIGIN=http://localhost:3020 DB_PATH=:memory: npm run demo
+chromium --headless --remote-debugging-port=9331 --user-data-dir="$(mktemp -d)" about:blank
+node scripts/browser-evidence.mjs http://localhost:3020 ./tmp-evidence screens
+node scripts/browser-evidence.mjs http://localhost:3020 ./tmp-evidence journey
+```
+
+The optional model path additionally verifies source links and the required review checkbox when the demo starts with the [local model settings](ai-evaluation.md). The [readiness register](readiness.md) records independent validation still needed.

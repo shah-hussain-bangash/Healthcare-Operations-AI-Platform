@@ -27,3 +27,26 @@ The sender does not follow redirects. If a send times out or the receiver omits 
 The demo simulates delivery locally. The deployment test exchanges synthetic requests with a local HTTPS fixture. Broader EHR synchronization, HL7 v2 interfaces, multi-recipient routing, and downstream revocation require further integration.
 
 The service list, workflow transitions, and approval roles cover the included referral, messaging, and scheduling workflows. Review operational security, privacy requirements, and clinical workflows with the deploying organization before admitting patient data. Horizontal scaling and high availability require a different deployment and storage design.
+
+## Rehearse recovery in isolated state
+
+Use Node's SQLite online backup API to copy the running database to a new path. Keep the primary process and state untouched during a rehearsal.
+
+```sh
+node --input-type=module -e '
+  import { backup, DatabaseSync } from "node:sqlite";
+  const [source, target] = process.argv.slice(1);
+  const database = new DatabaseSync(source, { readOnly: true });
+  try { await backup(database, target); } finally { database.close(); }
+' /path/to/synthetic.sqlite /path/to/new-snapshot.sqlite
+```
+
+Open the snapshot independently, run SQLite integrity and foreign-key checks, and verify known referrals, appointments, messages, consent, delivery state and audit history. The HTTPS fixture suite compares these tables against an independent read-only copy of an active synthetic SQLite database. It measures neither disaster recovery time nor off-host retention. Protect snapshots as full copies of the data, including session state. For an operational restore, plan session revocation, receiver reconciliation, storage and key access, and a controlled cutover.
+
+A replicated datastore becomes a design requirement if multiple active writers, recovery across hosts, automated failover, or write load beyond the single local SQLite instance become necessary. Validate migration and restore behavior under the target load before changing topology.
+
+## Optional local handover model
+
+Keep `AI_HANDOVER_URL` and `AI_HANDOVER_MODEL` unset for the default behaviour. The app accepts an explicitly configured HTTP chat-completions server on the same loopback network namespace. In container deployments this means the model must be reachable over the app container's loopback. A host model is not accessible through container loopback by default. Do not expose the model endpoint to other networks.
+
+The request carries only fixed workflow enum values and relative event numbers. Names, identifiers, free text, times, tokens and facility details stay out of model requests. Keep provider logs and any manually copied text under the appropriate local policy. Model candidates and notes about their limitations are in the [AI review packet](ai-evaluation.md).

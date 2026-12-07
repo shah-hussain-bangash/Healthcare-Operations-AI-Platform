@@ -26,7 +26,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |
 | 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
-| 148 | Partial | Referral counts, seven-day intake activity, and service breakdown. |
+| 148 | Partial | Database-derived referral counts, ownership and delivery exception queues, and oldest pending referrals with links to the corresponding records. |
 | 153 | Partial | Withdrawal blocks new sends and retries through CareOps. Management of previously delivered copies is handled by the recipient. |
 | 154 | Partial | Patients can enable or disable appointment reminders in their portal. |
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral, with access and send events recorded in the audit log. |
@@ -37,4 +37,4 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 
 The application interface includes Arabic translations and right-to-left layout. The catalog preserves the English titles from the PDF.
 
-The staff dashboard groups the requirements into 12 areas. Each area opens the catalog with its filter selected. The map and catalog use the same implementation statuses.
+The staff sidebar links to the capability catalog separately from the operational queues. The catalog can be filtered by area, coverage, or source PDF page. The optional extractive handover is documented separately and does not upgrade PDF coverage labels.
