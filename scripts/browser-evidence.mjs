@@ -1,0 +1,307 @@
+import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const [origin, output, mode = 'journey'] = process.argv.slice(2)
+if (!origin || !output || !['baseline', 'journey', 'screens'].includes(mode) ||
+    !['localhost', '127.0.0.1'].includes(new URL(origin).hostname)) {
+  throw new Error('Usage: node scripts/browser-evidence.mjs http://localhost:3020 OUTPUT [baseline|screens|journey]')
+}
+await mkdir(output, { recursive: true })
+const debugPort = Number(process.env.CAREOPS_CDP_PORT ?? 9331)
+const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
+const target = targets.find(item => item.type === 'page')
+const socket = new WebSocket(target.webSocketDebuggerUrl)
+await new Promise((resolve, reject) => {
+  socket.addEventListener('open', resolve, { once: true })
+  socket.addEventListener('error', reject, { once: true })
+})
+let id = 0
+const replies = new Map()
+socket.addEventListener('message', event => {
+  const message = JSON.parse(event.data)
+  replies.get(message.id)?.(message)
+})
+
+async function command(method, params = {}) {
+  const request = ++id
+  const pending = new Promise(resolve => replies.set(request, resolve))
+  socket.send(JSON.stringify({ id: request, method, params }))
+  const result = await pending
+  replies.delete(request)
+  assert.ifError(result.error)
+  return result.result
+}
+
+const quote = JSON.stringify
+const query = selector => `document.querySelector(${quote(selector)})`
+async function page(expression) {
+  const data = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+  assert.ok(!data.exceptionDetails, JSON.stringify(data.exceptionDetails))
+  return data.result.value
+}
+
+async function wait(expression) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await page(expression)) return
+    await delay(50)
+  }
+  assert.fail('Timed out waiting for ' + expression)
+}
+
+const visible = selector => wait(`${query(selector)}?.checkVisibility()`)
+const click = selector => page(`(() => { const el = ${query(selector)}; el.focus(); el.click() })()`)
+const fill = (selector, value) => page(`${query(selector)}.value = ${quote(value)}`)
+const close = () => click('#dialog header button, #dialog .dialog-head button')
+const submit = selector => click(`${selector} button[type="submit"]`)
+const openDialog = async (button, content) => {
+  await click(button)
+  await visible('#dialog[open] ' + content)
+}
+
+async function key(name, code) {
+  await command('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code })
+  await command('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code })
+}
+
+async function go(hash, ready = '#view[aria-busy=false]') {
+  await page(`location.hash = ${quote(hash)}`)
+  await wait(`location.hash === ${quote('#' + hash)} && ${query(ready)} !== null`)
+}
+
+async function start(lang, width, height) {
+  await command('Network.clearBrowserCookies')
+  await command('Storage.clearDataForOrigin', { origin, storageTypes: 'local_storage' })
+  await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+  await command('Page.navigate', { url: origin + '/signin' })
+  await visible('[data-demo-continue]')
+  if (lang === 'ar') await click('[data-language]')
+  assert.equal(await page('document.documentElement.dir'), lang === 'ar' ? 'rtl' : 'ltr')
+}
+
+async function signIn(role) {
+  await visible('[data-demo-continue]')
+  await click(`[name=audience][value=${role === 'patient' ? 'patient' : 'staff'}]`)
+  if (role !== 'patient') await fill('select[name=role]', role)
+  await click('[data-demo-continue]')
+  await visible('#view[aria-busy=false]')
+}
+
+async function signOut() {
+  // The control is in the shell, so close any modal first.
+  if (await page("document.querySelector('#dialog')?.open")) await close()
+  await click('#sign-out')
+  await visible('[data-demo-continue]')
+}
+
+async function checkpoint(name, screenshot = false) {
+  const measures = await page(`({
+    route: location.pathname + location.hash.split('?')[0],
+    direction: document.dir,
+    width: document.documentElement.clientWidth,
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    height: document.documentElement.scrollHeight,
+    focus: document.activeElement.tagName + '#' + document.activeElement.id,
+    visibleNavigation: Array.from(document.querySelectorAll('.nav-item, .nav-section > summary')).filter(el => el.checkVisibility()).length,
+    scrollingTables: Array.from(document.querySelectorAll('.table-scroll')).filter(el => el.scrollWidth > el.clientWidth).length
+  })`)
+  console.log(JSON.stringify({ name, ...measures }))
+  if (mode !== 'baseline') assert.equal(measures.overflow, 0, name)
+  if (screenshot) {
+    await page('window.scrollTo(0, 0)')
+    const image = await command('Page.captureScreenshot', { format: 'jpeg', quality: 84 })
+    await writeFile(`${output}/${name}.jpg`, Buffer.from(image.data, 'base64'))
+  }
+}
+
+async function screens(lang, width, height) {
+  const label = `${lang}-${width}`
+  const desktop = width > 600
+  await start(lang, width, height)
+  await checkpoint(label + '-signin', lang === 'en' && desktop)
+  await signIn('reviewer')
+  await checkpoint(label + '-staff', lang === 'en' && desktop)
+  // Upstream queue filters live in a form that may be collapsed on the redesigned screen.
+  await go('queue', '#queue-filters')
+  await checkpoint(label + '-queue', lang === 'ar' && !desktop)
+  await click(desktop || mode === 'baseline' ? '.queue-results tbody a' : '.queue-results .referral-list a')
+  await visible('.referral-summary')
+  await checkpoint(label + '-detail', lang === 'ar' && !desktop)
+  await openDialog('[data-referral-messages]', '#message-form')
+  await checkpoint(label + '-messages')
+  await close()
+  await openDialog('[data-referral-exchange]', '[data-open]')
+  await checkpoint(label + '-exchange')
+  await close()
+  await go('appointments')
+  await checkpoint(label + '-appointments')
+  await signOut()
+  await signIn('patient')
+  await checkpoint(label + '-patient', lang === 'ar' && !desktop)
+  await go('directory', '[data-new][data-service]')
+  await openDialog('[data-new][data-service]', '#new-referral')
+  await checkpoint(label + '-submission', lang === 'ar' && !desktop)
+}
+
+async function journey(lang, width, height) {
+  const label = `${lang}-${width}`
+  const small = width <= 600
+  const text = lang === 'ar' ? 'متابعة تجريبية' : 'Synthetic follow-up'
+  const request = lang === 'ar' ? 'أكد الوقت المناسب' : 'Confirm preferred time'
+  const reply = lang === 'ar' ? 'أفضل الصباح' : 'Morning is preferred'
+  const message = lang === 'ar' ? 'تم تأكيد الموعد التجريبي' : 'The synthetic appointment is confirmed'
+  await start(lang, width, height)
+  await key('Tab', 9)
+  assert.notEqual(await page('document.activeElement.tagName'), 'BODY')
+  await signIn('patient')
+  await go('directory', '[data-new][data-service=cardiology]')
+  const trigger = '[data-new][data-service=cardiology]'
+  await openDialog(trigger, '#new-referral')
+  assert.equal(await page('document.activeElement.id'), 'dialog-title')
+  await key('Escape', 27)
+  assert.equal(await page("document.querySelector('#dialog').open"), false)
+  assert.equal(await page(`document.activeElement === ${query(trigger)}`), true)
+  // Hold the first directory response, then open another service before releasing it.
+  await page(`(() => {
+    const fetchNormally = window.fetch
+    window.fetch = async (url, options) => {
+      if (url !== '/api/directory') return fetchNormally(url, options)
+      window.fetch = fetchNormally
+      const response = await fetchNormally(url, options)
+      await new Promise(resolve => { window.releaseDirectory = resolve })
+      return response
+    }
+  })()`)
+  await click(trigger)
+  await wait("typeof window.releaseDirectory === 'function'")
+  await key('Escape', 27)
+  await openDialog('[data-new][data-service=neurology]', '#new-referral')
+  await page('window.releaseDirectory()')
+  await delay(100)
+  assert.equal(await page("document.querySelector('#new-referral select').value"), 'neurology')
+  await close()
+  await openDialog(trigger, '#new-referral')
+  await fill('#new-referral textarea', text)
+  // One recoverable write failure in this dedicated browser. No server or clinical data is modified.
+  await page(`(() => {
+    const fetchNormally = window.fetch
+    window.fetch = (url, options) => {
+      if (url === '/api/referrals' && options?.method === 'POST') {
+        window.fetch = fetchNormally
+        return Promise.resolve(new Response('{"error":"server_error"}', { status: 503 }))
+      }
+      return fetchNormally(url, options)
+    }
+  })()`)
+  await submit('#new-referral')
+  await visible('#dialog .form-error')
+  assert.equal(await page(`${query('#new-referral textarea')}.value`), text)
+  await submit('#new-referral')
+  await wait("location.hash === '#queue' && document.querySelector('#view[aria-busy=false]') && !document.querySelector('#dialog').open")
+  const referral = await page("fetch('/api/referrals?service=cardiology').then(response => response.json()).then(data => data.rows[0].id)")
+  const patientDetail = small ? `.referral-list [data-open="${referral}"]` : `table [data-open="${referral}"]`
+  await signOut()
+
+  await signIn('coordinator')
+  const staffDetail = 'queue?referral=' + referral
+  await go(staffDetail, '.referral-summary')
+  await click('details:has([data-transition=request_information]) > summary')
+  await fill('[data-transition=request_information] textarea', request)
+  await submit('[data-transition=request_information]')
+  await wait("!location.hash.includes('referral=') && document.querySelector('#view[aria-busy=false]')")
+  await signOut()
+
+  await signIn('patient')
+  await go('queue', patientDetail)
+  await openDialog(patientDetail, '[data-transition=resubmit]')
+  assert.ok((await page("document.querySelector('#dialog').textContent")).includes(request))
+  await fill('[data-transition=resubmit] textarea', reply)
+  await submit('[data-transition=resubmit]')
+  await wait("!document.querySelector('#dialog').open && document.querySelector('#view[aria-busy=false]')")
+  await signOut()
+
+  await signIn('reviewer')
+  await go(staffDetail, '[data-transition=approve]')
+  await click('[data-transition=approve] input')
+  await submit('[data-transition=approve]')
+  await wait("!location.hash.includes('referral=') && document.querySelector('#view[aria-busy=false]')")
+  await signOut()
+
+  await signIn('patient')
+  await go('queue', patientDetail)
+  await openDialog(patientDetail, '[data-schedule-action=book]')
+  await openDialog('#dialog [data-schedule-action=book]', '.schedule-form select[name=slot]')
+  const slot = await page("document.querySelector('#dialog select[name=slot]').options[1].value")
+  await fill('#dialog select[name=slot]', slot)
+  await submit('#dialog .schedule-form')
+  await wait("location.hash === '#appointments' && document.querySelector('.schedule-records')")
+  assert.ok((await page("document.querySelector('#view').textContent")).includes('Asia/Dubai'))
+  await checkpoint(label + '-journey-booked', lang === 'ar' && small)
+  await signOut()
+
+  await signIn('reviewer')
+  await go(staffDetail, '[data-referral-messages]')
+  await openDialog('[data-referral-messages]', '#message-form')
+  await fill('#message-form textarea', message)
+  await submit('#message-form')
+  await wait(`document.querySelector('.message-list')?.textContent.includes(${quote(message)})`)
+  await signOut()
+
+  await signIn('patient')
+  await go('queue', patientDetail)
+  await openDialog(patientDetail, '[data-referral-messages]')
+  await openDialog('#dialog [data-referral-messages]', '.message-list')
+  assert.ok((await page("document.querySelector('.message-list').textContent")).includes(message))
+  await click('#dialog [data-open]')
+  await visible('#dialog [data-referral-exchange]')
+  await openDialog('#dialog [data-referral-exchange]', '#exchange-form')
+  await click('#exchange-form input')
+  await submit('#exchange-form')
+  await visible('#dialog .badge.granted')
+  await signOut()
+
+  await signIn('reviewer')
+  await go(staffDetail, '[data-referral-exchange]')
+  await openDialog('[data-referral-exchange]', '#exchange-form')
+  await click('#exchange-form input')
+  await submit('#exchange-form')
+  await visible('#dialog .badge.delivered')
+  await checkpoint(label + '-journey-delivered', lang === 'en' && !small)
+  await close()
+  if (await page("Boolean(document.querySelector('[data-handover]'))")) {
+    await openDialog('[data-handover]', '#handover-request')
+    await submit('#handover-request')
+    await visible('#handover-review')
+    assert.equal(await page("document.querySelector('#handover-review').checkValidity()"), false)
+    await click('#dialog [data-evidence]')
+    assert.ok(await page("document.activeElement.matches('[data-handover-source]')"))
+    await checkpoint(label + '-journey-handover', lang === 'en' && !small)
+    await close()
+  }
+  await go('exchange?status=delivered', '.table-scroll')
+  assert.ok((await page("document.querySelector('#view').textContent")).includes(referral.slice(0, 8).toUpperCase()))
+  await go('audit', '.table-scroll')
+  assert.ok((await page("document.querySelector('#view').textContent")).includes(referral.slice(0, 8).toUpperCase()))
+  await checkpoint(label + '-journey-audit')
+  await go('queue?q=00000000-0000-0000-0000-000000000000', '.queue-results .empty')
+  await checkpoint(label + '-journey-empty')
+  if (small) {
+    await command('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: false })
+    await page(`(() => {
+      const select = document.querySelector('[data-text-size-select]')
+      select.value = 'extra'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await go('overview', '.operations-center')
+    assert.equal(await page('getComputedStyle(document.documentElement).fontSize'), '24px')
+    await checkpoint(label + '-journey-extra-large')
+  }
+}
+
+try {
+  await command('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Dubai' })
+  const scenarios = [['en', 1440, 1000], ['ar', 390, 844], ['ar', 1440, 1000], ['en', 390, 844]]
+  for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
+} finally {
+  socket.close()
+}

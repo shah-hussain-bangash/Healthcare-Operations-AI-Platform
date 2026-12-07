@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getCACertificates, setDefaultCACertificates } from 'node:tls'
 import { test } from 'node:test'
+import { backup, DatabaseSync } from 'node:sqlite'
 import { buildServer } from '../src/server.js'
 
 const appOrigin = 'https://portal.example.org'
@@ -28,7 +29,7 @@ async function listen(server, t) {
   return server.address().port
 }
 
-test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange', async t => {
+test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, and SQLite recovery', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'careops-oidc-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const keyPath = join(dir, 'key.pem')
@@ -47,6 +48,7 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
   const authorizations = new Map()
   let issuer
   let tokenRequests = 0
+  let beforeMetadata = null
   let conditionalSupported = false
   const outbound = []
   const resources = new Map()
@@ -69,6 +71,7 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
     }
     if (req.url === '/keys') return json({ keys: [jwk] })
     if (req.url === '/fhir/metadata' && req.headers.authorization === 'Bearer test-fhir-token') {
+      beforeMetadata?.()
       return json({
         resourceType: 'CapabilityStatement', fhirVersion: '4.0.1',
         rest: [{ mode: 'server', resource: [{ type: 'ServiceRequest', conditionalCreate: conditionalSupported,
@@ -125,6 +128,11 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
   provision('facility', 'central', 'Central Clinic', 'https://example.org/ids')
   provision('user', 'central', 'reviewer', 'staff-subject', 'Example Reviewer')
   provision('user', 'central', 'patient', 'patient-subject', 'Example Patient')
+  execFileSync(process.execPath, ['src/provision.js', 'user', 'central', 'patient', 'second-patient-subject', 'Second Patient'],
+    { env: { ...env, PATIENT_IDENTIFIER: 'SECOND-SYNTHETIC-PATIENT' }, stdio: 'ignore' })
+  provision('user', 'central', 'coordinator', 'coordinator-subject', 'Example Coordinator')
+  provision('facility', 'outside', 'Other Clinic', 'https://outside.example.org/ids')
+  provision('user', 'outside', 'reviewer', 'outside-subject', 'Other Reviewer')
   const server = await buildServer(env)
   const base = 'http://127.0.0.1:' + await listen(server, t)
 
@@ -164,9 +172,18 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
   assert.equal(profile.user.facilityName, 'Central Clinic')
   assert.equal(profile.user.role, 'reviewer')
   assert.equal((await fetch(base + '/auth/demo', { method: 'POST', headers: { Origin: appOrigin } })).status, 404)
-  const patientCallback = await begin('patient-login', 'patient-subject')
-  const patientSession = (await patientCallback()).headers.getSetCookie().find(value => value.startsWith('__Host-health_session='))
-  const patientCookie = { Cookie: cookiePair(patientSession) }
+  async function signIn(subject) {
+    const callback = await begin(randomUUID(), subject)
+    const signedIn = await callback()
+    assert.equal(signedIn.headers.get('location'), '/')
+    return { Cookie: cookiePair(signedIn.headers.getSetCookie().find(value => value.startsWith('__Host-health_session='))) }
+  }
+  const patientCookie = await signIn('patient-subject')
+  const coordinator = await signIn('coordinator-subject')
+  const secondPatient = await signIn('second-patient-subject')
+  const outside = await signIn('outside-subject')
+  const db = new DatabaseSync(env.DB_PATH)
+  t.after(() => db.close())
   async function api(path, headers, input, expected = 200) {
     const response = await fetch(base + '/api' + path, input === undefined ? { headers } : {
       method: 'POST', headers: { ...headers, Origin: appOrigin, 'Content-Type': 'application/json' },
@@ -177,7 +194,14 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
     return payload
   }
   const id = randomUUID()
-  await api('/referrals', patientCookie, { id, service: 'general', reason: 'Synthetic clinical information' }, 201)
+  const directory = await api('/directory', patientCookie)
+  const service = directory.profiles.find(profile => profile.service === 'general' && profile.intakeOpen).service
+  const submission = { id, service, reason: 'Synthetic follow-up information' }
+  await api('/referrals', patientCookie, submission, 201)
+  await api('/referrals', patientCookie, submission, 201)
+  assert.equal((await api('/referrals?q=' + id, cookie)).rows.length, 1)
+  await api('/referrals/' + id, secondPatient, undefined, 404)
+  await api('/referrals/' + id, outside, undefined, 404)
   const path = '/referrals/' + id + '/exchange'
   const initial = await api(path, patientCookie)
   assert.equal(initial.consent.state, 'not_granted')
@@ -191,14 +215,45 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
   await api(path, cookie, grant, 403)
   await api(path, patientCookie, { ...grant, confirm: false }, 400)
   await api(path, patientCookie, { ...grant, recipient: 'unknown' }, 409)
+  const referral = '/referrals/' + id
+  const transition = referral + '/transition'
+  await api(transition, coordinator, { action: 'approve', version: 1 }, 403)
+  await api(transition, coordinator, { action: 'request_information', version: 1, request: 'Confirm a preferred time' })
+  assert.equal((await api(referral, patientCookie)).request, 'Confirm a preferred time')
+  await api(transition, patientCookie, { action: 'resubmit', version: 1, reason: 'Synthetic response' }, 409)
+  await api(transition, patientCookie, { action: 'resubmit', version: 2, reason: 'Synthetic response' })
+  await api(transition, cookie, { action: 'approve', version: 3 })
+
+  const future = new Date(Date.now() + 2 * 86400000)
+  future.setUTCHours(8, 0, 0, 0)
+  const { id: slot } = await api('/appointment-slots', coordinator, { action: 'create', service, starts: future.toISOString() })
+  await api('/appointment-slots?referral=' + id, secondPatient, undefined, 404)
+  assert.ok((await api('/appointment-slots?referral=' + id, patientCookie)).rows.some(row => row.id === slot))
+  const booking = { id: randomUUID(), action: 'book', referral: id, slot }
+  await api('/appointments', patientCookie, booking)
+  await api('/appointments', patientCookie, booking)
+  assert.equal((await api('/appointments', patientCookie)).rows.length, 1)
+  assert.deepEqual((await api(referral, patientCookie)).appointment, { starts: future.toISOString() })
+  assert.equal((await api('/appointments', outside)).rows.length, 0)
+  const message = { id: randomUUID(), text: 'Synthetic appointment follow-up' }
+  await api(referral + '/messages', coordinator, message, 201)
+  assert.equal((await api(referral + '/messages', patientCookie)).rows[0].text, message.text)
+  await api(referral + '/messages', secondPatient, undefined, 404)
+  await api(path, outside, undefined, 404)
   assert.equal((await api(path, patientCookie, grant)).state, 'granted')
-  assert.equal((await api(path, cookie, send, 409)).error, 'approval_required')
-  assert.equal(outbound.length, 0)
-  await api('/referrals/' + id + '/transition', cookie, { action: 'approve', version: 1 })
 
   assert.equal((await api(path, cookie, send, 502)).error, 'exchange_incompatible')
   assert.equal(outbound.length, 0)
   conditionalSupported = true
+  const expiring = await signIn('staff-subject')
+  beforeMetadata = () => {
+    const digest = createHash('sha256').update(expiring.Cookie.split('=')[1]).digest('hex')
+    db.prepare('UPDATE sessions SET expires=0 WHERE digest=?').run(digest)
+  }
+  await api(path, expiring, send, 401)
+  beforeMetadata = null
+  assert.equal(outbound.length, 0)
+  await api(referral, expiring, undefined, 401)
   const pending = api(path, cookie, send)
   try {
     await Promise.race([firstDeliveryReceived, pending.then(() => { throw new Error('Outbound request did not arrive') })])
@@ -242,6 +297,30 @@ test('production OIDC, provisioning, revocation, and consent-gated FHIR exchange
   assert.equal(audit.rows.filter(row => row.action === 'fhir_dispatch_started').length, 2)
   assert.equal(audit.rows.filter(row => row.action === 'fhir_dispatch_delivered').length, 1)
   assert.equal(JSON.stringify(audit).includes('SYNTHETIC-PATIENT'), false)
+  const view = await api(referral, patientCookie)
+  assert.deepEqual(view.timeline.map(event => event.action), [
+    'sharing_withdrawn', 'fhir_dispatch_delivered', 'sharing_granted', 'sharing_withdrawn', 'sharing_granted',
+    'referral_message_sent', 'appointment_booked', 'referral_approved', 'referral_resubmitted',
+    'information_requested', 'referral_submitted'
+  ])
+  assert.ok(view.timeline.every(event => Object.keys(event).sort().join(',') === 'action,occurred'))
+
+  // Copy a running WAL database through SQLite's snapshot API, then open the copy independently.
+  const snapshot = join(dir, 'backup.sqlite')
+  await backup(db, snapshot)
+  const restored = new DatabaseSync(snapshot, { readOnly: true })
+  try {
+    assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
+    assert.deepEqual(restored.prepare('PRAGMA foreign_key_check').all(), [])
+    for (const table of ['referrals', 'appointments', 'referral_messages', 'referral_sharing_consent',
+      'referral_deliveries', 'audit']) {
+      const rows = database => database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()
+      assert.ok(rows(db).length > 0, table)
+      assert.deepEqual(rows(restored), rows(db), table)
+    }
+  } finally {
+    restored.close()
+  }
   provision('disable', 'staff-subject')
   assert.equal((await fetch(base + '/api/referrals', { headers: cookie })).status, 401)
 })

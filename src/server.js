@@ -1,3 +1,4 @@
+import { draftHandover, handoverConfiguration } from './handover.js'
 import { createServer } from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -24,6 +25,7 @@ const digest = (token) => createHash('sha256').update(token).digest('hex')
 const randomToken = () => randomBytes(32).toString('base64url')
 const publicAssets = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/icons.js', ['icons.js', 'text/javascript']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/scheduling.js', ['scheduling.js', 'text/javascript']],
   ['/catalog.js', ['catalog.js', 'text/javascript']],
@@ -110,6 +112,7 @@ export async function buildServer(env = process.env) {
     }
   }
   const exchange = exchangeConfiguration(env, demo, origin)
+  const handover = handoverConfiguration(env)
   const db = openDatabase(env.DB_PATH ?? (demo ? './data/demo.sqlite' : './data/operations.sqlite'), mode)
   if (demo) seedDemo(db)
 
@@ -207,7 +210,7 @@ export async function buildServer(env = process.env) {
         db.prepare('SELECT 1').get()
         return reply(res, 200, { status: 'ok' })
       }
-      if (req.method === 'GET' && route === '/api/session') return reply(res, 200, { user: getUser(req), demo })
+      if (req.method === 'GET' && route === '/api/session') return reply(res, 200, { user: getUser(req), demo, handoverAvailable: Boolean(handover) })
       if (!demo && req.method === 'POST' && route === '/auth/start') return await startOidc(res)
       if (!demo && req.method === 'GET' && route === '/auth/callback') return await finishOidc(req, res, url)
       if (demo && req.method === 'POST' && route === '/auth/demo') {
@@ -220,8 +223,12 @@ export async function buildServer(env = process.env) {
       }
 
       if (!route.startsWith('/api/')) throw new HttpError(404, 'not_found')
-      const user = getUser(req)
-      if (!user) throw new HttpError(401, 'unauthenticated')
+      const authorize = () => {
+        const current = getUser(req)
+        if (!current) throw new HttpError(401, 'unauthenticated')
+        return current
+      }
+      const user = authorize()
       if (req.method === 'POST' && route === '/api/signout') {
         transaction(db, () => {
           db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(cookiedToken(req, sessionName)))
@@ -317,10 +324,14 @@ export async function buildServer(env = process.env) {
       }
       if (api === 'api' && entity === 'referrals' && id && referralId.test(id) && extra === undefined) {
         if (req.method === 'GET' && operation === undefined) return reply(res, 200, getReferral(db, user, id))
+        if (req.method === 'POST' && operation === 'handover') {
+          await body(req)
+          return reply(res, 200, await draftHandover(db, authorize, id, handover))
+        }
         if (operation === 'exchange') {
           if (req.method === 'GET') return reply(res, 200, exchangeStatus(db, user, id, exchange))
           const input = await body(req)
-          if (input.action === 'send') return reply(res, 200, await dispatchReferral(db, user, id, exchange, input))
+          if (input.action === 'send') return reply(res, 200, await dispatchReferral(db, authorize, id, exchange, input))
           return reply(res, 200, changeConsent(db, user, id, exchange, input))
         }
         if (operation === 'messages') {

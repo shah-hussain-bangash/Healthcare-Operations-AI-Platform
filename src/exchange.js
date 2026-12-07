@@ -199,7 +199,8 @@ async function sendToRecipient(target, resource) {
   }
 }
 
-export async function dispatchReferral(db, user, id, config, input) {
+export async function dispatchReferral(db, authorize, id, config, input) {
+  const user = authorize()
   allow(user, 'reviewer')
   const target = requireRecipient(config, user, input)
   if (input.confirm !== true) throw new HttpError(400, 'invalid_input')
@@ -220,9 +221,9 @@ export async function dispatchReferral(db, user, id, config, input) {
   if (!checkDispatch()) return delivery(db, id, target.key)
   await verifyConditionalCreate(target)
   const job = transaction(db, () => {
-    if (!db.prepare("SELECT 1 FROM users WHERE id=? AND facility=? AND role='reviewer' AND active=1").get(user.id, user.facility)) {
-      throw new HttpError(403, 'forbidden')
-    }
+    const current = authorize()
+    allow(current, 'reviewer')
+    if (current.id !== user.id || current.facility !== user.facility) throw new HttpError(403, 'forbidden')
     const dispatch = checkDispatch()
     if (!dispatch) return null
     const { row, previous } = dispatch

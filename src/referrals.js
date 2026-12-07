@@ -20,6 +20,12 @@ function requiredText(value, max) {
 }
 
 const statuses = ['submitted', 'needs_info', 'approved']
+export const referralTimelineActions = [
+  'referral_submitted', 'information_requested', 'referral_resubmitted', 'referral_approved',
+  'appointment_booked', 'appointment_rescheduled', 'appointment_cancelled',
+  'appointment_waitlisted', 'appointment_waitlist_left', 'referral_message_sent',
+  'sharing_granted', 'sharing_withdrawn', 'fhir_dispatch_delivered'
+]
 export const referralId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const careStaff = ['coordinator', 'reviewer']
 const activeCareStaff = "active=1 AND role IN ('coordinator','reviewer')"
@@ -100,7 +106,19 @@ export function getReferral(db, user, id) {
   return transaction(db, () => {
     const { service, reason, status, request, created, updated, version } = findReferral(db, user, id)
     audit(db, user, 'referral_viewed', id)
-    const detail = { id, service, reason, status, request, created, updated, version }
+    const timeline = db.prepare(`SELECT action,occurred FROM audit WHERE facility=? AND referral=?
+      AND action IN (${referralTimelineActions.map(() => '?').join(',')})
+      ORDER BY id DESC LIMIT 20`).all(user.facility, id, ...referralTimelineActions)
+    // Seeded and older records may have a creation timestamp without a matching audit event.
+    if (!timeline.some(event => event.action === 'referral_submitted')) {
+      timeline.push({ action: 'referral_created', occurred: created })
+    }
+    const detail = { id, service, reason, status, request, created, updated, version, timeline }
+    if (user.role === 'patient' && status === 'approved') {
+      detail.appointment = db.prepare(`SELECT s.starts FROM appointments a
+        JOIN appointment_slots s ON s.id=a.slot
+        WHERE a.referral=? AND a.status='scheduled' AND s.starts>?`).get(id, new Date().toISOString()) ?? null
+    }
     if (careStaff.includes(user.role)) {
       detail.ownership = db.prepare(`SELECT owner.id AS assignee,COALESCE(o.escalated,0) AS escalated,
         COALESCE(o.version,0) AS version FROM referrals r ${ownershipJoin} WHERE r.id=?`).get(id)

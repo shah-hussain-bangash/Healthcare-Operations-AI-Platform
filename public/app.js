@@ -1,5 +1,6 @@
+import { icon } from './icons.js'
 import { ar, en } from './copy.js'
-import { capabilityArea, capabilityAreaGroups, capabilityAreas, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
+import { capabilityArea, capabilityAreas, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
 import { facilityDirectory } from './directory.js'
 import { patientComplaints } from './complaints.js'
 import { safetyIncidents } from './incidents.js'
@@ -14,13 +15,8 @@ const toast = document.querySelector('#notice')
 const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
 const statuses = ['submitted', 'needs_info', 'approved']
 const ownershipQueues = { mine: 'myAssignedReferrals', unassigned: 'unassignedReferrals', escalated: 'escalatedReferrals' }
-const symbols = {
-  overview: '▦', queue: '☷', myReferrals: '☷', submitted: '◷', needs_info: '…', approved: '✓',
-  appointments: '▣', appointmentSlots: '⊞', appointmentWaitlist: '≡', directory: '▤', inbox: '▰',
-  myAssignedReferrals: '●', unassignedReferrals: '○', escalatedReferrals: '!',
-  exchange: '⇄', unconfirmedDeliveries: '?', rejectedDeliveries: '!', capabilities: '◈', audit: '◷', complaints: '▰',
-  incidents: '!', incidentPatterns: '▥', correctiveActions: '✓', auditSamples: '▤', qualityMeasures: '▦'
-}
+
+
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
 const textSizes = { standard: 'textSizeStandard', large: 'textSizeLarge', extra: 'textSizeExtra' }
@@ -39,6 +35,8 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
 })[char])
 const number = (value) => new Intl.NumberFormat(lang).format(value)
 const date = (value) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+const timeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
+const appointmentZone = () => `<p class="muted time-zone">${t('timesInZone')} <bdi>${escape(timeZone())}</bdi></p>`
 const patient = () => session.user?.role === 'patient'
 const operationsStaff = () => ['reviewer', 'coordinator'].includes(session.user?.role)
 const clinicalReviewer = () => session.user?.role === 'reviewer'
@@ -60,11 +58,13 @@ function notify(message, error = false) {
 }
 
 async function request(url, payload, file = false) {
+  const currentUser = session.user
   const options = payload === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
   }
   const response = await fetch(url, options).catch(() => { throw new Error('server_error') })
   if (response.status === 401) {
+    if (session.user !== currentUser) throw new Error('sessionExpired')
     session.user = null
     render()
     throw new Error('sessionExpired')
@@ -87,12 +87,13 @@ function showError(error, form) {
 }
 
 async function commit(form, run) {
+  if (form.getAttribute('aria-busy') === 'true') return
   const controls = Array.from(form.querySelectorAll('button, input, textarea, select')).filter(control => !control.disabled)
   for (const control of controls) control.disabled = true
   const alert = form.closest('dialog, [data-referral-panel], #demo-form')?.querySelector('.form-error')
   if (alert) alert.hidden = true
   form.setAttribute('aria-busy', 'true')
-  try { await run() } catch (error) { showError(error, form) }
+  try { await run() } catch (error) { if (form.isConnected) showError(error, form) }
   finally {
     for (const control of controls) control.disabled = false
     form.removeAttribute('aria-busy')
@@ -152,9 +153,9 @@ function signIn() {
               <fieldset class="workspace-picker">
                 <legend>${t('chooseWorkspace')}</legend>
                 <div class="workspace-options">
-                  ${[['staff', 'staffWorkspace', 'staffDemoDescription', '✚'], ['patient', 'patientPortal', 'patientDemoDescription', '▤']]
-                    .map(([value, title, description, icon]) => `<label class="workspace-option">
-                      <span class="workspace-option-icon" aria-hidden="true">${icon}</span>
+                  ${[['staff', 'staffWorkspace', 'staffDemoDescription', 'safety'], ['patient', 'patientPortal', 'patientDemoDescription', 'queue']]
+                    .map(([value, title, description, glyph]) => `<label class="workspace-option">
+                      <span class="workspace-option-icon" aria-hidden="true">${icon(glyph)}</span>
                       <input type="radio" name="audience" value="${value}" aria-labelledby="demo-${value}-title"
                         aria-describedby="demo-${value}-description"${value === (patientDemo ? 'patient' : 'staff') ? ' checked' : ''}>
                       <span class="workspace-option-copy"><strong id="demo-${value}-title">${t(title)}</strong>
@@ -233,44 +234,31 @@ function currentQueueFilters() {
   }
 }
 
+
 function sidebarNavigation(route) {
-  const canCoordinate = operationsStaff()
-  const isPatient = patient()
-  const query = new URLSearchParams(location.hash.split('?')[1])
-  const status = query.get('status')
-  const ownership = query.get('ownership')
-  let active = route
-  if (route === 'queue' && canCoordinate) {
-    if (Object.hasOwn(ownershipQueues, ownership)) active = queueHash({ ownership })
-    else if (statuses.includes(status)) active = queueHash({ status })
-  }
-  if (route === 'exchange' && ['retryable', 'rejected'].includes(status)) active = 'exchange?status=' + status
-
-  const item = (target, label = target) => {
-    const current = target === active
-    return `<a href="#${target}" class="nav-item${current ? ' active' : ''}"${current ? ' aria-current="page"' : ''}>
-      <span aria-hidden="true">${symbols[label]}</span>${t(label)}</a>`
-  }
-  const group = (title, items) => `<div class="nav-group" role="group" aria-label="${t(title)}">
-    <span class="nav-label" aria-hidden="true">${t(title)}</span>${items.join('')}</div>`
-
-  return [
-    group('workspace', [item('overview'), ...(isPatient ? [item('inbox')] : [])]),
-    group('referralNavigation', [item('queue', isPatient ? 'myReferrals' : 'queue'),
-      ...(canCoordinate ? statuses.map(status => item(queueHash({ status }), status)) : [])]),
-    ...(canCoordinate ? [group('referralOwnership', Object.entries(ownershipQueues)
-      .map(([ownership, label]) => item(queueHash({ ownership }), label)))] : []),
-    group('schedulingNavigation', [item('appointments'),
-      ...(canCoordinate ? [item('slots', 'appointmentSlots')] : []),
-      ...(canCoordinate || isPatient ? [item('waitlist', 'appointmentWaitlist')] : [])]),
-    group('careNetwork', [item('directory'), ...(canUseComplaints() ? [item('complaints')] : []), ...(canCoordinate ? [item('exchange'),
-      item('exchange?status=retryable', 'unconfirmedDeliveries'),
-      item('exchange?status=rejected', 'rejectedDeliveries')] : [])]),
-    ...(canCoordinate ? [group('qualityAndSafety', [item('incidents'), item('correctiveActions'),
-      ...(clinicalReviewer() ? [item('incidentPatterns'), item('auditSamples'), item('qualityMeasures')] : [])])] : []),
-    ...(isPatient ? [] : [group('portfolio', [item('capabilities')])]),
-    ...(showAudit() ? [group('security', [item('audit')])] : [])
-  ].join('')
+  const item = (target, label, glyph) => `<a href="#${target}" class="nav-item${route === target ? ' active' : ''}"
+    ${route === target ? 'aria-current="page"' : ''}>${glyph ? icon(glyph) : ''}${t(label)}</a>`
+  const group = (label, glyph, links) => `<details class="nav-section"${links.some(([target]) => target === route) ? ' open' : ''}>
+    <summary>${icon(glyph)}${t(label)}${icon('expand')}</summary>
+    <div class="nav-subitems">${links.map(([target, text]) => item(target, text)).join('')}</div>
+  </details>`
+  const schedules = [['appointments', 'appointments'],
+    ...(operationsStaff() ? [['slots', 'appointmentSlots']] : []),
+    ...(operationsStaff() || patient() ? [['waitlist', 'appointmentWaitlist']] : [])]
+  const safety = [['incidents', 'incidents'], ['correctiveActions', 'correctiveActions'], ['complaints', 'complaints'],
+    ...(clinicalReviewer() ? [['incidentPatterns', 'incidentPatterns'], ['auditSamples', 'auditSamples'],
+      ['qualityMeasures', 'qualityMeasures']] : [])]
+  return `
+    ${item('overview', 'overview', 'overview')}
+    ${operationsStaff() ? group('referralNavigation', 'queue', [['queue', 'queue'], ['exchange', 'exchange']])
+      : item('queue', patient() ? 'myReferrals' : 'queue', 'queue')}
+    ${schedules.length > 1 ? group('appointments', 'appointments', schedules)
+      : item('appointments', 'appointments', 'appointments')}
+    ${item('directory', patient() ? 'browseServices' : 'directory', 'directory')}
+    ${patient() ? item('inbox', 'inbox', 'inbox') + item('complaints', 'complaints', 'audit') : ''}
+    ${operationsStaff() ? group('qualityAndSafety', 'safety', safety) : ''}
+    ${showAudit() ? item('audit', 'audit', 'audit') : ''}
+    ${!patient() ? `<div class="nav-secondary">${item('capabilities', 'capabilities', 'capabilities')}</div>` : ''}`
 }
 
 function shell(route) {
@@ -303,7 +291,7 @@ function shell(route) {
         <main class="content" id="main" tabindex="-1">
           <div class="page-title"><div><h1>${t(title)}</h1></div>
           ${patient() && ['queue', 'overview'].includes(route) ? button('newReferral', 'primary', 'data-new') : ''}
-          ${!patient() && route === 'overview' ? `<a class="button secondary" href="${catalogURL()}">${t('browseCapabilities')}</a>` : ''}</div>
+          ${operationsStaff() && route === 'overview' ? `<a class="button primary" href="#${queueHash({ status: 'submitted', sort: 'oldest' })}">${t('openReviewQueue')}</a>` : ''}</div>
           <div id="view" aria-busy="true"><p class="loading" role="status">${t('loading')}</p></div>
         </main>
       </div>
@@ -312,22 +300,29 @@ function shell(route) {
   document.querySelector('#workspace-navigation').scrollTop = menuScroll
 }
 
+
 function table(rows, filters = null, selected = null) {
   if (!rows.length) return `<p class="empty">${t('empty')}</p>`
-  return `<div class="table-scroll"><table${filters ? '' : ' class="recent-referrals-table"'}><thead><tr>
+  const reference = row => `<bdi class="ref" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>`
+  const owner = row => operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
+    ${row.escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</div>` : ''
+  const action = row => session.user.role === 'auditor' ? '' : filters
+    ? `<a class="button secondary" href="#${escape(queueHash({ ...filters, referral: row.id }))}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"
+      ${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
+    : button('view', 'secondary', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
+  const updated = row => `<time class="muted" datetime="${escape(row.updated)}">${date(row.updated)}</time>`
+  return `<div class="referral-records"><div class="table-scroll"><table class="referrals-table"><thead><tr>
       ${['reference', 'service', 'status', 'updated'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
       ${session.user.role === 'auditor' ? '' : `<th scope="col">${t('action')}</th>`}
     </tr></thead><tbody>${rows.map(row => `<tr${row.id === selected ? ' class="selected-referral"' : ''}>
-      <td class="ref"><span dir="ltr" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</span></td>
-      <td>${t(row.service)}</td><td>${badge(row.status)}
-        ${operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
-          ${row.escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</div>` : ''}
-      </td><td class="muted">${date(row.updated)}</td>
-      ${session.user.role === 'auditor' ? '' : `<td>${filters
-        ? `<a class="button text" href="#${escape(queueHash({ ...filters, referral: row.id }))}"
-          aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
-        : button('view', 'text', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}</td>`}
-    </tr>`).join('')}</tbody></table></div>`
+      <td>${reference(row)}</td><td>${t(row.service)}</td><td>${badge(row.status)}${owner(row)}</td>
+      <td>${updated(row)}</td>${action(row) ? `<td>${action(row)}</td>` : ''}
+    </tr>`).join('')}</tbody></table></div>
+    <ul class="referral-list">${rows.map(row => `<li>
+      <div class="referral-list-heading"><strong>${t(row.service)}</strong>${reference(row)}</div>
+      <div>${badge(row.status)}${owner(row)}</div>
+      <div class="referral-list-footer">${updated(row)}${action(row)}</div>
+    </li>`).join('')}</ul></div>`
 }
 
 function pager(page, hasNext) {
@@ -339,9 +334,15 @@ function pager(page, hasNext) {
 }
 
 function filtersBar(filters) {
-  return `<form class="filters queue-filters" id="queue-filters">
-    <label>${t('searchRef')}<input name="q" type="search" maxlength="36" pattern="[A-Fa-f0-9\\-]*" dir="ltr" value="${escape(filters.q)}" placeholder="e.g. 3d7a"></label>
-    <label>${t('status')}<select name="status">${option('', t('allStatuses'), filters.status)}${statuses.map(key => option(key, referralStatus(key), filters.status)).join('')}</select></label>
+  const tabs = [['', 'allStatuses'], ...statuses.map(status => [status, status])]
+  const filtered = filters.q || filters.service || filters.ownership || filters.sort !== 'newest'
+  return `<nav class="queue-tabs" aria-label="${t('status')}">${tabs.map(([status, label]) =>
+    `<a href="#${escape(queueHash({ ...filters, status, page: 1 }))}"${filters.status === status ? ' aria-current="page"' : ''}>${referralStatus(label)}</a>`).join('')}</nav>
+    <details class="queue-filter-box"${filtered ? ' open' : ''}>
+    <summary>${t('queueFilters')}${icon('expand')}</summary>
+    <form class="filters queue-filters" id="queue-filters">
+    <label>${t('searchRef')}<input name="q" type="search" maxlength="36" pattern="[A-Fa-f0-9\\-]*" dir="ltr" value="${escape(filters.q)}" placeholder="3d7a"></label>
+    <input type="hidden" name="status" value="${escape(filters.status)}">
     <label>${t('service')}<select name="service">${option('', t('allServices'), filters.service)}${services.map(key => option(key, t(key), filters.service)).join('')}</select></label>
     ${operationsStaff() ? `<label>${t('referralOwnership')}<select name="ownership">
       ${option('', t('allOwnership'), filters.ownership)}
@@ -352,8 +353,10 @@ function filtersBar(filters) {
     <div class="queue-filter-actions"><button class="button primary" type="submit">${t('applyFilters')}</button>
       ${filters.q || filters.status || filters.service || filters.ownership || filters.sort !== 'newest'
         ? `<a class="button text" href="#queue">${t('resetFilters')}</a>` : ''}</div>
-  </form>`
+  </form></details>`
 }
+
+
 
 function weekChart(title, entries) {
   const dayCounts = new Map(entries.map(({ day, count }) => [day, count]))
@@ -374,24 +377,11 @@ function weekChart(title, entries) {
     </section>`
 }
 
-function charts(data) {
-  const highService = Math.max(1, ...data.byService.map(entry => entry.count))
-  return `<div class="charts">
-    ${weekChart('trends', data.days)}
-    <section class="card services"><div class="card-head"><h2>${t('services')}</h2><span class="tag">${t('allTime')}</span></div>
-      ${data.byService.length ? data.byService.map(entry => `<div class="service-line">
-        <div><span>${t(entry.service)}</span><strong>${number(entry.count)}</strong></div>
-        <progress max="${highService}" value="${entry.count}" aria-label="${t(entry.service)}: ${number(entry.count)}"></progress>
-      </div>`).join('') : `<p class="empty">${t('emptyChart')}</p>`}
-    </section>
-  </div>`
-}
-
 async function overviewView() {
   const isPatient = patient()
   const [data, list, extra, appointmentData, operations] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
-    (isPatient ? request('/api/inbox') : loadCatalog()).catch(() => null),
+    isPatient ? request('/api/inbox').catch(() => null) : null,
     isPatient ? request('/api/appointments').catch(() => null) : null,
     operationsStaff() ? request('/api/operations').catch(() => null) : null
   ])
@@ -400,78 +390,52 @@ async function overviewView() {
   const next = appointmentData?.rows.find(row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now())
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
-    ${isPatient ? patientNextStep(data.referralActions, next) : operationsStaff() ? staffOverviewHero() : ''}
-    ${isPatient ? (next && !data.referralActions?.needsInfo ? updates
-      : `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>`) : ''}
+    ${isPatient ? patientNextStep(data.referralActions, next) : `<p class="page-intro">${t('staffOverviewDescription')}</p>`}
+    ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>` : ''}
     <div class="metrics">
-      ${[['total', total, '▤'], ['submitted', counts.get('submitted') ?? 0, '◷'],
-        ['needs_info', counts.get('needs_info') ?? 0, '…'], ['approved', counts.get('approved') ?? 0, '✓']]
-        .map(([key, value, icon]) => `<a class="card metric overview-metric" href="#${queueHash({ status: key === 'total' ? '' : key })}">
-          <span class="metric-icon ${key}" aria-hidden="true">${icon}</span>
+      ${[['total', total, 'queue'], ['submitted', counts.get('submitted') ?? 0, 'clock'],
+        ['needs_info', counts.get('needs_info') ?? 0, 'inbox'], ['approved', counts.get('approved') ?? 0, 'check']]
+        .map(([key, value, glyph]) => `<a class="card metric overview-metric" href="#${queueHash({ status: key === 'total' ? '' : key })}">
+          <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
     ${operationsStaff() ? operationsCenter(operations) : ''}
-    ${isPatient ? '' : charts(data)}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
-    </section>
-    ${isPatient ? '' : capabilityMap(extra)}`
+    </section>`
 }
 
-function staffOverviewHero() {
-  return `<section class="portal-hero staff-hero" aria-labelledby="staff-hero-title">
-    <div class="portal-hero-copy">
-      <h2 id="staff-hero-title">${t('staffOverviewHeading')}</h2>
-      <p>${t('staffOverviewDescription')}</p>
-      <div class="hero-actions">
-        <a class="button primary" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest' }))}">${t('openReviewQueue')}</a>
-        <a class="button secondary" href="#appointments">${t('appointments')}</a>
-      </div>
-    </div>
-    <div class="portal-hero-image"><img src="/images/clinical-team.webp" width="1500" height="1000" alt="${t('clinicalTeamAlt')}"></div>
-  </section>`
-}
+
+
 
 function operationsCenter(operations) {
   if (!operations) return `<section class="card operations-center">
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, scheduling, exchange, ownership } = operations
+  const { pending, exchange, ownership } = operations
+  const queueLink = (target, title, value) => `<li><a href="#${target}"><span>${title}</span>
+    <strong class="task-count">${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
-    <div class="operations-heading"><h2 id="operations-center-title">${t('operationsCenter')}</h2>
-      <div class="operations-actions"><a class="button secondary" href="#incidents">${t('incidents')}</a>
-        <a class="button secondary" href="#correctiveActions">${t('correctiveActions')}</a>
-        <a class="button secondary" href="#complaints">${t('complaints')}</a></div></div>
+    <h2 id="operations-center-title">${t('operationsCenter')}</h2>
     <div class="operations-grid">
       <section class="card operations-card">
         <h3>${t('oldestPending')}</h3>
         ${pending.length ? `<ul class="operations-list">${pending.map(row => `<li>
           <div><strong>${t(row.service)}</strong>
             <time datetime="${escape(row.updated)}">${date(row.updated)}</time></div>
-          <a class="button text operations-referral" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest', referral: row.id }))}"
+          <a class="button secondary operations-referral" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest', referral: row.id }))}"
             aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}">${t('view')}</a>
         </li>`).join('')}</ul>` : `<p class="muted">${t('noPendingReview')}</p>`}
-        <a class="button secondary" href="#${escape(queueHash({ status: 'submitted', sort: 'oldest' }))}">${t('openReviewQueue')}</a>
       </section>
       <section class="card operations-card">
-        <h3>${t('referralOwnership')}</h3>
-        <ul class="operations-list">${Object.entries(ownershipQueues).map(([key, label]) =>
-          `<li><a href="#${queueHash({ ownership: key })}"><span>${t(label)}</span>
-            <strong>${number(ownership[key])}</strong></a></li>`).join('')}</ul>
-      </section>
-      <section class="card operations-card">
-        <h3>${t('schedulingSnapshot')}</h3>
-        <dl class="operations-list">${[['upcoming48', scheduling.upcoming], ['waitlistTotal', scheduling.waiting],
-          ['waitlistWithSlots', scheduling.matching]].map(([key, count]) =>
-          `<div><dt>${t(key)}</dt><dd>${number(count)}</dd></div>`).join('')}</dl>
-        <a class="button secondary" href="#appointments">${t('openScheduling')}</a>
-      </section>
-      <section class="card operations-card">
-        <h3>${t('deliveryExceptions')}</h3>
-        ${exchange ? `<ul class="operations-list">${['retryable', 'rejected'].map(status =>
-          `<li><a href="#exchange?status=${status}"><span>${t(status)}</span><strong>${number(exchange[status])}</strong></a></li>`).join('')}</ul>
-          <a class="button secondary" href="#exchange">${t('exchange')}</a>` : `<p class="muted">${t('exchange_unavailable')}</p>`}
+        <h3>${t('workQueues')}</h3>
+        <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
+          queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
+          ${exchange ? ['retryable', 'rejected'].map(status =>
+            queueLink('exchange?status=' + status, t(status === 'retryable' ? 'unconfirmedDeliveries' : 'rejectedDeliveries'), exchange[status])).join('') : ''}
+        </ul>
+        ${exchange ? '' : `<p class="muted">${t('exchange_unavailable')}</p>`}
       </section>
     </div>
   </section>`
@@ -489,20 +453,20 @@ function patientNextStep(actions, appointment) {
     action = button('respondToRequest', 'primary', `data-open="${escape(needsInfo.id)}"`)
   } else if (appointment) {
     heading = t('nextStepAppointment')
-    description = `${t(appointment.service)} · ${date(appointment.starts)}`
+    description = t(appointment.service)
     action = `<a class="button primary" href="#appointments">${t('viewAppointmentDetails')}</a>`
   } else if (bookable) {
     heading = t('nextStepBook')
     description = t(bookable.service)
     action = button('bookAppointment', 'primary', `data-schedule-action="book" data-referral="${escape(bookable.id)}"`)
   }
-  return `<section class="hero portal-hero">
-    <div class="portal-hero-copy">
+  return `<section class="patient-next card">
+    <div class="patient-next-content">
       <span class="next-step-label">${t('yourNextStep')}</span>
       <h2>${heading}</h2><p>${description}</p>
-      <div class="hero-actions">${action}</div>
+      <div class="patient-next-actions">${action}</div>
     </div>
-    <div class="portal-hero-image patient-hero-image"><img src="/images/consultation.webp" width="1280" height="640" alt="${t('consultationAlt')}"></div>
+
   </section>`
 }
 
@@ -511,7 +475,7 @@ function nextAppointmentCard(next, schedule) {
     <div class="card-head"><h2>${t('nextAppointment')}</h2></div>
     <div class="next-appointment-body">
       ${next ? `<div class="appointment-date"><span aria-hidden="true">▣</span>
-        <div><h3>${t(next.service)}</h3><time datetime="${escape(next.starts)}">${date(next.starts)}</time></div></div>`
+        <div><h3>${t(next.service)}</h3><time datetime="${escape(next.starts)}">${date(next.starts)}</time>${appointmentZone()}</div></div>`
         : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
       <a class="button secondary" href="#appointments">${t('appointments')}</a>
     </div>
@@ -554,26 +518,7 @@ function coverageTiles(entries, area = '') {
     `<a href="${escape(catalogURL({ area, coverage: key }))}">${badge(key)}<strong>${number(counts[key])}</strong></a>`).join('')}</div>`
 }
 
-function capabilityMap(entries) {
-  return `<section class="capability-map card" aria-labelledby="capability-map-title">
-    <div class="card-head">
-      <div><h2 id="capability-map-title">${t('capabilityMap')}</h2>
-        <p class="muted">${entries ? `${number(entries.length)} ${t('capabilityMapDescription')}` : t('capabilityMapUnavailable')}</p>
-      </div>
-      <a class="button secondary" href="${catalogURL()}">${t('browseCapabilities')}</a>
-    </div>
-    ${entries ? `${coverageTiles(entries)}<ul class="capability-areas">
-      ${Array.from(capabilityAreaGroups(entries), ([area, group]) => {
-        const counts = coverageCounts(group)
-        return `<li><a href="${escape(catalogURL({ area }))}" class="capability-area">
-          <div class="capability-area-heading"><h3>${t(area)}</h3><span>${number(group.length)} ${t('capabilityItems')}</span></div>
-          <div class="capability-area-status">${coverageStates.filter(key => counts[key]).map(key =>
-            `<span class="badge ${key}">${number(counts[key])} ${t('area_' + key)}</span>`).join('')}</div>
-        </a></li>`
-      }).join('')}
-    </ul>` : ''}
-  </section>`
-}
+
 
 function capabilitySummary(entries, area) {
   const group = area ? entries.filter(entry => capabilityArea(entry.id) === area) : entries
@@ -665,7 +610,7 @@ async function auditView() {
     </section>`
 }
 
-const schedule = scheduling({ t, escape, date, number, button, option, request, modal, commit, notify, render,
+const schedule = scheduling({ t, escape, date, appointmentZone, number, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, request, modal, commit, notify, render, patient,
   language: () => lang, frame: () => renderId })
@@ -680,32 +625,38 @@ const auditSamples = clinicalAuditSamples({ t, escape, option, number, date, req
   frame: () => renderId })
 const quality = safetyQualityMeasures({ t, escape, number, request, go,
   percent: value => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(value) })
-const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: schedule.view,
+const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: () => schedule.view('appointments'),
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
   complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view,
   auditSamples: auditSamples.view, qualityMeasures: quality.view }
 
+let modalRevision = 0
+
 function modal(title, html) {
   const dialog = document.querySelector('#dialog')
   if (!dialog) return null
-  dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${t(title)}</h2>
+  dialog.dataset.revision = String(++modalRevision)
+  dialog.innerHTML = `<div class="dialog-head"><h2 id="dialog-title" tabindex="-1">${t(title)}</h2>
     <form method="dialog"><button class="button secondary" type="submit">${t('close')}</button></form>
   </div><div class="dialog-content"><p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>${html}</div>`
   if (!dialog.open) dialog.showModal()
+  dialog.querySelector('#dialog-title').focus({ preventScroll: true })
   return dialog
 }
 
 async function newReferral(preselected = '') {
   const frame = renderId
   const dialog = modal('newReferral', `<p role="status">${t('loading')}</p>`)
+  const revision = dialog.dataset.revision
   let data
   try {
     data = await request('/api/directory')
   } catch (error) {
+    if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
     dialog.close()
     throw error
   }
-  if (frame !== renderId || !dialog.open) return
+  if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
   const available = data.profiles.filter(profile => profile.intakeOpen)
   if (!available.length) {
     modal('newReferral', `<p>${t('noOpenServices')}</p><a class="button secondary" href="#directory" data-close-modal>${t('browseServices')}</a>`)
@@ -728,6 +679,7 @@ async function newReferral(preselected = '') {
     const data = Object.fromEntries(new FormData(form))
     commit(form, async () => {
       await request('/api/referrals', { id, ...data })
+      if (frame !== renderId || !dialog.open || !form.isConnected) return
       dialog.close()
       notify(t('createdNotice'))
       go('queue')
@@ -755,34 +707,44 @@ function ownershipForm(row) {
 async function openReferral(id, panel = null) {
   const frame = renderId
   const dialog = panel ? null : modal('details', `<p role="status">${t('loading')}</p>`)
+  const revision = dialog?.dataset.revision
   const content = panel?.querySelector('.referral-panel-body')
   let row
   try {
     row = await request('/api/referrals/' + encodeURIComponent(id))
   } catch (error) {
-    if (frame !== renderId) return
+    if (frame !== renderId || (dialog && (!dialog.open || dialog.dataset.revision !== revision))) return
     if (content) {
       const key = error.message === 'not_found' ? 'referralUnavailable' : 'server_error'
-      content.innerHTML = `<p class="inline-error" role="alert">${t(key)}</p>`
+      content.innerHTML = `<p class="inline-error" role="alert">${t(key)}</p>
+        ${error.message === 'not_found' ? '' : button('retry', 'secondary', 'data-retry-referral')}`
+      content.querySelector('[data-retry-referral]')?.addEventListener('click', () => {
+        content.setAttribute('aria-busy', 'true')
+        content.innerHTML = `<p role="status">${t('loading')}</p>`
+        openReferral(id, panel)
+      })
       content.setAttribute('aria-busy', 'false')
       return
     }
     dialog?.close()
     throw error
   }
-  if (frame !== renderId || (!panel && !dialog?.open)) return
+  if (frame !== renderId || (dialog && (!dialog.open || dialog.dataset.revision !== revision))) return
   const review = !patient() && row.status === 'submitted'
   const approve = review && session.user.role === 'reviewer'
   const exportable = session.user.role === 'reviewer' && row.status === 'approved'
   const resubmit = patient() && row.status === 'needs_info'
   const nextAction = patient()
-    ? ({ needs_info: 'respondToRequest', submitted: 'waitingForReview', approved: 'approvedNextStep' })[row.status]
+    ? ({ needs_info: 'patientNeedsInfoExplanation', submitted: 'waitingForReview',
+      approved: row.appointment ? 'patientBookedExplanation' : 'patientApprovedExplanation' })[row.status]
     : ({ needs_info: 'waitingForPatient', submitted: 'reviewNextStep', approved: 'readyForScheduling' })[row.status]
   const details = `
     <div class="referral-summary">
       <div class="detail-meta"><span class="ref" dir="ltr" title="${escape(id)}">#${escape(id.slice(0, 8).toUpperCase())}</span>${badge(row.status)}</div>
       <h3>${t(row.service)}</h3>
       <p>${t(nextAction)}</p>
+      ${patient() && row.appointment ? `<time datetime="${escape(row.appointment.starts)}">${date(row.appointment.starts)}</time>
+        ${appointmentZone()}<a class="button secondary" href="#appointments" data-close-modal>${t('viewAppointmentDetails')}</a>` : ''}
     </div>
     ${row.ownership ? ownershipForm(row) : ''}
     <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
@@ -801,11 +763,17 @@ async function openReferral(id, panel = null) {
     <div class="referral-tools">
       ${button('referralMessages', 'secondary', `data-referral-messages="${escape(id)}"`)}
       ${button('referralExchange', 'secondary', `data-referral-exchange="${escape(id)}"`)}
+      ${operationsStaff() && session.handoverAvailable ? button('handoverTitle', 'secondary', `data-handover="${escape(id)}"`) : ''}
     </div>
-    ${patient() && row.status === 'approved' ? button('bookAppointment', 'secondary',
+    ${patient() && row.status === 'approved' && !row.appointment ? button('bookAppointment', 'primary',
       `data-schedule-action="book" data-referral="${escape(row.id)}"`) : ''}
     ${exportable ? `<form id="export" class="stack"><p class="muted">${t('exportIntro')}</p>
-      <button class="button primary" type="submit">${t('export')}</button></form>` : ''}`
+      <button class="button secondary" type="submit">${t('export')}</button></form>` : ''}
+    <section class="referral-history" aria-label="${t('referralHistory')}">
+      <h3>${t('referralHistory')}</h3>
+      <ol class="timeline">${row.timeline.map(event => `<li><strong>${t(event.action)}</strong>
+        <time class="muted" datetime="${escape(event.occurred)}">${date(event.occurred)}</time></li>`).join('')}</ol>
+    </section>`
   if (content) {
     content.innerHTML = `<p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>${details}`
     content.setAttribute('aria-busy', 'false')
@@ -841,7 +809,7 @@ async function openReferral(id, panel = null) {
         if (panel) {
           history.replaceState(null, '', '#' + queueHash(currentQueueFilters()))
           await render()
-          document.querySelector('#queue-filters input')?.focus()
+          document.querySelector('.queue-tabs [aria-current]')?.focus()
         } else {
           dialog.close()
           render()
@@ -888,14 +856,16 @@ async function openExchange(id) {
   const frame = renderId
   const path = '/api/referrals/' + id + '/exchange'
   const dialog = modal('referralExchange', `<p role="status">${t('loading')}</p>`)
+  const revision = dialog.dataset.revision
   let data
   try {
     data = await request(path)
   } catch (error) {
+    if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
     dialog.close()
     throw error
   }
-  if (frame !== renderId || !dialog.open) return
+  if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
   const back = button('details', 'text', `data-open="${escape(id)}"`)
   if (!data.enabled) {
     modal('referralExchange', `<p>${t('exchange_unavailable')}</p>${back}`)
@@ -944,17 +914,78 @@ async function openExchange(id) {
   })
 }
 
+function openHandover(id) {
+  const dialog = modal('handoverTitle', `
+    <p>${t('handoverExplanation')}</p>
+    <form id="handover-request"><button class="button primary" type="submit">${t('handoverGenerate')}</button></form>`)
+  const frame = renderId
+  const revision = dialog.dataset.revision
+  dialog.querySelector('#handover-request').addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    commit(form, async () => {
+      const result = await request('/api/referrals/' + id + '/handover', {})
+      if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
+      const evidence = new Map(result.sources.map(source => [source.number, source]))
+      const eventText = source => `${t(source.action)} · ${date(source.occurred)}`
+      const recorded = result.recorded.map(key => evidence.get(key))
+      const suggested = result.highlights.filter(key => !result.recorded.includes(key)).map(key => evidence.get(key))
+      const summary = [...recorded, ...suggested]
+      const draft = [referralStatus(result.status),
+        t('handoverRecorded'), ...recorded.map(eventText),
+        ...(suggested.length ? [t('handoverSuggested'), ...suggested.map(eventText)] : [])].join('\n')
+      const list = sources => `<ul class="handover-highlights">${sources.map(source => `<li>${escape(eventText(source))}
+        <button type="button" class="button text" data-evidence="${source.number}">${t('handoverSource')} ${number(source.number)}</button>
+      </li>`).join('')}</ul>`
+      modal('handoverTitle', `
+        <h3>${t('handoverDraft')}</h3>
+        <p>${badge(result.status)}</p>
+        ${recorded.length ? `<h3>${t('handoverRecorded')}</h3>${list(recorded)}` : ''}
+        <h3>${t('handoverSuggested')}</h3>
+        ${suggested.length ? list(suggested) : `<p>${t('handoverAbstained')}</p>`}
+        ${result.sources.length ? `<details class="handover-sources"><summary>${t('handoverEvidence')}</summary>
+          <ol class="timeline">${result.sources.map(source => `<li tabindex="-1" data-handover-source="${source.number}">
+            <strong>${t('handoverSource')} ${number(source.number)} · ${t(source.action)}</strong>
+            <time datetime="${escape(source.occurred)}">${date(source.occurred)}</time></li>`).join('')}</ol></details>` : ''}
+        ${summary.length ? `<form class="stack" id="handover-review">
+          <label class="check"><input type="checkbox" required>${t('handoverReviewed')}</label>
+          <button class="button secondary" type="submit">${t('handoverCopy')}</button>
+        </form>` : ''}
+        ${button('details', 'text', `data-open="${escape(id)}"`)}`)
+      for (const control of dialog.querySelectorAll('[data-evidence]')) {
+        control.addEventListener('click', () => {
+          dialog.querySelector('.handover-sources').open = true
+          dialog.querySelector(`[data-handover-source="${control.dataset.evidence}"]`).focus()
+        })
+      }
+      dialog.querySelector('#handover-review')?.addEventListener('submit', event => {
+        event.preventDefault()
+        commit(event.currentTarget, async () => {
+          try {
+            await navigator.clipboard.writeText(draft)
+            notify(t('handoverCopied'))
+          } catch {
+            throw new Error('handover_copy_failed')
+          }
+        })
+      })
+    })
+  })
+}
+
 async function openMessages(id, page = 1) {
   const frame = renderId
   const dialog = modal('referralMessages', `<p role="status">${t('loading')}</p>`)
+  const revision = dialog.dataset.revision
   let thread
   try {
     thread = await request('/api/referrals/' + id + '/messages?' + new URLSearchParams({ page }))
   } catch (error) {
+    if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
     dialog.close()
     throw error
   }
-  if (frame !== renderId || !dialog.open) return
+  if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
 
   modal('referralMessages', `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
@@ -1131,6 +1162,8 @@ app.addEventListener('click', async event => {
       await openCapability(Number(control.dataset.capability))
     } else if (control.dataset.referralExchange) {
       await openExchange(control.dataset.referralExchange)
+    } else if (control.dataset.handover) {
+      openHandover(control.dataset.handover)
     } else if (control.dataset.referralMessages) {
       await openMessages(control.dataset.referralMessages)
     } else if (control.dataset.open) {

@@ -1,4 +1,4 @@
-export function scheduling({ t, escape, date, number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
+export function scheduling({ t, escape, date, appointmentZone, number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
   let pages = { appointments: 1, slots: 1, waitlist: 1 }
   const staff = () => ['coordinator', 'reviewer'].includes(role())
   const reference = value => `<bdi class="ref" title="${escape(value)}">#${escape(value.slice(0, 8).toUpperCase())}</bdi>`
@@ -11,8 +11,10 @@ export function scheduling({ t, escape, date, number, button, option, request, m
     const index = pages[kind]
     return `<section class="card schedule-card">
       ${title || extra ? `<div class="card-head">${title ? `<h2>${t(title)}</h2>` : ''}${extra}</div>` : ''}
-      ${rows.length ? `<div class="table-scroll"><table><thead><tr>${headings.map(key => `<th scope="col">${t(key)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(cells => `<tr>${cells.map(content => `<td>${content}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      ${rows.length ? `<div class="schedule-records"><div class="table-scroll"><table><thead><tr>${headings.map(key => `<th scope="col">${t(key)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(cells => `<tr>${cells.map(content => `<td>${content}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <ul class="schedule-list">${rows.map(cells => `<li><dl>${cells.map((content, column) =>
+        `<div><dt>${t(headings[column])}</dt><dd>${content}</dd></div>`).join('')}</dl></li>`).join('')}</ul></div>`
       : `<p class="empty">${t('scheduleEmpty')}</p>`}
       ${index > 1 || hasNext ? `<div class="pager">
         ${button('previous', 'secondary', `data-schedule-page="${kind}" data-step="-1" ${index === 1 ? 'disabled' : ''}`)}
@@ -22,8 +24,8 @@ export function scheduling({ t, escape, date, number, button, option, request, m
       </section>`
   }
 
-  async function view(selected = 'all') {
-    const read = (kind, path, allowed = true) => allowed && (selected === 'all' || selected === kind)
+  async function view(selected) {
+    const read = (kind, path, allowed = true) => allowed && selected === kind
       ? request(path + '?page=' + pages[kind]) : null
     const [appointments, slots, waitlist] = await Promise.all([
       read('appointments', '/api/appointments'),
@@ -40,7 +42,15 @@ export function scheduling({ t, escape, date, number, button, option, request, m
         ${action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id })}
       </div>` : '—'] : [])
     ])
-    return `${selected === 'all' ? `<p class="page-intro">${t(patient() ? 'appointmentsPatientIntro' : 'appointmentsStaffIntro')}</p>` : ''}
+    const destinations = [['appointments', 'appointments', 'appointments'],
+      ...(staff() ? [['slots', 'slots', 'appointmentSlots']] : []),
+      ...(staff() || patient() ? [['waitlist', 'waitlist', 'appointmentWaitlist']] : [])]
+    return `
+      ${selected === 'appointments' ? `<p class="page-intro">${t(patient() ? 'appointmentsPatientIntro' : 'appointmentsStaffIntro')}</p>` : ''}
+      ${destinations.length > 1 ? `<nav class="schedule-tabs queue-tabs" aria-label="${t('appointments')}">
+        ${destinations.map(([target, kind, label]) => `<a href="#${target}"${selected === kind ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+      </nav>` : ''}
+      ${appointments || slots ? appointmentZone() : ''}
       ${appointments ? section('appointmentHistory', rows, headings, 'appointments', appointments.hasNext,
         patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '') : ''}
       ${slots ? section(selected === 'slots' ? null : 'appointmentSlots', slots.rows.map(row => [
@@ -78,10 +88,12 @@ export function scheduling({ t, escape, date, number, button, option, request, m
     const current = frame()
     const title = previous ? 'reschedule' : 'bookAppointment'
     const dialog = modal(title, `<p role="status">${t('loading')}</p>`)
+    const revision = dialog.dataset.revision
     try {
       const slots = await request('/api/appointment-slots?' + new URLSearchParams({ referral, page }))
-      if (current !== frame() || !dialog.open) return
+      if (current !== frame() || !dialog.open || dialog.dataset.revision !== revision) return
       modal(title, `
+        ${appointmentZone()}
         ${slots.rows.length ? `<form class="stack schedule-form">
           <label>${t('appointmentTime')}<select name="slot" required>
             ${option('', t('chooseSlot'), '')}${slots.rows.map(row => option(row.id, date(row.starts))).join('')}
@@ -90,7 +102,8 @@ export function scheduling({ t, escape, date, number, button, option, request, m
           ${button('previous', 'secondary', `data-slot-step="-1" ${page === 1 ? 'disabled' : ''}`)}
           ${button('next', 'secondary', `data-slot-step="1" ${slots.hasNext ? '' : 'disabled'}`)}
         </div>` : ''}
-        ${patient() && !previous ? action('joinWaitlist', { 'schedule-action': 'join', referral }) : ''}`)
+        ${patient() && !previous ? `<p class="muted">${t('waitlistExplained')}</p>
+          ${action('joinWaitlist', { 'schedule-action': 'join', referral })}` : ''}`)
       form(dialog, ({ slot }) => request('/api/appointments', { action: previous ? 'reschedule' : 'book', id, slot, referral, previous }),
         () => {
           pages = { appointments: 1, slots: 1, waitlist: 1 }
@@ -104,6 +117,7 @@ export function scheduling({ t, escape, date, number, button, option, request, m
         })
       }
     } catch (error) {
+      if (current !== frame() || !dialog.open || dialog.dataset.revision !== revision) return
       dialog.close()
       throw error
     }
