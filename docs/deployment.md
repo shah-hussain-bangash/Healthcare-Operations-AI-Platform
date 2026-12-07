@@ -26,6 +26,30 @@ Patients grant permission for the named recipient on each referral. Reviewers ex
 
 The sender does not follow redirects. If a send times out or the receiver omits a valid location, the UI shows an unconfirmed attempt. The receiver may already have stored the request. Use the same CareOps origin and receiving endpoint while investigating an unconfirmed send so the identifier namespace stays stable. The retry uses the same business identifier and is gated by current consent. Withdrawal prevents new sends and retries through CareOps. In-flight requests may complete, and the recipient handles records it already holds.
 
+### Receiver preflight and acceptance
+
+With the approved staging environment loaded, inspect the configuration locally before making a network request.
+
+```sh
+node src/fhir-preflight.js
+node src/fhir-preflight.js --metadata --expect-receiver REVIEWED_RECEIVER_KEY
+```
+
+The first command prints the configured facility, receiving organisation, ServiceRequest endpoint, identifier namespace, and receiver key. It makes no network request. Compare these values with the approved configuration before running the second command. The key binds the facility, recipient name, canonical ServiceRequest endpoint, and identifier namespace. A token rotation leaves this key stable. The metadata check uses the configured token for one HTTPS GET and refuses redirects. It does not open the CareOps database or send referral data. Keep output within the authorised staging team.
+
+Record the environment, CareOps revision, receiver and reviewer, then use synthetic data to verify each acceptance item in order.
+
+| Check | Evidence to record |
+| --- | --- |
+| Configuration and metadata | Reviewed receiver key, identifier namespace and FHIR R4 CapabilityStatement result |
+| Profile and terminology | Receiver approval of the ServiceRequest profile, allowed service coding, patient identifier mapping, and accepted receipt format |
+| Authorisation and consent | Receiver-approved token scope. CareOps blocks sends when approval or valid recipient-specific consent is absent |
+| First delivery | Conditional ServiceRequest creation returns the expected resource identifier and CareOps records the delivery |
+| Retry and reconciliation | An unconfirmed attempt followed by a retry returns the same receiver identifier. Receiver counts and CareOps audit events show a single record |
+| Operations acceptance | Named owners and instructions for token rotation, delivery exceptions, withdrawal, and incident escalation |
+
+A successful metadata check establishes that the receiver advertises conditional ServiceRequest creation. A staging delivery and retry with the approved receiver are needed to establish how it behaves. [Fixture verification](verification.md#fhir-receiver-preflight)
+
 The demo simulates delivery locally. The deployment test exchanges synthetic requests with a local HTTPS fixture. Broader EHR synchronization, HL7 v2 interfaces, multi-recipient routing, and downstream revocation require further integration.
 
 The service list, workflow transitions, and approval roles cover the included referral, messaging, and scheduling workflows. Review operational security, privacy requirements, and clinical workflows with the deploying organization before admitting patient data. Horizontal scaling and high availability require a different deployment and storage design.

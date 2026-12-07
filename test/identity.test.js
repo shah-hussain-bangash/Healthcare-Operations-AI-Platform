@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:https'
@@ -51,6 +52,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   let tokenRequests = 0
   let beforeMetadata = null
   let conditionalSupported = false
+  let metadataRequests = 0
   const outbound = []
   const resources = new Map()
   let acceptFirstDelivery
@@ -71,7 +73,14 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
       })
     }
     if (req.url === '/keys') return json({ keys: [jwk] })
+    if (req.url === '/redirect/metadata') {
+      res.writeHead(302, { Location: '/fhir/metadata' })
+      return res.end()
+    }
     if (req.url === '/fhir/metadata' && req.headers.authorization === 'Bearer test-fhir-token') {
+      assert.equal(req.method, 'GET')
+      metadataRequests++
+
       beforeMetadata?.()
       return json({
         resourceType: 'CapabilityStatement', fhirVersion: '4.0.1',
@@ -213,6 +222,32 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   assert.equal(initial.recipient.name, 'Synthetic receiving clinic')
   assert.equal(JSON.stringify(initial).includes(env.FHIR_EXCHANGE_TOKEN), false)
   const recipient = initial.recipient.key
+  const runPreflight = promisify(execFile)
+  const preflight = (args = [], overrides = {}) => runPreflight(process.execPath, ['src/fhir-preflight.js', ...args], {
+    env: { ...env, NODE_EXTRA_CA_CERTS: certPath, ...overrides }
+  })
+  const inspected = JSON.parse((await preflight()).stdout)
+  assert.equal(inspected.receiverKey, recipient)
+  assert.equal(inspected.identifierSystem, appOrigin + '/fhir/referrals')
+  assert.equal(inspected.metadata, 'unchecked')
+  assert.equal(JSON.stringify(inspected).includes(env.FHIR_EXCHANGE_TOKEN), false)
+  assert.equal(metadataRequests, 0)
+  await assert.rejects(preflight(['--metadata', '--expect-receiver', recipient], {
+    FHIR_EXCHANGE_RECIPIENT: 'Different clinic'
+  }), error => error.stdout === '' && error.stderr.includes('receiver_identity_changed'))
+  assert.equal(metadataRequests, 0)
+  await assert.rejects(preflight(['--metadata'], {
+    FHIR_EXCHANGE_BASE_URL: issuer + '/redirect'
+  }), error => error.stdout === '' && error.stderr.includes('exchange_recipient_unavailable'))
+  assert.equal(metadataRequests, 0)
+  await assert.rejects(preflight(['--metadata']), error =>
+    error.stdout === '' && error.stderr.includes('exchange_incompatible'))
+  conditionalSupported = true
+  const checked = JSON.parse((await preflight(['--metadata', '--expect-receiver', recipient])).stdout)
+  assert.deepEqual(checked, { ...inspected, metadata: 'conditional_create_advertised' })
+  assert.equal(metadataRequests, 2)
+  assert.equal(outbound.length, 0)
+  conditionalSupported = false
   const send = { action: 'send', recipient, version: 1, confirm: true }
   assert.equal((await api(path, cookie, send, 409)).error, 'exchange_consent_required')
   const grant = { action: 'grant', recipient, version: 0, confirm: true }

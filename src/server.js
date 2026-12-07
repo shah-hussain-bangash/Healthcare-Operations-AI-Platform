@@ -43,7 +43,7 @@ const publicAssets = new Map([
   ['/capabilities.json', ['capabilities.json', 'application/json']]
 ])
 
-function publicOrigin(input, demo) {
+export function publicOrigin(input, demo) {
   const url = new URL(input)
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   if (url.href !== url.origin + '/' || url.username || url.password ||

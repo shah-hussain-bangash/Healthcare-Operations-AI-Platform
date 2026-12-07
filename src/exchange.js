@@ -128,7 +128,7 @@ export function changeConsent(db, user, id, config, input) {
   })
 }
 
-async function verifyConditionalCreate(target) {
+export async function verifyConditionalCreate(target) {
   if (target.demo) return
   let statement
   try {

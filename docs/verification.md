@@ -89,3 +89,9 @@ All 19 application tests passed. The synthetic HTTPS fixture reported 6 ms for a
 The drill captured a checkpoint while the receiver held the referral and CareOps had no confirmation. CareOps recorded confirmation later. After reversing to the checkpoint, the local delivery again appeared unconfirmed. The app rejected prior patient and reviewer cookies and the pending OIDC flow. Post-checkpoint account disables were reapplied before restart. The appointment and message were present. Withdrawn consent blocked retry. Following fresh consent, a conditional retry returned the original receipt, and the fixture still held exactly one receiver record.
 
 The CLI regression confirms that an existing destination, corrupt source, or leftover journal prevents publishing a recovered file. No primary database or external receiver was used. [Recovery runbook](deployment.md#rehearse-recovery-in-isolated-state)
+
+## FHIR receiver preflight
+
+The local HTTPS fixture verified that the preflight calculates the same receiver key as CareOps, inspects configuration without a network request, refuses an unexpected receiver key before contacting it, refuses a redirect, rejects incompatible metadata, and accepts FHIR R4 metadata advertising conditional ServiceRequest creation. No ServiceRequest was posted during preflight. The existing exchange and recovery steps then exercised actual conditional delivery and retry against the fixture. All 19 tests passed.
+
+Profile mapping, real token scope, recipient behaviour, and operational acceptance remain pending for an approved staging receiver. [Staging checklist](deployment.md#receiver-preflight-and-acceptance)
