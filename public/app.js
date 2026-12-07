@@ -592,22 +592,40 @@ async function openCapability(id) {
     </div>`)
 }
 
+function activityRecords(headings, rows, lead, emptyMessage) {
+  if (!rows.length) return `<p class="empty">${t(emptyMessage)}</p>`
+  return `<div class="activity-records">
+    <div class="table-scroll"><table><thead><tr>
+      ${headings.map(key => `<th scope="col">${t(key)}</th>`).join('')}
+    </tr></thead><tbody>${rows.map(cells =>
+      `<tr>${cells.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <ul class="activity-list" role="list">${rows.map(cells => `<li>
+      <strong class="activity-title">${cells[lead]}</strong>
+      <dl>${cells.map((cell, index) => index === lead || headings[index] === 'action' ? ''
+        : `<div><dt>${t(headings[index])}</dt><dd>${cell}</dd></div>`).join('')}</dl>
+      ${headings.at(-1) === 'action' ? `<div>${cells.at(-1)}</div>` : ''}
+    </li>`).join('')}</ul>
+  </div>`
+}
+
 async function auditView() {
   const query = auditBefore ? '?before=' + auditBefore : ''
   const { rows, next } = await request('/api/audit' + query)
+  const records = rows.map(row => {
+    const id = row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident
+    return [
+      escape(t(row.action)),
+      `<bdi>${escape(row.actor)}</bdi>`,
+      id ? `<bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi>` : row.service ? escape(t(row.service)) : '—',
+      `<time class="muted" datetime="${escape(row.occurred)}">${date(row.occurred)}</time>`
+    ]
+  })
   return `<p class="page-intro">${t('auditIntro')}</p><section class="card">
-    ${rows.length ? `<div class="table-scroll"><table><thead><tr>
-      ${['event', 'actor', 'reference', 'time'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
-      </tr></thead><tbody>${rows.map(row => `<tr>
-        <td>${escape(t(row.action))}</td><td>${escape(row.actor)}</td>
-        <td class="ref"><bdi>${row.referral || row.complaint || row.incident || row.correctiveAction || row.auditSample
-          ? '#' + escape((row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident).slice(0, 8).toUpperCase())
-          : row.service ? escape(t(row.service)) : '—'}</bdi></td>
-        <td class="muted">${date(row.occurred)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('noEvents')}</p>`}
-      <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
+    ${activityRecords(['event', 'actor', 'reference', 'time'], records, 0, 'noEvents')}
+    <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
       <span>${t('page')} ${number(auditTrail.length + 1)}</span>
       ${button('next', 'secondary', `data-page="next" data-before="${next ?? ''}" ${next ? '' : 'disabled'}`)}</div>
-    </section>`
+  </section>`
 }
 
 const schedule = scheduling({ t, escape, date, appointmentZone, number, button, option, request, modal, commit, notify, render,
@@ -835,19 +853,22 @@ async function exchangeView() {
   if (exchangeFilters.status !== status) exchangeFilters = { status, page: 1 }
   const result = await request('/api/exchange?' + new URLSearchParams(exchangeFilters))
   if (!result.enabled) return `<p class="page-intro">${t('exchange_unavailable')}</p>`
+  const records = result.rows.map(row => {
+    const reference = '#' + escape(row.referral.slice(0, 8).toUpperCase())
+    return [
+      `<bdi class="ref">${reference}</bdi>`, t(row.service), badge(row.status), number(row.attempts),
+      `<time class="muted" datetime="${escape(row.updated)}">${date(row.updated)}</time>`,
+      button('view', 'secondary', `data-referral-exchange="${escape(row.referral)}" aria-label="${t('view')} ${reference}"`)
+    ]
+  })
   return `<p class="page-intro">${t('exchangeIntro')}</p><section class="card">
-    <form id="exchange-filters" class="filters catalog-filters">
+    <form id="exchange-filters" class="filters exchange-filters">
       <label>${t('deliveryLabel')}<select name="status">
         ${option('', t('allStatuses'), exchangeFilters.status)}
         ${['sending', 'retryable', 'rejected', 'delivered'].map(key => option(key, t(key), exchangeFilters.status)).join('')}
-      </select></label><button type="submit" class="button secondary">${t('search')}</button>
+      </select></label><button type="submit" class="button secondary">${t('applyFilters')}</button>
     </form>
-    ${result.rows.length ? `<div class="table-scroll"><table><thead><tr>
-      ${['reference', 'service', 'deliveryLabel', 'attemptsLabel', 'updated', 'action'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
-      </tr></thead><tbody>${result.rows.map(row => `<tr><td><bdi class="ref">#${escape(row.referral.slice(0, 8).toUpperCase())}</bdi></td>
-        <td>${t(row.service)}</td><td>${badge(row.status)}</td><td>${number(row.attempts)}</td><td>${date(row.updated)}</td>
-        <td>${button('view', 'text', `data-referral-exchange="${escape(row.referral)}" aria-label="${t('view')} #${escape(row.referral.slice(0, 8).toUpperCase())}"`)}</td>
-      </tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('exchangeEmpty')}</p>`}
+    ${activityRecords(['reference', 'service', 'deliveryLabel', 'attemptsLabel', 'updated', 'action'], records, 1, 'exchangeEmpty')}
     ${pager(exchangeFilters.page, result.hasNext)}
     </section>`
 }
@@ -1043,6 +1064,7 @@ function updatePage(route, control) {
     else auditBefore = auditTrail.pop()
   }
   render()
+  document.querySelector('#main')?.focus()
 }
 
 async function render() {
