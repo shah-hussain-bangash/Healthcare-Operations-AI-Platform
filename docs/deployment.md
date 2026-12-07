@@ -32,18 +32,20 @@ The service list, workflow transitions, and approval roles cover the included re
 
 ## Rehearse recovery in isolated state
 
-Use Node's SQLite online backup API to copy the running database to a new path. Keep the primary process and state untouched during a rehearsal.
+Use Node 24 and a private, existing destination directory on a filesystem that supports hard links. Run the drill using an isolated synthetic database.
 
 ```sh
-node --input-type=module -e '
-  import { backup, DatabaseSync } from "node:sqlite";
-  const [source, target] = process.argv.slice(1);
-  const database = new DatabaseSync(source, { readOnly: true });
-  try { await backup(database, target); } finally { database.close(); }
-' /path/to/synthetic.sqlite /path/to/new-snapshot.sqlite
+node src/recovery.js backup /path/to/synthetic.sqlite /private/backup/checkpoint.sqlite
+node src/recovery.js restore /private/backup/checkpoint.sqlite /private/restore/recovered.sqlite
 ```
 
-Open the snapshot independently, run SQLite integrity and foreign-key checks, and verify known referrals, appointments, messages, consent, delivery state and audit history. The HTTPS fixture suite compares these tables against an independent read-only copy of an active synthetic SQLite database. It measures neither disaster recovery time nor off-host retention. Protect snapshots as full copies of the data, including session state. For an operational restore, plan session revocation, receiver reconciliation, storage and key access, and a controlled cutover.
+The backup command opens the source read-only and uses SQLite's online backup API. SQLite may use WAL and shared-memory companion files beside the source. Both commands check integrity and foreign keys, then publish a standalone file. They refuse to replace an existing destination or use one with leftover SQLite companion files. Keep the destination private and encrypt both artifacts. The backup includes the database contents, including session state. Restore clears application sessions and pending OIDC flows from the new copy. Identity-provider sessions are managed separately.
+
+1. Keep restored state isolated until you reconcile changes after the backup. Compare with trusted identity, privacy, and receiver records. Replay account disables and consent changes before returning access or enabling dispatch. Leave dispatch disabled if current consent cannot be established.
+2. Start the recovered database under the corresponding application mode. Use the same canonical application origin, facility and receiver configuration for any approved FHIR reconciliation. Compare known referrals, appointments, messages, consents, deliveries and audit events. Confirm old application cookies and pending sign-in flows are rejected.
+3. Review unconfirmed delivery with the recipient before retrying. An approved retry requires current consent and uses the same business identifier. Reconcile outcomes that were written after the restored checkpoint before considering cutover.
+
+The local drill recovered a synthetic checkpoint that preceded a delivery confirmation and account disables. The disables were replayed before restart. The restored copy preserved its booking, message and withdrawn consent. After a fresh grant, the HTTPS fixture returned the existing receiver record on retry. Off-host encryption, retention, restore timing at operational scale and approved receiver behaviour require separate validation. [Observed results](verification.md#sqlite-recovery-follow-up)
 
 A replicated datastore becomes a design requirement if multiple active writers, recovery across hosts, automated failover, or write load beyond the single local SQLite instance become necessary. Validate migration and restore behavior under the target load before changing topology.
 

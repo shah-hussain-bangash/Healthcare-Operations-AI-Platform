@@ -10,6 +10,7 @@ import { getCACertificates, setDefaultCACertificates } from 'node:tls'
 import { test } from 'node:test'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { buildServer } from '../src/server.js'
+import { recoverDatabase } from '../src/recovery.js'
 
 const appOrigin = 'https://portal.example.org'
 const clientId = 'careops-test'
@@ -25,7 +26,7 @@ function basicCredentials(header = '') {
 async function listen(server, t) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => new Promise(resolve => server.close(resolve)))
+  t.after(() => server.listening ? new Promise(resolve => server.close(resolve)) : undefined)
   return server.address().port
 }
 
@@ -124,9 +125,12 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
     FHIR_EXCHANGE_RECIPIENT: 'Synthetic receiving clinic', FHIR_EXCHANGE_TOKEN: 'test-fhir-token',
     PATIENT_IDENTIFIER: 'SYNTHETIC-PATIENT'
   }
-  const provision = (...args) => execFileSync(process.execPath, ['src/provision.js', ...args], { env, stdio: 'ignore' })
+  const provisionAt = (database, ...args) => execFileSync(process.execPath, ['src/provision.js', ...args],
+    { env: { ...env, DB_PATH: database }, stdio: 'ignore' })
+  const provision = (...args) => provisionAt(env.DB_PATH, ...args)
   provision('facility', 'central', 'Central Clinic', 'https://example.org/ids')
   provision('user', 'central', 'reviewer', 'staff-subject', 'Example Reviewer')
+  provision('user', 'central', 'reviewer', 'recovery-subject', 'Recovery Reviewer')
   provision('user', 'central', 'patient', 'patient-subject', 'Example Patient')
   execFileSync(process.execPath, ['src/provision.js', 'user', 'central', 'patient', 'second-patient-subject', 'Second Patient'],
     { env: { ...env, PATIENT_IDENTIFIER: 'SECOND-SYNTHETIC-PATIENT' }, stdio: 'ignore' })
@@ -134,7 +138,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   provision('facility', 'outside', 'Other Clinic', 'https://outside.example.org/ids')
   provision('user', 'outside', 'reviewer', 'outside-subject', 'Other Reviewer')
   const server = await buildServer(env)
-  const base = 'http://127.0.0.1:' + await listen(server, t)
+  let base = 'http://127.0.0.1:' + await listen(server, t)
 
   async function begin(code, subject, brokenSignature = false) {
     const start = await fetch(base + '/auth/start', { method: 'POST', headers: { Origin: appOrigin }, redirect: 'manual' })
@@ -271,6 +275,12 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   assert.deepEqual((await api('/operations', cookie)).exchange, { retryable: 1, rejected: 0 })
   await api(path, cookie, send, 409)
   assert.equal(outbound.length, 1)
+  // Capture a live rollback point after the receiver has accepted the first delivery.
+  const abandonedLogin = await begin('restore-abandoned-login', 'staff-subject')
+  const checkpoint = join(dir, 'checkpoint.sqlite')
+  const started = performance.now()
+  await recoverDatabase('backup', env.DB_PATH, checkpoint)
+  t.diagnostic('Synthetic online checkpoint verified in ' + Math.round(performance.now() - started) + ' ms')
   await api(path, patientCookie, { ...grant, version: 2 })
   const sent = await api(path, cookie, { ...send, version: 3 })
   assert.equal(sent.state, 'delivered')
@@ -323,4 +333,39 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   }
   provision('disable', 'staff-subject')
   assert.equal((await fetch(base + '/api/referrals', { headers: cookie })).status, 401)
+  provision('disable', 'second-patient-subject')
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+
+  const recoveredPath = join(dir, 'recovered.sqlite')
+  const restoreStarted = performance.now()
+  await recoverDatabase('restore', checkpoint, recoveredPath)
+  // Account disables after the checkpoint must be reapplied from trusted identity records.
+  provisionAt(recoveredPath, 'disable', 'second-patient-subject')
+  provisionAt(recoveredPath, 'disable', 'staff-subject')
+  base = 'http://127.0.0.1:' + await listen(await buildServer({ ...env, DB_PATH: recoveredPath }), t)
+  assert.equal((await fetch(base + '/healthz')).status, 200)
+  t.diagnostic('Synthetic restore, account replay, and healthy startup in ' + Math.round(performance.now() - restoreStarted) + ' ms')
+  await api(referral, cookie, undefined, 401)
+  await api(referral, patientCookie, undefined, 401)
+  assert.equal((await abandonedLogin()).headers.get('location'), '/signin?signin=expired')
+  const disabledLogin = await begin('restore-disabled-login', 'second-patient-subject')
+  assert.equal((await disabledLogin()).headers.get('location'), '/signin?signin=access')
+
+  const recoveredPatient = await signIn('patient-subject')
+  const recoveredReviewer = await signIn('recovery-subject')
+  assert.deepEqual((await api(referral, recoveredPatient)).appointment, { starts: future.toISOString() })
+  assert.equal((await api(referral + '/messages', recoveredPatient)).rows[0].text, message.text)
+  const restoredExchange = await api(path, recoveredPatient)
+  assert.equal(restoredExchange.consent.state, 'withdrawn')
+  assert.equal(restoredExchange.delivery.state, 'retryable')
+  assert.equal(restoredExchange.delivery.attempts, 1)
+  assert.equal((await api(path, recoveredReviewer, { ...send, version: 2 }, 409)).error, 'exchange_consent_required')
+  assert.equal(outbound.length, 2)
+  await api(path, recoveredPatient, { ...grant, version: 2 })
+  const reconciled = await api(path, recoveredReviewer, { ...send, version: 3 })
+  assert.equal(reconciled.state, 'delivered')
+  assert.equal(reconciled.receipt, 'received-1')
+  assert.equal(resources.size, 1)
+  assert.equal(outbound.length, 3)
+  assert.deepEqual(outbound[2], outbound[0])
 })

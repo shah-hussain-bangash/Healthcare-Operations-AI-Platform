@@ -77,3 +77,15 @@ docker build -t careops-review .
 docker save careops-review -o careops-review.tar
 trivy image --input careops-review.tar --scanners vuln
 ```
+
+## SQLite recovery follow-up
+
+```sh
+node --test test/identity.test.js test/recovery.test.js
+```
+
+All 19 application tests passed. The synthetic HTTPS fixture reported 6 ms for an online checkpoint and 122 ms for restore, identity replay and healthy startup on one local run. These are timings for the synthetic database on this machine.
+
+The drill captured a checkpoint while the receiver held the referral and CareOps had no confirmation. CareOps recorded confirmation later. After reversing to the checkpoint, the local delivery again appeared unconfirmed. The app rejected prior patient and reviewer cookies and the pending OIDC flow. Post-checkpoint account disables were reapplied before restart. The appointment and message were present. Withdrawn consent blocked retry. Following fresh consent, a conditional retry returned the original receipt, and the fixture still held exactly one receiver record.
+
+The CLI regression confirms that an existing destination, corrupt source, or leftover journal prevents publishing a recovered file. No primary database or external receiver was used. [Recovery runbook](deployment.md#rehearse-recovery-in-isolated-state)
