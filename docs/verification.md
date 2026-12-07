@@ -1,6 +1,6 @@
 # CareOps verification
 
-Observed on 7 December 2026 with synthetic data. The audit baseline is [d4256a2](https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/commit/d4256a2a070de312da5eeb5c87e2cdeb233a7797). The screenshots and runtime results use application revision [30eaf19](https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/commit/30eaf19d4992a63968f6c66cf04ed0afd0b397b3). Later evidence-only commits preserve that runtime source.
+Observed on 7 December 2026 with synthetic data. The audit baseline is [d4256a2](https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/commit/d4256a2a070de312da5eeb5c87e2cdeb233a7797). The screenshots and initial test results use application revision [30eaf19](https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/commit/30eaf19d4992a63968f6c66cf04ed0afd0b397b3). The packaging follow-up is documented below.
 
 ## Before and after
 
@@ -31,7 +31,7 @@ See the [baseline audit](evidence/baseline.jsonl), [candidate audit](evidence/ca
 | Workflow API regression | Exercises appointment conflicts, waitlists, service discovery, messaging, inbox, incidents, complaints, corrective actions, quality evidence, audit and export boundaries |
 | SQLite backup/restore | Online snapshot of active synthetic WAL database. Reopened read-only with integrity and foreign-key checks. Referrals, appointments, messages, consent, deliveries and audit rows matched |
 | npm dependency audit | Zero npm advisories reported for the lockfile |
-| Container | Built with the cloud CA supplied through the Dockerfile's existing build secret. Health check returned 200 as UID 1000. OS and bundled-tool findings remain in the [image scan](evidence/container-scan.json) |
+| Container | Built with the cloud CA supplied through the Dockerfile's existing build secret. Health check returned 200 as UID 1000. The original image had OS and bundled-tool findings. [Original scan](evidence/container-scan.json) |
 
 The first dependency install needed a writable npm cache. The local container initially failed npm certificate verification and succeeded with the documented CA option. A repeated browser run on a previously used demo database exhausted seeded Cardiology slots. The final scenario used fresh in-memory demo state, where each of the four journeys had a free slot. The OIDC suite emits validation errors for its deliberate negative callback cases.
 
@@ -58,3 +58,22 @@ node scripts/browser-evidence.mjs http://localhost:3020 ./tmp-evidence journey
 ```
 
 The optional model path additionally verifies source links and the required review checkbox when the demo starts with the [local model settings](ai-evaluation.md). The [readiness register](readiness.md) records independent validation still needed.
+
+## Container hardening follow-up
+
+The Dockerfile now separates the dependency build from a digest-pinned Debian 13 Distroless Node runtime. The final image runs as UID and GID 1000 and excludes the shell, npm, and the build CA secret.
+
+| Linux amd64 image | Critical | High | Medium | Low | Unknown | Local image size |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original Debian 12 | 1 | 42 | 121 | 99 | 10 | 234 MB |
+| Hardened Debian 13 | 0 | 0 | 30 | 14 | 0 | 156 MB |
+
+Both scans used Trivy 0.69.3 and the vulnerability database updated 7 December 2026 at 07:04 UTC. Counts are package findings. The hardened scan listed no fixed versions for its remaining findings. These measurements cover the packaged runtime and the database snapshot used for the scan. [Original image](evidence/container-scan.json) · [Hardened image](evidence/container-scan-distroless.json)
+
+CI now exercises the packaged entrypoint as UID 1000 on a read-only filesystem with an isolated SQLite mount and an overridden port. The local build passed that check, and a second local test replaced the container over a disposable named volume and verified that a synthetic referral persisted. The image's configured health check also reached healthy on the overridden port. All 18 application tests passed. The local build used the documented private CA option.
+
+```sh
+docker build -t careops-review .
+docker save careops-review -o careops-review.tar
+trivy image --input careops-review.tar --scanners vuln
+```

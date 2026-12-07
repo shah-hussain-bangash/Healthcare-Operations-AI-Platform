@@ -12,6 +12,8 @@ Supply a canonical HTTPS `APP_ORIGIN` equivalent to the browser's origin. For a 
 
 If your build network uses a private certificate authority for npm, pass its CA bundle with `docker build --secret id=npm_ca,src=/path/to/ca-bundle.pem -t careops .`. The build uses this bundle during dependency installation.
 
+The image builds dependencies with Node 24 and ships on the Debian 13 Distroless Node runtime. Both base images are pinned by digest. The runtime starts Node directly and uses UID and GID 1000. Run host maintenance with Node 24, or pass the script directly to the container entrypoint. For example, use `docker run --rm <deployment-config-and-volume-options> careops src/provision.js disable OIDC_SUBJECT` in an approved admin session. The final image ships without npm or a shell. Refresh the pinned bases and rescan the built runtime before release. [Container verification](verification.md#container-hardening-follow-up)
+
 Run a single replica. Use a persistent local filesystem with encryption at rest and permissions restricted to the application service identity. For Docker, initialize the mounted data directory so UID 1000 can write to it. SQLite WAL keeps live changes in companion files. Use SQLite's online backup interface or stop the app cleanly before taking a consistent snapshot. Encrypt backups, test restoring them, and monitor disk usage and WAL growth.
 
 The database is initialized on first start. Keep a verified backup before upgrading application code. App-level audit events are append-only in SQLite and exclude referral free text. Store protected audit copies outside the app database when independent retention or tamper resistance is required. Set a retention and residency policy for the database, its backups, and exported files.
