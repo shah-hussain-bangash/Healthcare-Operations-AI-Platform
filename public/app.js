@@ -23,6 +23,9 @@ const symbols = {
 }
 const session = { user: null, demo: false }
 let lang = localStorage.getItem('careops-language') === 'ar' ? 'ar' : 'en'
+const textSizes = { standard: 'textSizeStandard', large: 'textSizeLarge', extra: 'textSizeExtra' }
+const savedTextSize = localStorage.getItem('careops-text-size')
+let textSize = Object.hasOwn(textSizes, savedTextSize) ? savedTextSize : 'standard'
 let renderId = 0
 let toastTimer
 let catalogCache
@@ -105,8 +108,14 @@ function brand() {
   return `<div class="brand"><span class="mark" aria-hidden="true"></span><span><strong>CareOps</strong><small>${t('brandLine')}</small></span></div>`
 }
 
-function language() {
-  return `<button type="button" data-language class="button language" aria-label="${lang === 'ar' ? 'English' : 'العربية'}" lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button>`
+function displaySettings() {
+  return `<div class="display-settings">
+    <label class="text-size-control">${t('textSize')}
+      <select data-text-size-select>${Object.entries(textSizes).map(([size, label]) => option(size, t(label), textSize)).join('')}</select>
+    </label>
+    <button type="button" data-language class="button language" aria-label="${lang === 'ar' ? 'English' : 'العربية'}"
+      lang="${lang === 'ar' ? 'en' : 'ar'}">${lang === 'ar' ? 'English' : 'العربية'}</button>
+  </div>`
 }
 
 function signInPhoto(patientWorkspace) {
@@ -132,7 +141,7 @@ function signIn() {
   app.innerHTML = `
     <div class="sign-layout">
       <main class="sign-panel" id="main" tabindex="-1">
-        <header class="sign-header">${brand()}${language()}</header>
+        <header class="sign-header">${brand()}${displaySettings()}</header>
         <div class="sign-copy">
           ${session.demo ? `<span class="demo-pill sign-demo"><i></i>${t('demo')}</span>` : ''}
           <h1>${t('workspaceSignIn')}</h1>
@@ -289,7 +298,7 @@ function shell(route) {
       <div class="workspace">
         <header class="topbar">
           <div class="location"><span class="facility-icon" aria-hidden="true">✚</span><strong>${escape(facilityLabel())}</strong></div>
-          <div class="header-actions">${session.demo ? `<span class="demo-pill" title="${t('synthetic')}"><i></i>${t('demo')}</span>` : ''}${language()}</div>
+          <div class="header-actions">${session.demo ? `<span class="demo-pill" title="${t('synthetic')}"><i></i>${t('demo')}</span>` : ''}${displaySettings()}</div>
         </header>
         <main class="content" id="main" tabindex="-1">
           <div class="page-title"><div><h1>${t(title)}</h1></div>
@@ -305,7 +314,7 @@ function shell(route) {
 
 function table(rows, filters = null, selected = null) {
   if (!rows.length) return `<p class="empty">${t('empty')}</p>`
-  return `<div class="table-scroll"><table><thead><tr>
+  return `<div class="table-scroll"><table${filters ? '' : ' class="recent-referrals-table"'}><thead><tr>
       ${['reference', 'service', 'status', 'updated'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
       ${session.user.role === 'auditor' ? '' : `<th scope="col">${t('action')}</th>`}
     </tr></thead><tbody>${rows.map(row => `<tr${row.id === selected ? ' class="selected-referral"' : ''}>
@@ -1009,6 +1018,7 @@ async function render() {
   const frame = ++renderId
   document.documentElement.lang = lang
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
+  document.documentElement.dataset.textSize = textSize
   document.querySelector('#skip').textContent = t('skip')
   if (!session.user) return signIn()
   if (location.pathname === '/signin') history.replaceState(null, '', '/' + location.hash)
@@ -1059,6 +1069,14 @@ async function render() {
     await openReferral(panel.dataset.referralPanel, panel)
   }
 }
+
+app.addEventListener('change', event => {
+  const control = event.target
+  if (!control.matches('[data-text-size-select]') || !Object.hasOwn(textSizes, control.value)) return
+  textSize = control.value
+  document.documentElement.dataset.textSize = textSize
+  localStorage.setItem('careops-text-size', textSize)
+})
 
 app.addEventListener('click', async event => {
   if (event.target.closest('[data-close-modal]')) document.querySelector('#dialog')?.close()
