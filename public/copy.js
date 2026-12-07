@@ -1,4 +1,5 @@
 export const en = {
+  textSize: 'Text size', textSizeStandard: 'Standard', textSizeLarge: 'Large', textSizeExtra: 'Extra large',
   chooseWorkspace: 'Open a demo workspace', staffWorkspace: 'Staff workspace', workspaceMenu: 'Menu',
   demoDataExplanation: 'The demo uses sample accounts and synthetic healthcare data.',
   organizationAccount: 'Use the account provided by your healthcare organization.',
@@ -335,6 +336,7 @@ export const en = {
 }
 
 export const ar = {
+  textSize: 'حجم النص', textSizeStandard: 'عادي', textSizeLarge: 'كبير', textSizeExtra: 'كبير جدًا',
   chooseWorkspace: 'افتح مساحة عمل تجريبية', staffWorkspace: 'مساحة عمل الموظفين', workspaceMenu: 'القائمة',
   demoDataExplanation: 'يستخدم العرض التوضيحي حسابات تجريبية وبيانات صحية اصطناعية.',
   organizationAccount: 'استخدم الحساب الذي توفره لك مؤسستك الصحية.',
