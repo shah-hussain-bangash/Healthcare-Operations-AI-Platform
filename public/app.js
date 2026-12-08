@@ -717,6 +717,14 @@ function patientNextStep(actions, appointment) {
   </section>`
 }
 
+function appointmentUnread(row) {
+  if (!row?.unreadReplies) return ''
+  return `<span class="badge submitted" data-appointment-unread="${escape(row.id)}">${number(row.unreadReplies)} · ${t('unreadReplies')}</span>
+    ${button('markRepliesRead', 'text', `data-read-replies="${escape(row.referral)}"
+      data-appointment="${escape(row.id)}" data-through="${escape(row.unreadThrough)}"
+      aria-label="${t('markRepliesRead')} · ${escape(date(row.starts))}"`)}`
+}
+
 function nextAppointmentCard(next, schedule) {
   return `<section class="card next-appointment">
     <div class="card-head"><h2>${t('nextAppointment')}</h2></div>
@@ -727,6 +735,7 @@ function nextAppointmentCard(next, schedule) {
       <div class="schedule-actions">
         <a class="button secondary" href="#appointments">${t('appointments')}</a>
         ${next ? button('appointmentMessages', 'secondary', `data-referral-messages="${escape(next.referral)}" data-appointment="${escape(next.id)}"`) : ''}
+        ${appointmentUnread(next)}
       </div>
     </div>
   </section>`
@@ -985,7 +994,7 @@ async function auditView() {
   </section>`
 }
 
-const schedule = scheduling({ t, escape, date, appointmentZone, number, button, option, request, modal, commit, notify, render,
+const schedule = scheduling({ t, escape, date, appointmentZone, appointmentUnread, number, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
   request, modal, commit, notify, render, patient,
@@ -1724,15 +1733,16 @@ app.addEventListener('click', async event => {
       await claimReferral(control)
     } else if (control.dataset.readReplies) {
       const frame = renderId
-      const { readReplies: referral, through } = control.dataset
+      const { readReplies: referral, through, appointment } = control.dataset
       control.disabled = true
       try {
-        await request('/api/inbox', { action: 'read_replies', referral, through: Number(through) })
+        await request('/api/inbox', { action: 'read_replies', referral, through: Number(through), appointment })
         if (renderId === frame) {
           await render()
           if (renderId === frame + 1) {
             const buttons = document.querySelectorAll(`[data-referral-messages="${CSS.escape(referral)}"]`)
-            const nextFocus = Array.from(buttons).find(button => button.getClientRects().length) ?? document.querySelector('#main')
+            const nextFocus = Array.from(buttons).find(button =>
+              (!appointment || button.dataset.appointment === appointment) && button.getClientRects().length) ?? document.querySelector('#main')
             nextFocus?.focus({ preventScroll: true })
           }
         }

@@ -324,6 +324,8 @@ async function journey(lang, width, height) {
 
   await signIn('patient')
   await go('appointments', bookingMessage)
+  const bookingBadge = `${small ? '.schedule-list' : '.table-scroll'} [data-appointment-unread="${appointmentId}"]`
+  await visible(bookingBadge)
   await openDialog(bookingMessage, appointmentContext)
   assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(message)})`))
   assert.equal(await page(`document.querySelectorAll('.message-list [data-message-appointment="${appointmentId}"]').length`), 2)
@@ -342,6 +344,9 @@ async function journey(lang, width, height) {
   await click(markReplies)
   await wait(`document.querySelector('#all-conversations [aria-current="page"]')?.hash === '#conversations?status=unread' &&
     !document.querySelector(${quote(markReplies)})`)
+  await go('appointments', bookingMessage)
+  assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
+  await go('conversations', '#all-conversations')
   await click('#all-conversations a[href="#conversations?status=replied"]')
   const filtered = `#all-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await visible(filtered)

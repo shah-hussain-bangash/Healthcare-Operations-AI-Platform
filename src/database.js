@@ -198,6 +198,11 @@ export function openDatabase(path, mode) {
       if (!auditColumns.includes('incident')) db.exec('ALTER TABLE audit ADD COLUMN incident TEXT')
       if (!auditColumns.includes('corrective_action')) db.exec('ALTER TABLE audit ADD COLUMN corrective_action TEXT')
       if (!auditColumns.includes('audit_sample')) db.exec('ALTER TABLE audit ADD COLUMN audit_sample TEXT')
+      const messageContextColumns = db.prepare('PRAGMA table_info(referral_message_appointments)').all()
+      if (!messageContextColumns.some(column => column.name === 'audit_event')) {
+        db.exec('ALTER TABLE referral_message_appointments ADD COLUMN audit_event INTEGER REFERENCES audit(id)')
+      }
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS appointment_message_audit ON referral_message_appointments(audit_event)')
       const complaintColumns = db.prepare('PRAGMA table_info(complaints)').all().map(column => column.name)
       if (!complaintColumns.includes('channel')) db.exec("ALTER TABLE complaints ADD COLUMN channel TEXT NOT NULL DEFAULT 'portal'")
       if (!complaintColumns.includes('language')) db.exec("ALTER TABLE complaints ADD COLUMN language TEXT NOT NULL DEFAULT 'unknown'")
@@ -215,9 +220,9 @@ export function openDatabase(path, mode) {
 }
 
 export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null, correctiveAction = null, auditSample = null) {
-  db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident,corrective_action,audit_sample)
+  return db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident,corrective_action,audit_sample)
     VALUES(?,?,?,?,?,?,?,?,?,?)`)
-    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident, correctiveAction, auditSample)
+    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident, correctiveAction, auditSample).lastInsertRowid
 }
 
 export function seedDemo(db) {

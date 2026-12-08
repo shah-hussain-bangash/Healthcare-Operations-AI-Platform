@@ -958,6 +958,26 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await call(generalQueue, reviewer)).json.rows.find(row => row.id === first).appointmentQuestion, 0)
   assert.equal((await call(messages, reviewer)).json.pendingAppointment, undefined)
   assert.equal((await call(messages + selected, patient)).json.latestSender, 'careTeam')
+
+  const bookingSummary = async id => (await call(appointments, patient)).json.rows.find(row => row.id === id)
+  const unreadBooking = await bookingSummary(appointment.id)
+  assert.equal(unreadBooking.unreadReplies, 1)
+  assert.equal((await bookingSummary(move.id)).unreadReplies, undefined)
+  await post(messages, reviewer, { id: randomUUID(), text: 'A later answer for the original booking', appointment: appointment.id }, 201)
+  await post(messages, reviewer, { id: randomUUID(), text: 'An answer for the rescheduled booking', appointment: move.id }, 201)
+  const markBookingRead = { action: 'read_replies', referral: first, appointment: appointment.id, through: unreadBooking.unreadThrough }
+  await post('/api/inbox', other, markBookingRead, 403)
+  await post('/api/inbox', { cookie: await login('patient', 'harbor') }, markBookingRead, 404)
+  await post('/api/inbox', patient, { ...markBookingRead, appointment: competing.id }, 404)
+  await post('/api/inbox', patient, markBookingRead)
+  assert.equal((await bookingSummary(appointment.id)).unreadReplies, 1)
+  assert.equal((await bookingSummary(move.id)).unreadReplies, 1)
+  const conversations = (await call('/api/conversations?status=unread', patient)).json.rows
+  assert.equal(conversations.find(row => row.id === first).unreadReplies, 2)
+  const rescheduled = await bookingSummary(move.id)
+  await post('/api/inbox', patient, { action: 'read', id: 'audit:' + rescheduled.unreadThrough })
+  assert.equal((await bookingSummary(move.id)).unreadReplies, undefined)
+  assert.equal((await bookingSummary(appointment.id)).unreadReplies, 1)
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {

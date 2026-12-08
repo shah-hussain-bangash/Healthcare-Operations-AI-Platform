@@ -87,6 +87,18 @@ export function patientConversations(db, user, query) {
   return { rows: rows.slice(0, size), page, status, hasNext: rows.length > size && page < 10000 }
 }
 
+export function appointmentUnreadReplies(db, user, appointments) {
+  allow(user, 'patient')
+  if (!appointments.length) return new Map()
+  const rows = db.prepare(activity + `SELECT context.appointment,COUNT(*) AS unreadReplies,MAX(auditId) AS unreadThrough
+    FROM inbox JOIN referral_message_appointments context ON context.audit_event=inbox.auditId
+    WHERE kind='referral_message_sent' AND hasRead=0
+      AND context.appointment IN (${appointments.map(() => '?').join(',')})
+    GROUP BY context.appointment`)
+    .all(...activityScope(user, { appointmentReminders: false }, Date.now()), ...appointments)
+  return new Map(rows.map(({ appointment, ...summary }) => [appointment, summary]))
+}
+
 export function updateInbox(db, user, input) {
   allow(user, 'patient')
   if (input.action === 'preferences') {
@@ -100,7 +112,8 @@ export function updateInbox(db, user, input) {
       (input.action === 'read' && (typeof input.id !== 'string' || input.id.length > 60)) ||
       (input.action === 'read_replies' && (
         typeof input.referral !== 'string' || !referralId.test(input.referral) ||
-        !Number.isSafeInteger(input.through) || input.through < 1))) {
+        !Number.isSafeInteger(input.through) || input.through < 1 ||
+        (input.appointment !== undefined && (typeof input.appointment !== 'string' || !referralId.test(input.appointment)))))) {
     throw new HttpError(400, 'invalid_input')
   }
 
@@ -114,10 +127,16 @@ export function updateInbox(db, user, input) {
       db.prepare('INSERT OR IGNORE INTO patient_inbox_reads VALUES(?,?,?)').run(user.id, found.id, readAt)
     } else if (input.action === 'read_replies') {
       findReferral(db, user, input.referral)
+      const booking = input.appointment
+      if (booking && !db.prepare('SELECT 1 FROM appointments WHERE id=? AND referral=?').get(booking, input.referral)) {
+        throw new HttpError(404, 'not_found')
+      }
+      const bookingFilter = booking ? `AND EXISTS (SELECT 1 FROM referral_message_appointments context
+        WHERE context.audit_event=inbox.auditId AND context.appointment=?)` : ''
       // Use the latest event shown in the list so arrivals after rendering stay unread.
       db.prepare(activity + `INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox
-        WHERE hasRead=0 AND referral=? AND kind='referral_message_sent' AND auditId<=?`)
-        .run(...scope, user.id, readAt, input.referral, input.through)
+        WHERE hasRead=0 AND referral=? AND kind='referral_message_sent' AND auditId<=? ${bookingFilter}`)
+        .run(...scope, user.id, readAt, input.referral, input.through, ...(booking ? [booking] : []))
     } else {
       db.prepare(activity + 'INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox WHERE hasRead=0')
         .run(...scope, user.id, readAt)

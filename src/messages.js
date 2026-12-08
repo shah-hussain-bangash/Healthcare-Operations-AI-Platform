@@ -79,10 +79,11 @@ export function sendMessage(db, user, referral, input) {
     }
     db.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
       .run(input.id, referral, user.id, message, new Date().toISOString())
+    const event = audit(db, user, 'referral_message_sent', referral)
     if (appointment !== undefined) {
-      db.prepare('INSERT INTO referral_message_appointments(message,appointment) VALUES(?,?)').run(input.id, appointment)
+      db.prepare('INSERT INTO referral_message_appointments(message,appointment,audit_event) VALUES(?,?,?)')
+        .run(input.id, appointment, event)
     }
-    audit(db, user, 'referral_message_sent', referral)
     return { id: input.id }
   })
 }

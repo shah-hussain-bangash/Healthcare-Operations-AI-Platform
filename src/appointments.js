@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { audit, services, transaction } from './database.js'
+import { appointmentUnreadReplies } from './inbox.js'
 import { allow, HttpError, referralId } from './referrals.js'
 
 const staff = ['coordinator', 'reviewer']
@@ -47,7 +48,12 @@ export function listAppointments(db, user, query) {
     ORDER BY CASE WHEN a.status='scheduled' AND s.starts>? THEN s.starts END ASC NULLS LAST,
       s.starts DESC, a.id LIMIT ? OFFSET ?`)
     .all(user.facility, ...patient, now(), pageSize + 1, page(query))
-  return result(rows)
+  const list = result(rows)
+  if (patient.length) {
+    const unread = appointmentUnreadReplies(db, user, list.rows.map(row => row.id))
+    list.rows = list.rows.map(row => ({ ...row, ...unread.get(row.id) }))
+  }
+  return list
 }
 
 export function schedulingSnapshot(db, user) {
