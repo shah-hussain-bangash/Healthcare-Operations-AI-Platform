@@ -1,4 +1,9 @@
 export const en = {
+  referralTiming: 'Referral turnaround',
+  referralTimingDescription: 'Medians use the selected receipt dates and referrals with the required recorded events.',
+  median_firstReview: 'Median time to first decision',
+  median_approvalToBooking: 'Median approval to first booking',
+  referralsMeasured: 'Referrals measured', noTimingSamples: 'No recorded samples', underOneMinute: 'Under 1 min',
   referralAging: 'Referral aging',
   referralAgingDescription: 'Referrals currently awaiting review, grouped by days since receipt. Dates use UTC.',
   aging_recent: '0–2 days', aging_midweek: '3–6 days', aging_older: '7 days or more',
@@ -360,6 +365,11 @@ export const en = {
 }
 
 export const ar = {
+  referralTiming: 'زمن إنجاز الإحالات',
+  referralTimingDescription: 'تُحسب القيم الوسيطة للإحالات المستلمة ضمن التواريخ المحددة والتي تتوفر لها الأحداث المسجلة اللازمة.',
+  median_firstReview: 'الزمن الوسيط حتى أول قرار',
+  median_approvalToBooking: 'الزمن الوسيط من الموافقة حتى أول حجز',
+  referralsMeasured: 'الإحالات المشمولة', noTimingSamples: 'لا توجد عينات مسجلة', underOneMinute: 'أقل من دقيقة',
   referralAging: 'عمر الإحالات',
   referralAgingDescription: 'الإحالات التي تنتظر المراجعة حاليًا، مجمّعة حسب عدد الأيام منذ الاستلام بالتوقيت العالمي المنسق.',
   aging_recent: '٠–٢ يوم', aging_midweek: '٣–٦ أيام', aging_older: '٧ أيام فأكثر',

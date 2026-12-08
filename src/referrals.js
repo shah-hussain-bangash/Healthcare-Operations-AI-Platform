@@ -89,6 +89,47 @@ function addReceivedRange(constraints, parameters, { from, through }) {
   if (through) { constraints.push('r.created <= ?'); parameters.push(`${through}T23:59:59.999Z`) }
 }
 
+function referralTiming(db, facility, range) {
+  const constraints = ['r.facility=?']
+  const parameters = [facility]
+  addReceivedRange(constraints, parameters, range)
+  const rows = db.prepare(`
+    WITH milestones AS MATERIALIZED (
+      SELECT r.id,r.facility,r.created,
+        (SELECT a.occurred FROM audit a WHERE a.referral=r.id AND a.facility=r.facility
+          AND a.action IN ('information_requested','referral_approved') AND a.occurred>=r.created
+          ORDER BY a.occurred,a.id LIMIT 1) AS firstReview,
+        (SELECT a.id FROM audit a WHERE a.referral=r.id AND a.facility=r.facility
+          AND a.action='referral_approved' AND a.occurred>=r.created
+          ORDER BY a.occurred,a.id LIMIT 1) AS approvalId
+      FROM referrals r WHERE ${constraints.join(' AND ')}
+    ), measurements AS (
+      SELECT 'firstReview' AS metric, unixepoch(firstReview,'subsec')-unixepoch(created,'subsec') AS seconds
+      FROM milestones WHERE firstReview IS NOT NULL
+      UNION ALL
+      SELECT 'approvalToBooking',
+        (SELECT unixepoch(b.occurred,'subsec') FROM audit b WHERE b.referral=m.id AND b.facility=m.facility
+          AND b.action='appointment_booked' AND b.occurred>=a.occurred AND b.id>a.id
+          ORDER BY b.occurred,b.id LIMIT 1)-unixepoch(a.occurred,'subsec')
+      FROM milestones m JOIN audit a ON a.id=m.approvalId
+    ), ranked AS (
+      SELECT metric,seconds,
+        ROW_NUMBER() OVER (PARTITION BY metric ORDER BY seconds) AS position,
+        COUNT(*) OVER (PARTITION BY metric) AS samples
+      FROM measurements WHERE seconds>=0
+    )
+    SELECT metric,COUNT(*) AS samples,
+      AVG(CASE WHEN position IN ((samples+1)/2,(samples+2)/2) THEN seconds END) AS medianSeconds
+    FROM ranked GROUP BY metric`).all(...parameters)
+
+  const timing = {
+    firstReview: { samples: 0, medianSeconds: null },
+    approvalToBooking: { samples: 0, medianSeconds: null }
+  }
+  for (const { metric, samples, medianSeconds } of rows) timing[metric] = { samples, medianSeconds }
+  return timing
+}
+
 export function referralAging(db, user, query) {
   allow(user, ...careStaff)
   const { from, through } = receivedRange(query)
@@ -115,11 +156,12 @@ export function referralAging(db, user, query) {
     ['midweek', utcDay(-6), utcDay(-3)],
     ['older', '', utcDay(-7)]
   ]
-  return { buckets: windows.map(([key, start, finish]) => {
+  const buckets = windows.map(([key, start, finish]) => {
     const receivedFrom = from > start ? from : start
     const receivedThrough = end < finish ? end : finish
     return { key, count: counts.get(key) ?? 0, receivedFrom, receivedThrough }
-  }) }
+  })
+  return { buckets, timing: referralTiming(db, user.facility, { from, through: end }) }
 }
 
 export function queue(db, user, query) {

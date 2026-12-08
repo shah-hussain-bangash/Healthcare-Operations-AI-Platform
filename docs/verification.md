@@ -125,3 +125,16 @@ Open the staff overview and find **Referral aging**. It shows the facility's ref
 The API fixture checked both ends of the age bands, exclusion of already approved referrals and referrals waiting for more information, invalid dates, role access, and facility isolation. For each nonempty band, the returned referral IDs matched the linked queue in order. All 21 application tests passed.
 
 Chromium exercised applying and clearing the date filter and opening the matching queue in English and Arabic at desktop and mobile widths. The four synthetic end-to-end journeys also passed. [Referral aging screenshot](evidence/after/en-staff-referral-aging.jpg)
+
+### Referral turnaround
+
+The staff overview calculates two facility-scoped medians from recorded events. Both measures use the same inclusive UTC receipt-date filter as the aging panel.
+
+| Measure | Start | End |
+| --- | --- | --- |
+| Time to first decision | Referral received | First recorded request for more information or approval |
+| Approval to first booking | First recorded approval | First recorded booking after that approval |
+
+The booking measure uses when the booking was made. Appointment start time, subsequent bookings, and reschedules do not contribute additional samples. The panel displays sample counts and an empty state for cohorts with no qualifying events. Referrals missing either event needed for a measure are excluded from that measure.
+
+The API fixture checks odd and even sample counts, date filtering, facility scope, passive views, pre-approval bookings, and rebooking. All 22 application tests passed. Browser checks verified that the two sample counts populate after the synthetic journey and show zero for an empty receipt window in English and Arabic. The screenshot contains synthetic decisions recorded at the same time as receipt, which contribute zero minutes. [Referral turnaround screenshot](evidence/after/en-staff-referral-turnaround.jpg)

@@ -164,6 +164,63 @@ test('referral aging groups UTC receipt dates and links to the same facility-sco
   }
 })
 
+test('referral turnaround calculates medians from recorded decisions and first bookings', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T01:00:00Z') })
+  const directory = mkdtempSync(join(tmpdir(), 'careops-turnaround-test-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = join(directory, 'demo.sqlite')
+  const { call, login } = await demoClient(t, path)
+  const patient = { cookie: await login('patient') }
+  const reviewer = { cookie: await login('reviewer') }
+  const outside = { cookie: await login('reviewer', 'harbor') }
+  const db = openDatabase(path, 'demo')
+  t.after(() => db.close())
+  db.prepare("UPDATE referrals SET created='2020-01-01T00:00:00.000Z'").run()
+  async function trackedReferral(created) {
+    const id = randomUUID()
+    await call('/api/referrals', { ...patient, data: { id, service: 'cardiology', reason: 'Synthetic timing check' }, expected: 201 })
+    db.prepare('UPDATE referrals SET created=? WHERE id=?').run(created, id)
+    return id
+  }
+  const first = await trackedReferral('2026-12-06T08:00:00.000Z')
+  const second = await trackedReferral('2026-12-07T08:00:00.000Z')
+  const third = await trackedReferral('2026-12-07T12:00:00.000Z')
+  const fourth = await trackedReferral('2026-12-07T13:00:00.000Z')
+  const event = db.prepare('INSERT INTO audit(facility,actor,action,referral,occurred) VALUES(?,?,?,?,?)')
+  const recorded = (id, action, at, facility = 'meridian') =>
+    event.run(facility, 'synthetic-actor', action, id, at + ':00.000Z')
+
+  recorded(first, 'referral_viewed', '2026-12-06T08:01')
+  recorded(first, 'information_requested', '2026-12-06T08:20')
+  recorded(first, 'referral_approved', '2026-12-06T09:00')
+  recorded(first, 'appointment_booked', '2026-12-06T10:00')
+  recorded(first, 'appointment_booked', '2026-12-06T12:00')
+  recorded(first, 'appointment_rescheduled', '2026-12-06T13:00')
+  recorded(second, 'information_requested', '2026-12-07T07:59')
+  recorded(second, 'information_requested', '2026-12-07T08:01', 'harbor')
+  recorded(second, 'appointment_booked', '2026-12-07T08:40')
+  recorded(second, 'referral_approved', '2026-12-07T08:40')
+  recorded(second, 'appointment_booked', '2026-12-07T09:40', 'harbor')
+  recorded(second, 'appointment_booked', '2026-12-07T11:40')
+  recorded(third, 'information_requested', '2026-12-07T12:10')
+  recorded(fourth, 'referral_viewed', '2026-12-07T13:01')
+  recorded(fourth, 'appointment_booked', '2026-12-07T15:00')
+
+  const endpoint = '/api/referrals/aging?receivedFrom=2026-12-06&receivedThrough=2026-12-07'
+  assert.deepEqual((await call(endpoint, reviewer)).json.timing, {
+    firstReview: { samples: 3, medianSeconds: 1200 },
+    approvalToBooking: { samples: 2, medianSeconds: 7200 }
+  })
+  assert.deepEqual((await call(endpoint.replace('receivedFrom=2026-12-06', 'receivedFrom=2026-12-07'), reviewer)).json.timing, {
+    firstReview: { samples: 2, medianSeconds: 1500 },
+    approvalToBooking: { samples: 1, medianSeconds: 10800 }
+  })
+  assert.deepEqual((await call(endpoint, outside)).json.timing, {
+    firstReview: { samples: 0, medianSeconds: null },
+    approvalToBooking: { samples: 0, medianSeconds: null }
+  })
+})
+
 test('audit reference filters retain facility scope and paginate matching events', async t => {
   const { call, login } = await demoClient(t)
   const patient = { cookie: await login('patient') }

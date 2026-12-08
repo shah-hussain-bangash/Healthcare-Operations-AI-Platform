@@ -541,3 +541,15 @@ dialog h2:focus { outline: none; }
 .aging-buckets a:hover { background: #d9f0ea; }
 .aging-buckets strong { margin-inline-start: auto; font-size: 1.3rem; color: var(--accent); }
 :root[dir="rtl"] .aging-buckets .line-icon { transform: scaleX(-1); }
+
+.timing-metrics {
+  border-block-start: 1px solid var(--line);
+  padding: .85rem var(--panel-pad) var(--panel-pad);
+}
+.timing-metrics > p { margin-block: .25rem .65rem; }
+.timing-metrics dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .65rem; margin: 0; }
+.timing-metrics dl > div { padding: .7rem .8rem; background: var(--soft); border: 1px solid var(--line); border-radius: var(--control-radius); }
+.timing-metrics dt { font-weight: 650; }
+.timing-metrics dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; margin: .25rem 0 0; }
+.timing-metrics dd strong { font-size: 1.2rem; color: var(--accent); }
+.timing-metrics dd > span { font-size: .875rem; }

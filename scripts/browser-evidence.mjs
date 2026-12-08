@@ -140,6 +140,8 @@ async function screens(lang, width, height) {
     await fill('#aging-filters [name=receivedThrough]', '2000-01-01')
     await submit('#aging-filters')
     await wait("location.hash.includes('receivedThrough=2000-01-01') && document.querySelector('.aging-panel .empty')")
+    assert.ok(await page(`Array.from(document.querySelectorAll('[data-timing-samples]')).every(
+      sample => sample.textContent === new Intl.NumberFormat(document.documentElement.lang).format(0))`))
     await click('#aging-filters a[href="#overview"]')
     await wait("location.hash === '#overview' && document.querySelector('.aging-buckets a')")
     const receivingDates = await page("document.querySelector('.aging-buckets a').hash")
@@ -340,6 +342,14 @@ async function journey(lang, width, height) {
   assert.ok(await page(`Array.from(${query(activity)}.querySelectorAll('.ref')).every(el => el.textContent.includes(${shortRef}))`))
   await click('#audit-filters a[href="#audit"]')
   await wait("location.hash === '#audit' && document.querySelector('#view[aria-busy=false] #audit-filters [name=size]')?.value === '10'")
+  await go('overview', '[data-timing="approvalToBooking"] [data-timing-samples]')
+  for (const measure of ['firstReview', 'approvalToBooking']) {
+    assert.ok(await page(`(() => {
+      const sample = document.querySelector('[data-timing="${measure}"] [data-timing-samples]');
+      return sample && sample.textContent !== new Intl.NumberFormat(document.documentElement.lang).format(0);
+    })()`))
+  }
+  await checkpoint(label + '-referral-turnaround', lang === 'en' && !small, '.timing-metrics')
   await go('queue?q=00000000-0000-0000-0000-000000000000', '.queue-results .empty')
   await checkpoint(label + '-journey-empty')
   if (small) {

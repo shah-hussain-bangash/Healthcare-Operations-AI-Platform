@@ -416,6 +416,26 @@ function receivedDateInputs({ receivedFrom, receivedThrough }) {
     <label>${t('receivedThrough')}<input type="date" name="receivedThrough" value="${escape(receivedThrough)}"></label>`
 }
 
+function timingMetrics(timing) {
+  const duration = seconds => {
+    if (seconds === null) return t('noTimingSamples')
+    if (seconds > 0 && seconds < 60) return t('underOneMinute')
+    const unit = seconds >= 86400 ? 'day' : seconds >= 3600 ? 'hour' : 'minute'
+    const scale = { day: 86400, hour: 3600, minute: 60 }
+    return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 1 })
+      .format(seconds / scale[unit])
+  }
+  return `<section class="timing-metrics" aria-labelledby="timing-title">
+    <h3 id="timing-title">${t('referralTiming')}</h3>
+    <p class="muted">${t('referralTimingDescription')}</p>
+    <dl>${Object.entries(timing).map(([key, metric]) => `<div data-timing="${key}">
+      <dt>${t('median_' + key)}</dt>
+      <dd><strong>${duration(metric.medianSeconds)}</strong>
+        <span class="muted">${t('referralsMeasured')} <span data-timing-samples>${number(metric.samples)}</span></span></dd>
+    </div>`).join('')}</dl>
+  </section>`
+}
+
 function agingPanel(result, filters) {
   const buckets = result.buckets ?? []
   const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0)
@@ -435,6 +455,7 @@ function agingPanel(result, filters) {
       const target = queueHash({ status: 'submitted', sort: 'receivedOldest', receivedFrom: bucket.receivedFrom, receivedThrough: bucket.receivedThrough })
       return `<li>${bucket.count ? `<a href="#${escape(target)}">${label}${icon('arrow')}</a>` : `<div>${label}</div>`}</li>`
     }).join('')}</ul>` : ''}
+    ${result.timing ? timingMetrics(result.timing) : ''}
   </section>`
 }
 
