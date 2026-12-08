@@ -160,3 +160,7 @@ A synthetic two-hour target showed one overdue reply on the dashboard. Opening t
 In **Messages awaiting a reply** or **Overdue patient replies**, use **Claim** to take an unassigned referral. The queue refreshes and focuses the Reply button when the claimed referral is still visible. A claim preserves the manual escalation flag and records the assignment in the audit log.
 
 The application test exercises simultaneous claims, safe retries, cross-facility access, a disabled previous owner, and stale queue entries that no longer need a reply. The browser journey exercises claiming before responding in English and Arabic.
+
+### My overdue replies
+
+In **Staff dashboard → Work queues**, **My overdue replies** opens the overdue queue filtered to the signed-in staff member and ordered by earliest deadline. The dashboard count and queue use the same ownership and deadline conditions. The application test checks that a claim adds an overdue referral, reassignment moves it to the new owner's queue, and replying removes it. Referrals with time remaining and referrals owned by other staff are excluded.

@@ -93,10 +93,12 @@ export function referralOwnershipCounts(db, user) {
 
 export function replyQueueCounts(db, user, responseHours) {
   allow(user, ...careStaff)
+  const cutoff = responseCutoff(responseHours)
   return db.prepare(`SELECT COUNT(*) AS waitingForReply,
-    COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies
-    FROM referrals r ${latestMessageJoin} ${unansweredMessageJoin}
-    WHERE r.facility=? AND latest.author=r.patient`).get(responseCutoff(responseHours), user.facility)
+    COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies,
+    COUNT(CASE WHEN first_pending.created<=? AND ${ownershipFilter.mine} THEN 1 END) AS myOverdueReplies
+    FROM referrals r ${ownershipJoin} ${latestMessageJoin} ${unansweredMessageJoin}
+    WHERE r.facility=? AND latest.author=r.patient`).get(cutoff, cutoff, user.id, user.facility)
 }
 
 function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {

@@ -320,6 +320,10 @@ async function journey(lang, width, height) {
 
   await signIn('reviewer')
   await go('overview', '.operations-center a[href="#queue?attention=reply&sort=oldest"]')
+  await click('.operations-center a[href="#queue?ownership=mine&attention=overdue&sort=oldest"]')
+  await wait("location.hash.includes('ownership=mine&attention=overdue') && document.querySelector('#view[aria-busy=false] .empty') !== null")
+  assert.equal(await page("document.querySelector('#queue-filters [name=ownership]').value"), 'mine')
+  await go('overview', '.operations-center a[href="#queue?attention=overdue&sort=oldest"]')
   await click('.operations-center a[href="#queue?attention=overdue&sort=oldest"]')
   await wait("location.hash.includes('attention=overdue') && document.querySelector('#view[aria-busy=false] .empty') !== null")
   await go('overview', '.operations-center a[href="#queue?attention=reply&sort=oldest"]')

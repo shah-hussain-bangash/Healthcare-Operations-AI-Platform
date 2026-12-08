@@ -966,8 +966,8 @@ test('reply deadlines use the first unanswered message and stay within the facil
   t.after(() => rmSync(dir, { force: true, recursive: true }))
   const file = join(dir, 'demo.sqlite')
   const { call, login } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2' })
-  const [patient, reviewer, auditor, outside] = await Promise.all([
-    login('patient'), login('reviewer'), login('auditor'), login('reviewer', 'harbor')
+  const [patient, reviewer, coordinator, auditor, outside] = await Promise.all([
+    login('patient'), login('reviewer'), login('coordinator'), login('auditor'), login('reviewer', 'harbor')
   ].map(async cookie => ({ cookie: await cookie })))
 
   const start = Date.now()
@@ -991,6 +991,7 @@ test('reply deadlines use the first unanswered message and stay within the facil
   await send(overdue, patient, 160)
   await send(overdue, patient, 10)
   await send(onTime, patient, 60)
+  await call('/api/referrals/' + onTime + '/ownership', { ...reviewer, data: { action: 'claim', version: 0 } })
 
   const query = '/api/referrals?sort=oldest&attention='
   const pending = (await call(query + 'reply', reviewer)).json
@@ -1002,18 +1003,35 @@ test('reply deadlines use the first unanswered message and stay within the facil
   assert.deepEqual((await call(query + 'overdue', reviewer)).json.rows.map(row => row.id), [overdue])
   assert.deepEqual((await call(query + 'overdue&ownership=mine', reviewer)).json.rows, [])
   const counts = async actor => {
-    const { waitingForReply, overdueReplies } = (await call('/api/operations', actor)).json
-    return { waitingForReply, overdueReplies }
+    const { waitingForReply, overdueReplies, myOverdueReplies } = (await call('/api/operations', actor)).json
+    return { waitingForReply, overdueReplies, myOverdueReplies }
   }
-  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 1 })
-  assert.deepEqual(await counts(outside), { waitingForReply: 0, overdueReplies: 0 })
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 1, myOverdueReplies: 0 })
+  assert.deepEqual(await counts(outside), { waitingForReply: 0, overdueReplies: 0, myOverdueReplies: 0 })
   assert.deepEqual((await call(query + 'overdue', outside)).json.rows, [])
   await call(query + 'overdue', { ...patient, expected: 403 })
   await call(query + 'overdue', { ...auditor, expected: 403 })
+  await call('/api/referrals/' + overdue + '/ownership', { ...reviewer, data: { action: 'claim', version: 0 } })
+  const myOverdue = query + 'overdue&ownership=mine'
+  assert.equal((await counts(reviewer)).myOverdueReplies, 1)
+  assert.deepEqual((await call(myOverdue, reviewer)).json.rows.map(row => row.id), [overdue])
+  assert.equal((await counts(coordinator)).myOverdueReplies, 0)
+  assert.deepEqual((await call(myOverdue, coordinator)).json.rows, [])
+
+  const detail = (await call('/api/referrals/' + overdue, reviewer)).json
+  const assignee = detail.eligibleStaff.find(row => row.role === 'coordinator')
+  await call('/api/referrals/' + overdue + '/ownership', { ...reviewer,
+    data: { assignee: assignee.id, escalated: false, version: detail.ownership.version } })
+  assert.equal((await counts(reviewer)).myOverdueReplies, 0)
+  assert.deepEqual((await call(myOverdue, reviewer)).json.rows, [])
+  assert.equal((await counts(coordinator)).myOverdueReplies, 1)
+  assert.deepEqual((await call(myOverdue, coordinator)).json.rows.map(row => row.id), [overdue])
   await send(overdue, reviewer, 10)
-  assert.deepEqual(await counts(reviewer), { waitingForReply: 1, overdueReplies: 0 })
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 1, overdueReplies: 0, myOverdueReplies: 0 })
+  assert.equal((await counts(coordinator)).myOverdueReplies, 0)
+  assert.deepEqual((await call(myOverdue, coordinator)).json.rows, [])
   await send(overdue, patient, 10)
-  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 0 })
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 0, myOverdueReplies: 0 })
   const restarted = (await call(query + 'reply&q=' + overdue, reviewer)).json.rows[0]
   assert.equal(restarted.waitingSince, timestamp(10))
   assert.equal(restarted.replyDueAt, timestamp(-110))
