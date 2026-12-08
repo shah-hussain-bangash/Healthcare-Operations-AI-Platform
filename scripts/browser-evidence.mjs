@@ -313,7 +313,8 @@ async function journey(lang, width, height) {
   await visible(markReplies)
   await visible(`${unreadList} [data-unread-replies]`)
   await click(markReplies)
-  await visible('#all-conversations .empty')
+  await wait(`document.querySelector('#all-conversations [aria-current="page"]')?.hash === '#conversations?status=unread' &&
+    !document.querySelector(${quote(markReplies)})`)
   await click('#all-conversations a[href="#conversations?status=replied"]')
   const filtered = `#all-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await visible(filtered)
