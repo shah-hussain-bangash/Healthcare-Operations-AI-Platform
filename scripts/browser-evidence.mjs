@@ -305,7 +305,12 @@ async function journey(lang, width, height) {
   await signIn('patient')
   const conversation = `#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await go('overview', conversation)
-  await openDialog(conversation, '.message-list')
+  await click('#patient-conversations a[href="#conversations"]')
+  await visible('#all-conversations')
+  await click('#all-conversations a[href="#conversations?status=replied"]')
+  const filtered = `#all-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
+  await visible(filtered)
+  await openDialog(filtered, '.message-list')
   await visible('#dialog [data-latest-sender=careTeam]')
   assert.ok((await page("document.querySelector('.message-list').textContent")).includes(message))
   const followUp = lang === 'ar' ? 'أين يقع المدخل؟' : 'Where is the entrance?'
@@ -314,7 +319,13 @@ async function journey(lang, width, height) {
   await wait(`document.querySelector('.message-list')?.textContent.includes(${quote(followUp)})`)
   await visible('#dialog [data-latest-sender=patient]')
   await close()
-  await wait("!document.querySelector('#dialog').open && Boolean(document.querySelector('#patient-conversations [data-latest-sender=patient]'))")
+  await wait(`!document.querySelector('#dialog').open && !document.querySelector(${quote(filtered)})`)
+  await click('#all-conversations a[href="#conversations?status=waiting"]')
+  await visible(filtered)
+  await visible(`#all-conversations ${small ? '.activity-list' : '.table-scroll'} [data-latest-sender=patient]`)
+  await checkpoint(label + '-patient-conversations')
+  await go('overview', conversation)
+  await visible(`#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-latest-sender=patient]`)
   await checkpoint(label + '-patient-conversation-status')
   await openDialog(conversation, '.message-list')
   await click('#dialog [data-open]')

@@ -261,7 +261,7 @@ function sidebarNavigation(route) {
     ${schedules.length > 1 ? group('appointments', 'appointments', schedules)
       : item('appointments', 'appointments', 'appointments')}
     ${item('directory', patient() ? 'browseServices' : 'directory', 'directory')}
-    ${patient() ? item('inbox', 'inbox', 'inbox') + item('complaints', 'complaints', 'audit') : ''}
+    ${patient() ? item('inbox', 'inbox', 'inbox') + item('conversations', 'conversations', 'inbox') + item('complaints', 'complaints', 'audit') : ''}
     ${operationsStaff() ? group('qualityAndSafety', 'safety', safety) : ''}
     ${showAudit() ? item('audit', 'audit', 'audit') : ''}
     ${!patient() ? `<div class="nav-secondary">${item('capabilities', 'capabilities', 'capabilities')}</div>` : ''}`
@@ -729,19 +729,55 @@ function conversationStatus(sender) {
   return `<span class="badge ${sender === 'patient' ? 'needs_info' : 'submitted'}" data-latest-sender="${escape(sender)}">${t(key)}</span>`
 }
 
+function conversationRecords(rows, emptyMessage = 'messageEmpty') {
+  return activityRecords(['service', 'reference', 'lastMessage', 'status', 'action'], rows.map(row => {
+    const id = escape(row.id)
+    const reference = '#' + escape(row.id.slice(0, 8).toUpperCase())
+    return [escape(t(row.service)), `<bdi class="ref">${reference}</bdi>`,
+      `<time datetime="${escape(row.created)}">${date(row.created)}</time>`,
+      conversationStatus(row.sender),
+      button('openConversation', 'secondary', `data-referral-messages="${id}" aria-label="${t('openConversation')} ${reference}"`)]
+  }), 0, emptyMessage)
+}
+
 function recentConversations(rows) {
   if (!rows?.length) return ''
   return `<section class="card" aria-labelledby="recent-conversations-title">
-    <div class="card-head"><h2 id="recent-conversations-title">${t('recentConversations')}</h2></div>
-    ${activityRecords(['service', 'reference', 'lastMessage', 'status', 'action'], rows.map(row => {
-      const id = escape(row.id)
-      const reference = '#' + escape(row.id.slice(0, 8).toUpperCase())
-      return [escape(t(row.service)), `<bdi class="ref">${reference}</bdi>`,
-        `<time datetime="${escape(row.created)}">${date(row.created)}</time>`,
-        conversationStatus(row.sender),
-        button('openConversation', 'secondary', `data-referral-messages="${id}" aria-label="${t('openConversation')} ${reference}"`)]
-    }), 0, 'messageEmpty')}
+    <div class="card-head"><h2 id="recent-conversations-title">${t('recentConversations')}</h2>
+      <a class="button secondary" href="#conversations">${t('allConversations')}</a></div>
+    ${conversationRecords(rows)}
   </section>`
+}
+
+function conversationsURL(status, page = 1) {
+  const query = new URLSearchParams()
+  if (status) query.set('status', status)
+  if (page > 1) query.set('page', page)
+  return '#conversations' + (query.size ? '?' + query : '')
+}
+
+async function conversationResults(hash) {
+  const { rows, page, status, hasNext } = await request('/api/conversations?' + (hash.split('?')[1] ?? ''))
+  const pageLink = (label, destination, enabled) => enabled
+    ? `<a class="button secondary" href="${escape(conversationsURL(status, destination))}">${t(label)}</a>`
+    : button(label, 'secondary', 'disabled')
+  return `<nav class="queue-tabs" aria-label="${t('conversationFilter')}">${[
+    ['', 'allConversations'], ['waiting', 'waitingForCareTeamReply'], ['replied', 'latestMessageFromCareTeam']
+  ].map(([value, label]) =>
+    `<a href="${escape(conversationsURL(value))}"${value === status ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}</nav>
+    <section class="card">
+      ${conversationRecords(rows, 'noMatchingConversations')}
+      ${page > 1 || hasNext ? `<div class="pager">
+        ${pageLink('previous', page - 1, page > 1)}
+        <span>${t('page')} ${number(page)}</span>
+        ${pageLink('next', page + 1, hasNext)}
+      </div>` : ''}
+    </section>`
+}
+
+async function conversationsView() {
+  return `<p class="page-intro">${t('conversationsIntro')}</p>
+    <div id="all-conversations">${await conversationResults(location.hash)}</div>`
 }
 
 async function queueView() {
@@ -951,7 +987,7 @@ const auditSamples = clinicalAuditSamples({ t, escape, option, number, date, req
   frame: () => renderId })
 const quality = safetyQualityMeasures({ t, escape, number, request, go,
   percent: value => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(value) })
-const views = { inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: () => schedule.view('appointments'),
+const views = { conversations: conversationsView, inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: () => schedule.view('appointments'),
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
   complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view,
   auditSamples: auditSamples.view, qualityMeasures: quality.view }
@@ -1391,18 +1427,20 @@ async function openMissedReplyDetails(filters, page = 1) {
 }
 
 function refreshConversationsOnClose(dialog) {
-  const list = document.querySelector('#patient-conversations')
+  const list = document.querySelector('#patient-conversations, #all-conversations')
   if (!list || dialog.dataset.refreshConversations) return
+  const hash = location.hash
   dialog.dataset.refreshConversations = 'true'
   dialog.addEventListener('close', async () => {
     delete dialog.dataset.refreshConversations
     if (!list.isConnected || dialog.open) return
     const revision = dialog.dataset.revision
     try {
-      const { recentConversations: rows } = await request('/api/overview')
-      if (!list.isConnected || dialog.open || dialog.dataset.revision !== revision) return
+      const content = list.id === 'all-conversations' ? await conversationResults(hash)
+        : recentConversations((await request('/api/overview')).recentConversations)
+      if (!list.isConnected || hash !== location.hash || dialog.open || dialog.dataset.revision !== revision) return
       const focused = list.contains(document.activeElement) ? document.activeElement.dataset.referralMessages : null
-      list.innerHTML = recentConversations(rows)
+      list.innerHTML = content
       if (focused) {
         const buttons = list.querySelectorAll(`[data-referral-messages="${CSS.escape(focused)}"]`)
         const nextFocus = Array.from(buttons).find(button => button.getClientRects().length) ?? document.querySelector('#main')
@@ -1509,7 +1547,7 @@ async function render() {
   if (!session.user) return signIn()
   if (location.pathname === '/signin') history.replaceState(null, '', '/' + location.hash)
   let route = location.hash.slice(1).split('?')[0]
-  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (route === 'inbox' && !patient()) || (route === 'audit' && !showAudit()) ||
+  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (['inbox', 'conversations'].includes(route) && !patient()) || (route === 'audit' && !showAudit()) ||
       (['exchange', 'slots', 'incidents', 'correctiveActions'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff()) ||
       (route === 'complaints' && !canUseComplaints()) || (['incidentPatterns', 'auditSamples', 'qualityMeasures'].includes(route) && !clinicalReviewer())) {
     route = 'overview'

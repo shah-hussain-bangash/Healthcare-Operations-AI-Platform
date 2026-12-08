@@ -77,12 +77,30 @@ export function overview(db, user) {
   return { counts, byService, days }
 }
 
-export function patientRecentConversations(db, user) {
-  allow(user, 'patient')
+function patientConversationRows(db, user, status, limit, offset = 0) {
+  const senderFilter = status === 'waiting' ? ' AND latest.author=r.patient'
+    : status === 'replied' ? ' AND latest.author<>r.patient' : ''
   return db.prepare(`SELECT r.id,r.service,latest.created,
       CASE WHEN latest.author=r.patient THEN 'patient' ELSE 'careTeam' END AS sender
-    FROM referrals r ${latestMessageJoin} WHERE r.facility=? AND r.patient=?
-    ORDER BY latest.created DESC,latest.rowid DESC LIMIT 3`).all(user.facility, user.id)
+    FROM referrals r ${latestMessageJoin} WHERE r.facility=? AND r.patient=?${senderFilter}
+    ORDER BY latest.created DESC,latest.rowid DESC LIMIT ? OFFSET ?`).all(user.facility, user.id, limit, offset)
+}
+
+export function patientRecentConversations(db, user) {
+  allow(user, 'patient')
+  return patientConversationRows(db, user, '', 3)
+}
+
+export function patientConversations(db, user, query) {
+  allow(user, 'patient')
+  const status = query.get('status') ?? ''
+  const page = Number(query.get('page') ?? 1)
+  if (!['', 'waiting', 'replied'].includes(status) || !Number.isInteger(page) || page < 1 || page > 10000) {
+    throw new HttpError(400, 'invalid_filter')
+  }
+  const size = 12
+  const rows = patientConversationRows(db, user, status, size + 1, (page - 1) * size)
+  return { rows: rows.slice(0, size), page, status, hasNext: rows.length > size && page < 10000 }
 }
 
 export function oldestPendingReferrals(db, user) {

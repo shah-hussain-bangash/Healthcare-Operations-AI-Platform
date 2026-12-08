@@ -924,6 +924,13 @@ test('referral threads persist messages and restrict access to the patient and f
   const overviewRows = async actor => (await conversations(actor)).map(({ id, service, sender }) => ({ id, service, sender }))
   assert.deepEqual(await conversations(patient), [])
   assert.equal(await conversations(clinician), undefined)
+  const list = '/api/conversations'
+  const listConversations = async (actor, query = '') => (await call(list + query, actor)).json
+  assert.deepEqual(await listConversations(patient), { rows: [], page: 1, status: '', hasNext: false })
+  await call(list, { expected: 401 })
+  await call(list, { ...clinician, expected: 403 })
+  await call(list + '?status=other', { ...patient, expected: 400 })
+  await call(list + '?page=1.5', { ...patient, expected: 400 })
   await call('/api/referrals', { ...patient, data: { id: referral, service: 'general', reason: 'Synthetic follow-up' }, expected: 201 })
   await call(path, { ...outside, expected: 404 })
   await call(path, { ...auditor, expected: 403 })
@@ -964,6 +971,10 @@ test('referral threads persist messages and restrict access to the patient and f
   const thread = (await call(path, patient)).json
   assert.equal(thread.latestSender, 'careTeam')
   assert.deepEqual(await overviewRows(patient), [{ id: referral, service: 'general', sender: 'careTeam' }])
+  assert.deepEqual((await listConversations(patient, '?status=waiting')).rows, [])
+  const replied = await listConversations(patient, '?status=replied')
+  assert.deepEqual(replied.rows.map(row => row.id), [referral])
+  assert.deepEqual(Object.keys(replied.rows[0]).sort(), ['created', 'id', 'sender', 'service'])
   assert.deepEqual(thread.rows.map(({ text, sender }) => [text, sender]), [[answer.text, 'careTeam'], [question.text, 'patient']])
   assert.deepEqual((await call(path, coordinator)).json.rows, thread.rows)
   const events = (await call('/api/audit', auditor)).json.rows.filter(event => event.referral === referral)
@@ -982,7 +993,7 @@ test('referral threads persist messages and restrict access to the patient and f
     const addReferral = db.prepare(`INSERT INTO referrals(id,facility,patient,service,reason,status,updated,created)
       VALUES(?,'meridian',?,'general','Synthetic referral','submitted',?,?)`)
     const addMessage = db.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < 13; index++) {
       const id = randomUUID()
       addReferral.run(id, 'meridian-patient', timestamp, timestamp)
       addMessage.run(randomUUID(), id, 'meridian-patient', 'Synthetic message', timestamp)
@@ -995,6 +1006,14 @@ test('referral threads persist messages and restrict access to the patient and f
     addMessage.run(randomUUID(), other, 'other-patient', 'Synthetic private message', timestamp)
   } finally { db.close() }
   assert.deepEqual((await conversations(patient)).map(row => row.id), byRecency.slice(0, 3))
+  const firstPage = await listConversations(patient)
+  const secondPage = await listConversations(patient, '?status=waiting&page=2')
+  assert.equal(firstPage.hasNext, true)
+  assert.equal(secondPage.hasNext, false)
+  assert.deepEqual(firstPage.rows.map(row => row.id), byRecency.slice(0, 12))
+  assert.deepEqual(secondPage.rows.map(row => row.id), [...byRecency.slice(12), referral])
+  assert.deepEqual((await listConversations(outsidePatient)).rows, [])
+  assert.deepEqual((await listConversations(patient, '?status=replied')).rows, [])
 
 })
 

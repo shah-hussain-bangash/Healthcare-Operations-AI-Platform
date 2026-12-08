@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, patientRecentConversations, queue, referralAging, referralId, referralOwnershipCounts, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
+import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, patientConversations, patientRecentConversations, queue, referralAging, referralId, referralOwnershipCounts, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
 import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
@@ -256,6 +256,9 @@ export async function buildServer(env = process.env) {
           stats.recentConversations = patientRecentConversations(db, user)
         }
         return reply(res, 200, stats)
+      }
+      if (req.method === 'GET' && route === '/api/conversations') {
+        return reply(res, 200, patientConversations(db, user, url.searchParams))
       }
       if (req.method === 'GET' && route === '/api/operations') {
         return reply(res, 200, {
