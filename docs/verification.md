@@ -144,3 +144,9 @@ The API fixture checks odd and even sample counts, date filtering, facility scop
 All 24 application tests passed. The workflow tests exercise stale versions, cross-facility access, retained referral questions and answers, staff-only correction history, appointment overlaps, complaint intake and period comparisons, audit filters, and reassignment after an owner becomes unavailable.
 
 Four Chromium journeys passed in English and Arabic at desktop and mobile widths. They included directory search in both languages, staff access to the clarification history, event filters in the audit log, phone complaint intake and trend filters, and navigation to the corrective-action reassignment queue. The tests use synthetic records and a simulated receiving clinic.
+
+## Staff reply inbox
+
+From the staff overview, open **Messages awaiting a reply** under **Work queues**. The list is facility-scoped and uses the latest patient message time. Open the referral to assign its owner or reply directly from the list. The referral leaves the inbox after a reply and returns when the patient sends another message.
+
+The application test covers role and facility restrictions, ownership filters, duplicate sends, and replies composed against an older thread. The browser journey covers opening the inbox from the dashboard, assigning the referral, replying, and returning keyboard focus to the refreshed list.

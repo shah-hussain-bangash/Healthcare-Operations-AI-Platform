@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralAging, referralId, referralOwnershipCounts, submit, transition } from './referrals.js'
+import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralAging, referralId, referralOwnershipCounts, submit, transition, waitingForReplyCount } from './referrals.js'
 import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
@@ -252,6 +252,7 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, {
           pending: oldestPendingReferrals(db, user),
           ownership: referralOwnershipCounts(db, user),
+          waitingForReply: waitingForReplyCount(db, user),
           ...(user.role === 'reviewer' ? { unassignedCorrective: unassignedCorrectiveActions(db, user) } : {}),
           scheduling: schedulingSnapshot(db, user),
           exchange: exchangeExceptions(db, user, exchange)

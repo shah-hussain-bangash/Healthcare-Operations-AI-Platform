@@ -22,6 +22,11 @@ export function messageList(db, user, id, query) {
 
 export function sendMessage(db, user, referral, input) {
   allow(user, ...roles)
+  const { inReplyTo } = input
+  if (inReplyTo !== undefined) {
+    allow(user, 'coordinator', 'reviewer')
+    if (typeof inReplyTo !== 'string' || !referralId.test(inReplyTo)) throw new HttpError(400, 'invalid_input')
+  }
   if (typeof input.id !== 'string' || !referralId.test(input.id) ||
       typeof input.text !== 'string' || !input.text.trim() || input.text.length > 1500) {
     throw new HttpError(400, 'invalid_input')
@@ -35,6 +40,11 @@ export function sendMessage(db, user, referral, input) {
         throw new HttpError(409, 'message_conflict')
       }
       return { id: input.id }
+    }
+    if (inReplyTo !== undefined) {
+      const latest = db.prepare(`SELECT id FROM referral_messages WHERE referral=?
+        ORDER BY created DESC,rowid DESC LIMIT 1`).get(referral)
+      if (latest?.id !== inReplyTo) throw new HttpError(409, 'message_thread_changed')
     }
     db.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
       .run(input.id, referral, user.id, message, new Date().toISOString())

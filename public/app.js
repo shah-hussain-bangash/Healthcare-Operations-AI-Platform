@@ -215,12 +215,13 @@ function signIn() {
   })
 }
 
-function queueHash({ q = '', status = '', service = '', ownership = '', receivedFrom = '', receivedThrough = '', sort = 'newest', page = 1, referral = '' } = {}) {
+function queueHash({ q = '', status = '', service = '', ownership = '', attention = '', receivedFrom = '', receivedThrough = '', sort = 'newest', page = 1, referral = '' } = {}) {
   const query = new URLSearchParams()
   if (q) query.set('q', q)
   if (status) query.set('status', status)
   if (service) query.set('service', service)
   if (ownership) query.set('ownership', ownership)
+  if (attention) query.set('attention', attention)
   if (receivedFrom) query.set('receivedFrom', receivedFrom)
   if (receivedThrough) query.set('receivedThrough', receivedThrough)
   if (sort !== 'newest') query.set('sort', sort)
@@ -233,7 +234,7 @@ function currentQueueFilters() {
   const query = new URLSearchParams(location.hash.split('?')[1])
   return {
     q: query.get('q') ?? '', status: query.get('status') ?? '',
-    service: query.get('service') ?? '', ownership: query.get('ownership') ?? '',
+    service: query.get('service') ?? '', ownership: query.get('ownership') ?? '', attention: query.get('attention') ?? '',
     receivedFrom: query.get('receivedFrom') ?? '', receivedThrough: query.get('receivedThrough') ?? '', sort: query.get('sort') || 'newest', page: Number(query.get('page') ?? 1)
   }
 }
@@ -320,19 +321,24 @@ function shell(route) {
 
 
 function table(rows, filters = null, selected = null) {
-  if (!rows.length) return `<p class="empty">${t('empty')}</p>`
+  if (!rows.length) return `<p class="empty">${t(filters?.attention === 'reply' ? 'patientReplyQueueEmpty' : 'empty')}</p>`
   const reference = row => `<bdi class="ref" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>`
   const owner = row => operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
     ${row.escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</div>` : ''
-  const action = row => session.user.role === 'auditor' ? '' : filters
+  const details = row => session.user.role === 'auditor' ? '' : filters
     ? `<a class="button secondary" href="#${escape(queueHash({ ...filters, referral: row.id }))}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"
       ${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
     : button('view', 'secondary', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
+  const action = row => filters?.attention === 'reply'
+    ? `<div class="schedule-actions">${button('replyToPatient', 'primary', `data-referral-messages="${escape(row.id)}"
+      aria-label="${t('replyToPatient')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}${details(row)}</div>`
+    : details(row)
   const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
-  const dateLabel = showReceived ? 'receivedUtc' : 'updated'
+  const replyQueue = filters?.attention === 'reply'
+  const dateLabel = replyQueue ? 'lastPatientMessage' : showReceived ? 'receivedUtc' : 'updated'
   const timestamp = row => {
-    const value = showReceived ? row.created : row.updated
-    const display = showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
+    const value = replyQueue ? row.lastPatientMessage : showReceived ? row.created : row.updated
+    const display = !replyQueue && showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
     return `<time class="muted" datetime="${escape(value)}">${display}</time>`
   }
   return `<div class="referral-records"><div class="table-scroll"><table class="referrals-table"><thead><tr>
@@ -345,7 +351,7 @@ function table(rows, filters = null, selected = null) {
     <ul class="referral-list">${rows.map(row => `<li>
       <div class="referral-list-heading"><strong>${t(row.service)}</strong>${reference(row)}</div>
       <div>${badge(row.status)}${owner(row)}</div>
-      <div class="referral-list-footer"><span>${showReceived ? t(dateLabel) + ' · ' : ''}${timestamp(row)}</span>${action(row)}</div>
+      <div class="referral-list-footer"><span>${showReceived || replyQueue ? t(dateLabel) + ' · ' : ''}${timestamp(row)}</span>${action(row)}</div>
     </li>`).join('')}</ul></div>`
 }
 
@@ -359,7 +365,7 @@ function pager(page, hasNext) {
 
 function filtersBar(filters) {
   const tabs = [['', 'allStatuses'], ...statuses.map(status => [status, status])]
-  const filtered = filters.q || filters.service || filters.ownership || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
+  const filtered = filters.q || filters.service || filters.ownership || filters.attention || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
   return `<nav class="queue-tabs" aria-label="${t('status')}">${tabs.map(([status, label]) =>
     `<a href="#${escape(queueHash({ ...filters, status, page: 1 }))}"${filters.status === status ? ' aria-current="page"' : ''}>${referralStatus(label)}</a>`).join('')}</nav>
     <details class="queue-filter-box"${filtered ? ' open' : ''}>
@@ -372,12 +378,14 @@ function filtersBar(filters) {
       ${option('', t('allOwnership'), filters.ownership)}
       ${Object.entries(ownershipQueues).map(([value, label]) => option(value, t(label), filters.ownership)).join('')}
     </select></label>` : ''}
-    ${operationsStaff() ? receivedDateInputs(filters) : ''}
-    <label>${t('queueSort')}<select name="sort">${option('newest', t('newestUpdates'), filters.sort)}
-      ${option('oldest', t('oldestUpdates'), filters.sort)}
+    ${operationsStaff() ? `<label>${t('queueAttention')}<select name="attention">
+      ${option('', t('allAttention'), filters.attention)}
+      ${option('reply', t('patientReplyQueue'), filters.attention)}</select></label>${receivedDateInputs(filters)}` : ''}
+    <label>${t('queueSort')}<select name="sort">${option('newest', t(filters.attention === 'reply' ? 'newestMessages' : 'newestUpdates'), filters.sort)}
+      ${option('oldest', t(filters.attention === 'reply' ? 'oldestMessages' : 'oldestUpdates'), filters.sort)}
       ${operationsStaff() ? option('receivedOldest', t('oldestReceived'), filters.sort) : ''}</select></label>
     <div class="queue-filter-actions"><button class="button primary" type="submit">${t('applyFilters')}</button>
-      ${filters.q || filters.status || filters.service || filters.ownership || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
+      ${filters.q || filters.status || filters.service || filters.ownership || filters.attention || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
         ? `<a class="button text" href="#queue">${t('resetFilters')}</a>` : ''}</div>
   </form></details>`
 }
@@ -500,7 +508,7 @@ function operationsCenter(operations) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, exchange, ownership, scheduling, unassignedCorrective } = operations
+  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply } = operations
   const queueLink = (target, title, value) => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count">${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
@@ -519,6 +527,7 @@ function operationsCenter(operations) {
         <h3>${icon('queue')}${t('workQueues')}</h3>
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
+          ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
           ${Number.isInteger(unassignedCorrective)
             ? queueLink('correctiveActions?status=unassigned', t('unassignedCorrective'), unassignedCorrective) : ''}
           ${exchange ? ['retryable', 'rejected'].map(status =>
@@ -587,7 +596,7 @@ async function queueView() {
   const close = escape(queueHash(filters))
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">
     <div class="queue-results">
-      <p class="page-intro">${t(patient() ? 'myReferralsIntro' : 'queueIntro')}</p>
+      <p class="page-intro">${t(patient() ? 'myReferralsIntro' : filters.attention === 'reply' ? 'patientReplyQueueIntro' : 'queueIntro')}</p>
       <section class="card">${filtersBar(filters)}${table(rows, operationsStaff() ? filters : null, selected)}
         ${filters.page > 1 || hasNext ? pager(filters.page, hasNext) : ''}</section>
     </div>
@@ -1174,6 +1183,9 @@ async function openMessages(id, page = 1) {
   }
   if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
 
+  const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' &&
+    currentQueueFilters().attention === 'reply'
+  const replyTo = fromReplyQueue && page === 1 ? thread.rows[0]?.id : undefined
   modal('referralMessages', `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
     <p class="muted">${t('messageUse')}</p>
@@ -1185,20 +1197,28 @@ async function openMessages(id, page = 1) {
       ${button('previous', 'secondary', `data-thread-page="${page - 1}" ${page === 1 ? 'disabled' : ''}`)}
       ${button('next', 'secondary', `data-thread-page="${page + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
     </div>` : ''}
-    <form id="message-form" class="stack">
+    ${!fromReplyQueue || replyTo ? `<form id="message-form" class="stack">
       <label>${t('messageText')}<textarea name="text" required maxlength="1500" rows="4" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('sendMessage')}</button>
-    </form>
+    </form>` : ''}
     ${button('details', 'text', `data-open="${escape(id)}"`)}`)
   const messageId = crypto.randomUUID()
-  dialog.querySelector('#message-form').addEventListener('submit', event => {
+  dialog.querySelector('#message-form')?.addEventListener('submit', event => {
     event.preventDefault()
     const form = event.currentTarget
     const text = new FormData(form).get('text')
     commit(form, async () => {
-      await request('/api/referrals/' + id + '/messages', { id: messageId, text })
+      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo })
       try {
-        if (frame === renderId && dialog.open && form.isConnected) await openMessages(id)
+        if (frame === renderId && dialog.open && form.isConnected) {
+          const filters = currentQueueFilters()
+          if (fromReplyQueue) {
+            dialog.close()
+            history.replaceState(null, '', '#' + queueHash({ ...filters, page: 1 }))
+            await render()
+            if (renderId === frame + 1) document.querySelector('#main')?.focus()
+          } else await openMessages(id)
+        }
         notify(t('messageSent'))
       } catch (error) {
         showError(error)

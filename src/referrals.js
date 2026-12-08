@@ -32,6 +32,11 @@ const activeCareStaff = "active=1 AND role IN ('coordinator','reviewer')"
 const ownershipJoin = `LEFT JOIN referral_ownership o ON o.referral=r.id
   LEFT JOIN users owner ON owner.id=o.assignee AND owner.facility=r.facility
     AND owner.active=1 AND owner.role IN ('coordinator','reviewer')`
+// Match the thread's chronological ordering, including writes in the same millisecond.
+const latestMessageJoin = `JOIN referral_messages latest ON latest.rowid=(
+  SELECT m.rowid FROM referral_messages m WHERE m.referral=r.id
+  ORDER BY m.created DESC,m.rowid DESC LIMIT 1
+)`
 const ownershipFilter = { mine: 'owner.id=?', unassigned: 'owner.id IS NULL', escalated: 'o.escalated=1' }
 
 function scope(user, prefix = '') {
@@ -68,6 +73,12 @@ export function referralOwnershipCounts(db, user) {
     COUNT(CASE WHEN owner.id IS NULL THEN 1 END) AS unassigned,
     COUNT(CASE WHEN o.escalated=1 THEN 1 END) AS escalated
     FROM referrals r ${ownershipJoin} WHERE r.facility=?`).get(user.id, user.facility)
+}
+
+export function waitingForReplyCount(db, user) {
+  allow(user, ...careStaff)
+  return db.prepare(`SELECT COUNT(*) AS count FROM referrals r ${latestMessageJoin}
+    WHERE r.facility=? AND latest.author=r.patient`).get(user.facility).count
 }
 
 function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {
@@ -169,16 +180,18 @@ export function queue(db, user, query) {
   const service = query.get('service') || ''
   const search = (query.get('q') || '').trim().toLowerCase()
   const ownership = query.get('ownership') || ''
+  const attention = query.get('attention') || ''
+  const awaitingReply = attention === 'reply'
   const staff = careStaff.includes(user.role)
   const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
   if ((status && !statuses.includes(status)) || (service && !services.includes(service)) ||
-      !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
+      (attention && !awaitingReply) || !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
       (search && !/^[a-f0-9-]{1,36}$/.test(search)) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
 
-  if (ownership) allow(user, ...careStaff)
+  if (ownership || awaitingReply) allow(user, ...careStaff)
   const [where, parameters] = scope(user, 'r.')
   const constraints = [where]
   addReceivedRange(constraints, parameters, receivedRange(query))
@@ -187,11 +200,15 @@ export function queue(db, user, query) {
   if (search) { constraints.push('r.id LIKE ?'); parameters.push(search + '%') }
   if (ownership) constraints.push(ownershipFilter[ownership])
   if (ownership === 'mine') parameters.push(user.id)
+  if (awaitingReply) constraints.push('latest.author=r.patient')
   const filter = constraints.join(' AND ')
-  const order = sort === 'receivedOldest' ? 'r.created ASC' : sort === 'oldest' ? 'r.updated ASC' : 'r.updated DESC'
+  const updated = awaitingReply ? 'latest.created' : 'r.updated'
+  const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
-    FROM referrals r ${staff ? ownershipJoin : ''} WHERE ${filter}
+    ${awaitingReply ? ',latest.created AS lastPatientMessage' : ''}
+    FROM referrals r ${staff ? ownershipJoin : ''}
+    ${awaitingReply ? latestMessageJoin : ''} WHERE ${filter}
     ORDER BY ${order},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
   return { rows: rows.slice(0, 12), hasNext: rows.length > 12 }
 }

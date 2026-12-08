@@ -858,12 +858,34 @@ test('referral threads persist messages and restrict access to the patient and f
   await call(path, { ...auditor, expected: 403 })
   const question = { id: randomUUID(), text: 'Can my care team confirm the location?' }
   const answer = { id: randomUUID(), text: 'Please use the outpatient entrance.' }
+  const inbox = '/api/referrals?attention=reply&sort=oldest&q=' + referral
+  assert.deepEqual((await call(inbox, coordinator)).json.rows, [])
+  await call(inbox, { ...patient, expected: 403 })
+  await call(inbox, { ...auditor, expected: 403 })
+  await call('/api/referrals?attention=other', { ...coordinator, expected: 400 })
   await call(path, { ...patient, data: { id: randomUUID(), text: '   ' }, expected: 400 })
   await call(path, { ...patient, data: question, expected: 201 })
   await call(path, { ...patient, data: question, expected: 201 })
   await call(path, { ...coordinator, data: question, expected: 409 })
   await call(path, { ...outside, data: answer, expected: 404 })
-  await call(path, { ...clinician, data: answer, expected: 201 })
+  const pending = (await call(inbox + '&ownership=unassigned', coordinator)).json.rows
+  assert.deepEqual(pending.map(row => row.id), [referral])
+  assert.equal(pending[0].owner, null)
+  assert.ok(Number.isFinite(Date.parse(pending[0].lastPatientMessage)))
+  assert.ok(!JSON.stringify(pending).includes(question.text))
+  assert.deepEqual((await call(inbox, outside)).json.rows, [])
+  assert.equal((await call('/api/operations', outside)).json.waitingForReply, 0)
+  assert.equal((await call('/api/operations', coordinator)).json.waitingForReply, 1)
+  const detail = (await call('/api/referrals/' + referral, coordinator)).json
+  const assignee = detail.eligibleStaff.find(user => user.role === 'coordinator').id
+  await call('/api/referrals/' + referral + '/ownership', { ...coordinator, data: { assignee, escalated: false, version: 0 } })
+  assert.deepEqual((await call(inbox + '&ownership=unassigned', coordinator)).json.rows, [])
+  assert.deepEqual((await call(inbox + '&ownership=mine', coordinator)).json.rows.map(row => row.id), [referral])
+  assert.equal((await call(path, { ...clinician, data: { ...answer, inReplyTo: randomUUID() }, expected: 409 })).json.error,
+    'message_thread_changed')
+  await call(path, { ...clinician, data: { ...answer, inReplyTo: question.id }, expected: 201 })
+  assert.deepEqual((await call(inbox, coordinator)).json.rows, [])
+  assert.equal((await call('/api/operations', coordinator)).json.waitingForReply, 0)
   const thread = (await call(path, patient)).json
   assert.deepEqual(thread.rows.map(({ text, sender }) => [text, sender]), [[answer.text, 'careTeam'], [question.text, 'patient']])
   assert.deepEqual((await call(path, coordinator)).json.rows, thread.rows)
@@ -871,6 +893,9 @@ test('referral threads persist messages and restrict access to the patient and f
   assert.equal(events.filter(event => event.action === 'referral_message_sent').length, 2)
   assert.equal(events.filter(event => event.action === 'referral_messages_viewed').length, 2)
   assert.ok(!JSON.stringify(events).includes(answer.text))
+  await call(path, { ...patient, data: { id: randomUUID(), text: 'Does the entrance have a ramp?' }, expected: 201 })
+  await call(path, { ...clinician, data: { ...answer, inReplyTo: question.id }, expected: 201 })
+  assert.deepEqual((await call(inbox, coordinator)).json.rows.map(row => row.id), [referral])
 })
 
 test('facility service settings scope discovery and prevent only new submissions when paused', async t => {
