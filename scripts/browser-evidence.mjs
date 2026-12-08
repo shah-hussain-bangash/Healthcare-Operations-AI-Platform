@@ -328,17 +328,11 @@ async function journey(lang, width, height) {
   await visible(`${openReply} [data-referral-messages="${referral}"]`)
   await visible(`${openReply} .reply-deadline time`)
   assert.equal(await page("Boolean(document.querySelector('[data-reply-overdue]'))"), false)
-  await click(`${openReply} a[href$="referral=${referral}"]`)
-  await visible('.ownership-editor > summary')
-  await click('.ownership-editor > summary')
-  const assignee = await page(`(() => {
-    const option = document.querySelector('#ownership-form select').options[1]
-    return { id: option.value, name: option.textContent.split(' · ')[0] }
-  })()`)
-  await fill('#ownership-form select', assignee.id)
-  await submit('#ownership-form')
-  await wait(`document.querySelector('.ownership-editor > summary bdi')?.textContent === ${quote(assignee.name)}`)
-  await go('queue?attention=reply&sort=oldest', `${openReply} [data-referral-messages="${referral}"]`)
+  const claim = `${openReply} [data-claim-referral="${referral}"]`
+  await visible(claim)
+  await click(claim)
+  await wait(`!document.querySelector(${quote(claim)}) &&
+    document.activeElement?.dataset.referralMessages === ${quote(referral)}`)
   await openDialog(`${openReply} [data-referral-messages="${referral}"]`, '#message-form')
   assert.ok((await page("document.querySelector('.message-list').textContent")).includes(followUp))
   await fill('#message-form textarea', lang === 'ar' ? 'استخدم مدخل العيادات الخارجية.' : 'Use the outpatient entrance.')

@@ -230,7 +230,7 @@ export function queue(db, user, query, responseHours) {
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
-    ${awaitingReply ? ',latest.created AS lastPatientMessage,first_pending.created AS waitingSince' : ''}
+    ${awaitingReply ? ',latest.created AS lastPatientMessage,first_pending.created AS waitingSince,COALESCE(o.version,0) AS ownershipVersion' : ''}
     FROM referrals r ${staff ? ownershipJoin : ''}
     ${awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''} WHERE ${filter}
     ORDER BY ${order},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
@@ -283,26 +283,38 @@ export function getReferral(db, user, id) {
 
 export function changeReferralOwnership(db, user, id, input) {
   allow(user, ...careStaff)
-  const { assignee, escalated, version } = input
-  if (!(assignee === null || (typeof assignee === 'string' && assignee.length > 0 && assignee.length <= 128)) ||
-      typeof escalated !== 'boolean' || !Number.isSafeInteger(version) || version < 0) {
+  const { version } = input
+  const claiming = input.action === 'claim'
+  const assignee = claiming ? user.id : input.assignee
+  if (!Number.isSafeInteger(version) || version < 0 ||
+      (!claiming && (!(assignee === null || (typeof assignee === 'string' && assignee.length > 0 && assignee.length <= 128)) ||
+        typeof input.escalated !== 'boolean'))) {
     throw new HttpError(400, 'invalid_input')
   }
   return transaction(db, () => {
     findReferral(db, user, id)
-    const current = db.prepare('SELECT assignee,escalated,version FROM referral_ownership WHERE referral=?').get(id)
-      ?? { assignee: null, escalated: 0, version: 0 }
+    const current = db.prepare(`SELECT o.assignee,owner.id AS activeAssignee,
+        COALESCE(o.escalated,0) AS escalated,COALESCE(o.version,0) AS version
+      FROM referrals r ${ownershipJoin} WHERE r.id=?`).get(id)
+    if (claiming && current.activeAssignee) {
+      if (current.activeAssignee === user.id) return { version: current.version }
+      throw new HttpError(409, 'referral_already_claimed')
+    }
     if (current.version !== version) throw new HttpError(409, 'ownership_conflict')
+    if (claiming && !db.prepare(`SELECT 1 FROM referrals r ${latestMessageJoin}
+      WHERE r.id=? AND latest.author=r.patient`).get(id)) {
+      throw new HttpError(409, 'claim_reply_resolved')
+    }
     if (assignee && !db.prepare(`SELECT 1 FROM users WHERE id=? AND facility=? AND ${activeCareStaff}`).get(assignee, user.facility)) {
       throw new HttpError(409, 'owner_unavailable')
     }
-    const escalation = Number(escalated)
+    const escalation = claiming ? current.escalated : Number(input.escalated)
     if (current.assignee === assignee && current.escalated === escalation) return { version }
     db.prepare(`INSERT INTO referral_ownership(referral,assignee,escalated,version) VALUES(?,?,?,?)
       ON CONFLICT(referral) DO UPDATE SET assignee=excluded.assignee,escalated=excluded.escalated,version=excluded.version`)
       .run(id, assignee, escalation, version + 1)
     if (current.assignee !== assignee) audit(db, user, assignee ? 'referral_owner_assigned' : 'referral_owner_cleared', id)
-    if (current.escalated !== escalation) audit(db, user, escalated ? 'referral_escalated' : 'referral_escalation_resolved', id)
+    if (current.escalated !== escalation) audit(db, user, escalation ? 'referral_escalated' : 'referral_escalation_resolved', id)
     return { version: version + 1 }
   })
 }

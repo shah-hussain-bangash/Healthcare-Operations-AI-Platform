@@ -746,6 +746,69 @@ test('referral ownership is facility-scoped, persisted, versioned and auditable'
   ])
 })
 
+test('only one staff member can claim an unanswered referral and its escalation is preserved', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'careops-claim-'))
+  t.after(() => rmSync(dir, { force: true, recursive: true }))
+  const file = join(dir, 'claim.sqlite')
+  const { call, login, base } = await demoClient(t, file)
+  const [patient, reviewer, coordinator, auditor, outside] = await Promise.all([
+    login('patient'), login('reviewer'), login('coordinator'), login('auditor'), login('reviewer', 'harbor')
+  ].map(async cookie => ({ cookie: await cookie })))
+  const id = randomUUID()
+  const detail = '/api/referrals/' + id
+  const ownership = detail + '/ownership'
+  const claim = { action: 'claim', version: 0 }
+  await call('/api/referrals', { ...patient, data: { id, service: 'cardiology', reason: 'Synthetic referral' }, expected: 201 })
+  await call(ownership, { ...patient, data: claim, expected: 403 })
+  await call(ownership, { ...auditor, data: claim, expected: 403 })
+  await call(ownership, { ...outside, data: claim, expected: 404 })
+  await call(ownership, { ...reviewer, data: { action: 'claim' }, expected: 400 })
+  assert.equal((await call(ownership, { ...reviewer, data: claim, expected: 409 })).json.error, 'claim_reply_resolved')
+  await call(detail + '/messages', { ...patient, data: { id: randomUUID(), text: 'Synthetic question' }, expected: 201 })
+  await call(ownership, { ...reviewer, data: { version: 0, assignee: null, escalated: true } })
+
+  const inbox = '/api/referrals?attention=reply&q=' + id
+  const candidate = (await call(inbox, reviewer)).json.rows[0]
+  assert.equal(candidate.ownershipVersion, 1)
+  assert.equal(candidate.owner, null)
+  const attempt = { action: 'claim', version: candidate.ownershipVersion }
+  const staff = [reviewer, coordinator]
+  const results = await Promise.all(staff.map(({ cookie }) => fetch(base + ownership, {
+    method: 'POST', headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify(attempt)
+  })))
+  assert.deepEqual(results.map(response => response.status).sort(), [200, 409])
+  assert.deepEqual(await results.find(response => response.status === 409).json(), { error: 'referral_already_claimed' })
+  assert.deepEqual(await results.find(response => response.status === 200).json(), { version: 2 })
+  const winner = staff[results.findIndex(response => response.status === 200)]
+  assert.deepEqual((await call(ownership, { ...winner, data: attempt })).json, { version: 2 })
+  const owned = (await call(inbox + '&ownership=mine', winner)).json.rows[0]
+  assert.equal(owned.id, id)
+  assert.equal(owned.escalated, 1)
+  assert.equal(owned.ownershipVersion, 2)
+  assert.deepEqual((await call(inbox + '&ownership=unassigned', reviewer)).json.rows, [])
+  const audit = (await call('/api/audit?ref=' + id, auditor)).json.rows
+  assert.equal(audit.filter(row => row.action === 'referral_owner_assigned').length, 1)
+
+  const current = (await call(detail, reviewer)).json
+  const formerOwner = current.eligibleStaff.find(user => user.role === 'coordinator')
+  const moved = (await call(ownership, { ...reviewer,
+    data: { version: 2, assignee: formerOwner.id, escalated: true } })).json
+  const db = openDatabase(file, 'demo')
+  try { db.prepare('UPDATE users SET active=0 WHERE id=?').run(formerOwner.id) }
+  finally { db.close() }
+  assert.equal((await call(inbox + '&ownership=unassigned', reviewer)).json.rows[0].owner, null)
+  const reclaimed = (await call(ownership, { ...reviewer, data: { action: 'claim', version: moved.version } })).json
+  assert.equal(reclaimed.version, moved.version + 1)
+  const release = (await call(ownership, { ...reviewer,
+    data: { version: reclaimed.version, assignee: null, escalated: true } })).json
+  assert.equal((await call(ownership, { ...reviewer, data: { action: 'claim', version: reclaimed.version }, expected: 409 })).json.error,
+    'ownership_conflict')
+  await call(detail + '/messages', { ...reviewer, data: { id: randomUUID(), text: 'Synthetic response' }, expected: 201 })
+  assert.equal((await call(ownership, { ...reviewer, data: { action: 'claim', version: release.version }, expected: 409 })).json.error,
+    'claim_reply_resolved')
+})
+
 test('approved referrals can book, reschedule, cancel and fill recovered slots through the waitlist', async t => {
   const { call, login } = await demoClient(t)
   const patient = { cookie: await login('patient') }

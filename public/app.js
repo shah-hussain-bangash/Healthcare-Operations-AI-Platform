@@ -337,7 +337,10 @@ function table(rows, filters = null, selected = null) {
     : button('view', 'secondary', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
   const action = row => replyQueue
     ? `<div class="schedule-actions">${button('replyToPatient', 'primary', `data-referral-messages="${escape(row.id)}"
-      aria-label="${t('replyToPatient')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}${details(row)}</div>`
+      aria-label="${t('replyToPatient')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}
+      ${row.owner === null ? button('claimReferral', 'secondary', `data-claim-referral="${escape(row.id)}"
+        data-ownership-version="${escape(row.ownershipVersion)}"
+        aria-label="${t('claimReferral')} #${escape(row.id.slice(0, 8).toUpperCase())}"`) : ''}${details(row)}</div>`
     : details(row)
   const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
   const dateLabel = replyQueue ? 'replyDeadline' : showReceived ? 'receivedUtc' : 'updated'
@@ -1184,6 +1187,32 @@ function openHandover(id) {
   })
 }
 
+async function claimReferral(control) {
+  const { claimReferral: id, ownershipVersion } = control.dataset
+  const frame = renderId
+  const hash = location.hash
+  let issue
+  control.disabled = true
+  try {
+    await request('/api/referrals/' + id + '/ownership', { action: 'claim', version: Number(ownershipVersion) })
+  } catch (error) {
+    if (frame !== renderId || hash !== location.hash) return
+    if (!['ownership_conflict', 'referral_already_claimed', 'claim_reply_resolved'].includes(error.message)) throw error
+    issue = error.message === 'ownership_conflict' ? 'claim_queue_changed' : error.message
+  } finally {
+    if (control.isConnected) control.disabled = false
+  }
+  if (frame !== renderId || hash !== location.hash) return
+  await render()
+  if (renderId !== frame + 1 || hash !== location.hash) return
+  const replyButton = Array.from(document.querySelectorAll(`[data-referral-messages="${CSS.escape(id)}"]`))
+    .find(button => button.getClientRects().length)
+  const focusTarget = replyButton ?? document.querySelector('#main')
+  focusTarget?.focus()
+  if (issue) notify(t(issue), true)
+  else notify(t('referralClaimed'))
+}
+
 async function openMessages(id, page = 1) {
   const frame = renderId
   const dialog = modal('referralMessages', `<p role="status">${t('loading')}</p>`)
@@ -1411,6 +1440,8 @@ app.addEventListener('click', async event => {
       await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
+    } else if (control.dataset.claimReferral) {
+      await claimReferral(control)
     } else if (control.dataset.referralMessages) {
       await openMessages(control.dataset.referralMessages)
     } else if (control.dataset.open) {

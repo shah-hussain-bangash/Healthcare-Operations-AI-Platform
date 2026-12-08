@@ -154,3 +154,9 @@ The application test covers role and facility restrictions, ownership filters, d
 ### Reply deadlines
 
 A synthetic two-hour target showed one overdue reply on the dashboard. Opening that queue displayed the deadline and overdue badge. A staff reply removed the thread from the queue and returned keyboard focus to the work area. The 25 application tests also verified that a new patient message does not extend an existing deadline, and that a new conversation after a reply gets its own deadline. Four English and Arabic browser journeys passed at desktop and mobile widths.
+
+### Claiming referrals from the reply queue
+
+In **Messages awaiting a reply** or **Overdue patient replies**, use **Claim** to take an unassigned referral. The queue refreshes and focuses the Reply button when the claimed referral is still visible. A claim preserves the manual escalation flag and records the assignment in the audit log.
+
+The application test exercises simultaneous claims, safe retries, cross-facility access, a disabled previous owner, and stale queue entries that no longer need a reply. The browser journey exercises claiming before responding in English and Arabic.

@@ -18,7 +18,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 27 | Supported workflow | Patients book from approved referrals and can reschedule or cancel future appointments. Coordinators and reviewers manage facility slots. |
 | 28 | Supported workflow | Patients opt in to the waitlist. Entries show the first available same-service slot without a patient booking overlap. Staff recover released slots from the queue, with eligibility checked again when saving. |
 | 29 | Partial | The patient inbox reminds signed-in patients about scheduled appointments within 48 hours. |
-| 113 | Partial | Filterable facility referral queue with staff assignment, ownership, manual escalation, and an inbox for patient messages awaiting a reply, with configurable deadlines and an overdue queue. |
+| 113 | Partial | Filterable facility referral queue with staff assignment, ownership, manual escalation, and an inbox for patient messages awaiting a reply, with configurable deadlines, an overdue queue, and one-step self-assignment. |
 | 115 | Supported workflow | Staff report facility safety incidents and near misses. Clinical reviewers apply category and patient-impact labels, record follow-up, and close cases. Reports and changes are access-controlled and audited. |
 | 116 | Supported workflow | Clinical reviewers can detect recurring incidents and near misses from classified facility reports. The rule groups two or more incidents by category and normalized location over 30 UTC calendar days and links to the reports. |
 | 117 | Supported workflow | Patients submit and track portal complaints. Facility staff classify them, review counts by category and status, and record a patient-visible response. |
