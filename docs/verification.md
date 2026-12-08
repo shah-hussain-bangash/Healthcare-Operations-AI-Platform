@@ -117,3 +117,11 @@ The API regression verified both reference formats, pagination by cursor, invali
 The staff overview now opens with referral and appointment shortcuts and shows an appointment coordination panel backed by facility counts. The existing clinical-team photo appears on wide screens, where the surrounding text and controls have their own space.
 
 Captured the [updated README dashboard](evidence/after/en-staff-operations-overview.jpg) from the synthetic demo in Chromium at 1440 × 1000. The screen checks verified both shortcuts and the responsive header in English and Arabic. All four browser journeys and all 20 application tests passed. The overview also fit at 320 px with Extra large text. [Browser measurements](evidence/overview-refresh.jsonl)
+
+## Referral performance follow-up
+
+Open the staff overview and find **Referral aging**. It shows the facility's referrals currently awaiting review, grouped into 0–2, 3–6, and 7 or more UTC calendar days since receipt. The inclusive date filter uses the receipt date. A nonempty band opens its matching queue with the same date window and sorts by oldest receipt.
+
+The API fixture checked both ends of the age bands, exclusion of already approved referrals and referrals waiting for more information, invalid dates, role access, and facility isolation. For each nonempty band, the returned referral IDs matched the linked queue in order. All 21 application tests passed.
+
+Chromium exercised applying and clearing the date filter and opening the matching queue in English and Arabic at desktop and mobile widths. The four synthetic end-to-end journeys also passed. [Referral aging screenshot](evidence/after/en-staff-referral-aging.jpg)

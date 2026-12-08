@@ -115,6 +115,55 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   await call('/api/referrals', { ...p, expected: 401 })
 })
 
+test('referral aging groups UTC receipt dates and links to the same facility-scoped queue', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T01:00:00Z') })
+  const directory = mkdtempSync(join(tmpdir(), 'careops-aging-test-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = join(directory, 'demo.sqlite')
+  const { call, login } = await demoClient(t, path)
+  const reviewer = { cookie: await login('reviewer') }
+  const coordinator = { cookie: await login('coordinator') }
+  const patient = { cookie: await login('patient') }
+  const outside = { cookie: await login('reviewer', 'harbor') }
+  const auditor = { cookie: await login('auditor') }
+  const db = openDatabase(path, 'demo')
+  t.after(() => db.close())
+  // Shift seeded records outside the reporting period so the expected counts only include this scenario.
+  db.prepare("UPDATE referrals SET created='2020-01-01T00:00:00.000Z'").run()
+  async function referral(received, status = 'submitted', owner = patient) {
+    const id = randomUUID()
+    await call('/api/referrals', { ...owner, data: { id, service: 'cardiology', reason: 'Synthetic aging check' }, expected: 201 })
+    db.prepare('UPDATE referrals SET created=?,status=? WHERE id=?').run(received, status, id)
+    return id
+  }
+  const recent = await referral('2026-12-06T00:00:00.000Z')
+  const recentLast = await referral('2026-12-08T00:59:59.999Z')
+  const middle = await referral('2026-12-02T00:00:00.000Z')
+  const middleLast = await referral('2026-12-05T23:59:59.999Z')
+  const old = await referral('2026-12-01T23:59:59.999Z')
+  await referral('2026-12-08T00:00:00.000Z', 'approved')
+  await referral('2026-12-08T00:00:00.000Z', 'needs_info')
+  await referral('2026-12-08T00:00:00.000Z', 'submitted', { cookie: await login('patient', 'harbor') })
+  db.prepare('UPDATE referrals SET updated=? WHERE id=?').run('2026-12-08T00:59:00.000Z', recent)
+
+  const aging = '/api/referrals/aging?receivedFrom=2026-11-29&receivedThrough=2026-12-08'
+  const { buckets } = (await call(aging, reviewer)).json
+  assert.deepEqual(buckets.map(bucket => [bucket.key, bucket.count]), [['recent', 2], ['midweek', 2], ['older', 1]])
+  const expectedIds = { recent: [recent, recentLast], midweek: [middle, middleLast], older: [old] }
+  for (const { key, receivedFrom, receivedThrough } of buckets) {
+    const query = new URLSearchParams({ status: 'submitted', sort: 'receivedOldest', receivedFrom, receivedThrough })
+    assert.deepEqual((await call('/api/referrals?' + query, reviewer)).json.rows.map(row => row.id), expectedIds[key])
+  }
+  assert.deepEqual((await call(aging, coordinator)).json.buckets, buckets)
+  assert.deepEqual((await call(aging, outside)).json.buckets.map(bucket => bucket.count), [1, 0, 0])
+  await call(aging, { ...patient, expected: 403 })
+  await call(aging, { ...auditor, expected: 403 })
+  for (const query of ['receivedFrom=2026-02-30', 'receivedFrom=2026-12-08&receivedThrough=2026-12-07']) {
+    await call('/api/referrals/aging?' + query, { ...reviewer, expected: 400 })
+    await call('/api/referrals?' + query, { ...reviewer, expected: 400 })
+  }
+})
+
 test('audit reference filters retain facility scope and paginate matching events', async t => {
   const { call, login } = await demoClient(t)
   const patient = { cookie: await login('patient') }

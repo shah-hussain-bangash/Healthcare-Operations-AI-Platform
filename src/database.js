@@ -73,6 +73,7 @@ export function openDatabase(path, mode) {
           escalated INTEGER NOT NULL CHECK(escalated IN (0,1)),
           version INTEGER NOT NULL CHECK(version>0)
         );
+        CREATE INDEX IF NOT EXISTS referral_received ON referrals(facility,status,created,id);
         CREATE INDEX IF NOT EXISTS referral_queue ON referrals(facility,updated DESC,id);
         CREATE INDEX IF NOT EXISTS patient_queue ON referrals(facility,patient,updated DESC,id);
         CREATE TABLE IF NOT EXISTS appointment_slots (

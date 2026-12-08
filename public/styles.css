@@ -525,3 +525,19 @@ dialog h2:focus { outline: none; }
 
 .filters.audit-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .audit-filters small { font-weight: 400; }
+
+.aging-panel { margin-block-end: 1.3rem; }
+.aging-panel .card-head p { margin-block-start: .35rem; }
+.aging-filters { padding-block-start: 0; }
+.aging-buckets {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .65rem; list-style: none; margin: 0; padding: 0 var(--panel-pad) var(--panel-pad);
+}
+.aging-buckets li > :is(a, div) {
+  display: flex; align-items: center; gap: .6rem; height: 100%; padding: .65rem .8rem;
+  border: 1px solid var(--line); border-radius: var(--control-radius);
+  background: var(--soft); font-weight: 650; text-decoration: none;
+}
+.aging-buckets a:hover { background: #d9f0ea; }
+.aging-buckets strong { margin-inline-start: auto; font-size: 1.3rem; color: var(--accent); }
+:root[dir="rtl"] .aging-buckets .line-icon { transform: scaleX(-1); }

@@ -1,4 +1,10 @@
 export const en = {
+  referralAging: 'Referral aging',
+  referralAgingDescription: 'Referrals currently awaiting review, grouped by days since receipt. Dates use UTC.',
+  aging_recent: '0–2 days', aging_midweek: '3–6 days', aging_older: '7 days or more',
+  receivedFrom: 'Received from (UTC)', receivedThrough: 'Received through (UTC)', receivedUtc: 'Received (UTC)',
+  oldestReceived: 'Oldest received first', invalidReceivedRange: 'Enter valid dates with the start on or before the end.',
+  referralAgingEmpty: 'No referrals awaiting review match these dates.',
   handoverTitle: 'Draft handover with AI', handoverGenerate: 'Generate draft', handoverDraft: 'AI-assisted draft',
   handoverExplanation: 'The local model selects recent operational events. Review its selection and the source records before copying the draft.',
   handoverRecorded: 'Latest recorded events', handoverSuggested: 'AI-suggested context',
@@ -354,6 +360,12 @@ export const en = {
 }
 
 export const ar = {
+  referralAging: 'عمر الإحالات',
+  referralAgingDescription: 'الإحالات التي تنتظر المراجعة حاليًا، مجمّعة حسب عدد الأيام منذ الاستلام بالتوقيت العالمي المنسق.',
+  aging_recent: '٠–٢ يوم', aging_midweek: '٣–٦ أيام', aging_older: '٧ أيام فأكثر',
+  receivedFrom: 'الاستلام من (UTC)', receivedThrough: 'الاستلام حتى (UTC)', receivedUtc: 'الاستلام (UTC)',
+  oldestReceived: 'الأقدم استلامًا أولًا', invalidReceivedRange: 'أدخل تواريخ صالحة بحيث يسبق تاريخ البداية تاريخ النهاية أو يساويه.',
+  referralAgingEmpty: 'لا توجد إحالات بانتظار المراجعة تطابق هذه التواريخ.',
   handoverTitle: 'مسودة تسليم بمساعدة الذكاء الاصطناعي', handoverGenerate: 'إنشاء مسودة', handoverDraft: 'مسودة بمساعدة الذكاء الاصطناعي',
   handoverExplanation: 'يختار النموذج المحلي أحداثًا تشغيلية حديثة. راجع اختياره والسجلات الأصلية قبل نسخ المسودة.',
   handoverRecorded: 'أحدث الأحداث المسجلة', handoverSuggested: 'سياق مقترح من الذكاء الاصطناعي',

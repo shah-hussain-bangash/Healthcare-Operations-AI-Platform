@@ -215,12 +215,14 @@ function signIn() {
   })
 }
 
-function queueHash({ q = '', status = '', service = '', ownership = '', sort = 'newest', page = 1, referral = '' } = {}) {
+function queueHash({ q = '', status = '', service = '', ownership = '', receivedFrom = '', receivedThrough = '', sort = 'newest', page = 1, referral = '' } = {}) {
   const query = new URLSearchParams()
   if (q) query.set('q', q)
   if (status) query.set('status', status)
   if (service) query.set('service', service)
   if (ownership) query.set('ownership', ownership)
+  if (receivedFrom) query.set('receivedFrom', receivedFrom)
+  if (receivedThrough) query.set('receivedThrough', receivedThrough)
   if (sort !== 'newest') query.set('sort', sort)
   if (page !== 1) query.set('page', page)
   if (referral) query.set('referral', referral)
@@ -231,7 +233,8 @@ function currentQueueFilters() {
   const query = new URLSearchParams(location.hash.split('?')[1])
   return {
     q: query.get('q') ?? '', status: query.get('status') ?? '',
-    service: query.get('service') ?? '', ownership: query.get('ownership') ?? '', sort: query.get('sort') || 'newest', page: Number(query.get('page') ?? 1)
+    service: query.get('service') ?? '', ownership: query.get('ownership') ?? '',
+    receivedFrom: query.get('receivedFrom') ?? '', receivedThrough: query.get('receivedThrough') ?? '', sort: query.get('sort') || 'newest', page: Number(query.get('page') ?? 1)
   }
 }
 
@@ -325,18 +328,24 @@ function table(rows, filters = null, selected = null) {
     ? `<a class="button secondary" href="#${escape(queueHash({ ...filters, referral: row.id }))}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"
       ${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
     : button('view', 'secondary', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
-  const updated = row => `<time class="muted" datetime="${escape(row.updated)}">${date(row.updated)}</time>`
+  const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
+  const dateLabel = showReceived ? 'receivedUtc' : 'updated'
+  const timestamp = row => {
+    const value = showReceived ? row.created : row.updated
+    const display = showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
+    return `<time class="muted" datetime="${escape(value)}">${display}</time>`
+  }
   return `<div class="referral-records"><div class="table-scroll"><table class="referrals-table"><thead><tr>
-      ${['reference', 'service', 'status', 'updated'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
+      ${['reference', 'service', 'status', dateLabel].map(key => `<th scope="col">${t(key)}</th>`).join('')}
       ${session.user.role === 'auditor' ? '' : `<th scope="col">${t('action')}</th>`}
     </tr></thead><tbody>${rows.map(row => `<tr${row.id === selected ? ' class="selected-referral"' : ''}>
       <td>${reference(row)}</td><td>${t(row.service)}</td><td>${badge(row.status)}${owner(row)}</td>
-      <td>${updated(row)}</td>${action(row) ? `<td>${action(row)}</td>` : ''}
+      <td>${timestamp(row)}</td>${action(row) ? `<td>${action(row)}</td>` : ''}
     </tr>`).join('')}</tbody></table></div>
     <ul class="referral-list">${rows.map(row => `<li>
       <div class="referral-list-heading"><strong>${t(row.service)}</strong>${reference(row)}</div>
       <div>${badge(row.status)}${owner(row)}</div>
-      <div class="referral-list-footer">${updated(row)}${action(row)}</div>
+      <div class="referral-list-footer"><span>${showReceived ? t(dateLabel) + ' · ' : ''}${timestamp(row)}</span>${action(row)}</div>
     </li>`).join('')}</ul></div>`
 }
 
@@ -350,7 +359,7 @@ function pager(page, hasNext) {
 
 function filtersBar(filters) {
   const tabs = [['', 'allStatuses'], ...statuses.map(status => [status, status])]
-  const filtered = filters.q || filters.service || filters.ownership || filters.sort !== 'newest'
+  const filtered = filters.q || filters.service || filters.ownership || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
   return `<nav class="queue-tabs" aria-label="${t('status')}">${tabs.map(([status, label]) =>
     `<a href="#${escape(queueHash({ ...filters, status, page: 1 }))}"${filters.status === status ? ' aria-current="page"' : ''}>${referralStatus(label)}</a>`).join('')}</nav>
     <details class="queue-filter-box"${filtered ? ' open' : ''}>
@@ -363,10 +372,12 @@ function filtersBar(filters) {
       ${option('', t('allOwnership'), filters.ownership)}
       ${Object.entries(ownershipQueues).map(([value, label]) => option(value, t(label), filters.ownership)).join('')}
     </select></label>` : ''}
+    ${operationsStaff() ? receivedDateInputs(filters) : ''}
     <label>${t('queueSort')}<select name="sort">${option('newest', t('newestUpdates'), filters.sort)}
-      ${option('oldest', t('oldestUpdates'), filters.sort)}</select></label>
+      ${option('oldest', t('oldestUpdates'), filters.sort)}
+      ${operationsStaff() ? option('receivedOldest', t('oldestReceived'), filters.sort) : ''}</select></label>
     <div class="queue-filter-actions"><button class="button primary" type="submit">${t('applyFilters')}</button>
-      ${filters.q || filters.status || filters.service || filters.ownership || filters.sort !== 'newest'
+      ${filters.q || filters.status || filters.service || filters.ownership || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
         ? `<a class="button text" href="#queue">${t('resetFilters')}</a>` : ''}</div>
   </form></details>`
 }
@@ -392,13 +403,52 @@ function weekChart(title, entries) {
     </section>`
 }
 
+function validateReceivedDates(form) {
+  const { receivedFrom, receivedThrough } = form.elements
+  if (!receivedThrough) return true
+  receivedThrough.setCustomValidity(receivedFrom.value && receivedThrough.value && receivedFrom.value > receivedThrough.value
+    ? t('invalidReceivedRange') : '')
+  return form.reportValidity()
+}
+
+function receivedDateInputs({ receivedFrom, receivedThrough }) {
+  return `<label>${t('receivedFrom')}<input type="date" name="receivedFrom" value="${escape(receivedFrom)}"></label>
+    <label>${t('receivedThrough')}<input type="date" name="receivedThrough" value="${escape(receivedThrough)}"></label>`
+}
+
+function agingPanel(result, filters) {
+  const buckets = result.buckets ?? []
+  const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0)
+  return `<section class="card aging-panel" aria-labelledby="aging-title">
+    <div class="card-head"><div><h2 id="aging-title">${t('referralAging')}</h2>
+      <p class="muted">${t('referralAgingDescription')}</p></div></div>
+    <form class="filters aging-filters" id="aging-filters">
+      ${receivedDateInputs(filters)}
+      <div class="queue-filter-actions"><button class="button secondary" type="submit">${t('applyFilters')}</button>
+        ${filters.receivedFrom || filters.receivedThrough ? `<a class="button text" href="#overview">${t('resetFilters')}</a>` : ''}
+      </div>
+    </form>
+    ${result.error ? `<p class="empty" role="alert">${t(result.error)}</p>`
+      : total === 0 ? `<p class="empty">${t('referralAgingEmpty')}</p>` : ''}
+    ${buckets.length ? `<ul class="aging-buckets" role="list">${buckets.map(bucket => {
+      const label = `<span>${t('aging_' + bucket.key)}</span><strong>${number(bucket.count)}</strong>`
+      const target = queueHash({ status: 'submitted', sort: 'receivedOldest', receivedFrom: bucket.receivedFrom, receivedThrough: bucket.receivedThrough })
+      return `<li>${bucket.count ? `<a href="#${escape(target)}">${label}${icon('arrow')}</a>` : `<div>${label}</div>`}</li>`
+    }).join('')}</ul>` : ''}
+  </section>`
+}
+
 async function overviewView() {
   const isPatient = patient()
-  const [data, list, extra, appointmentData, operations] = await Promise.all([
+  const dates = new URLSearchParams(location.hash.split('?')[1])
+  const filters = { receivedFrom: dates.get('receivedFrom') ?? '', receivedThrough: dates.get('receivedThrough') ?? '' }
+  const [data, list, extra, appointmentData, operations, aging] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     isPatient ? request('/api/inbox').catch(() => null) : null,
     isPatient ? request('/api/appointments').catch(() => null) : null,
-    operationsStaff() ? request('/api/operations').catch(() => null) : null
+    operationsStaff() ? request('/api/operations').catch(() => null) : null,
+    operationsStaff() ? request('/api/referrals/aging?' + new URLSearchParams(filters))
+      .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
@@ -415,6 +465,7 @@ async function overviewView() {
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
     ${operationsStaff() ? operationsCenter(operations) : ''}
+    ${aging ? agingPanel(aging, filters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
     </section>`
@@ -1149,9 +1200,19 @@ async function render() {
   if (route === 'complaints') complaints.bind(view)
   if (route === 'incidents') incidents.bind(view)
   if (route === 'qualityMeasures') quality.bind(view)
+  view.querySelector('#aging-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    if (!validateReceivedDates(form)) return
+    const query = new URLSearchParams(Array.from(new FormData(form)).filter(([, value]) => value))
+    go(query.size ? 'overview?' + query : 'overview')
+  })
+  for (const form of view.querySelectorAll('#aging-filters, #queue-filters')) {
+    form.addEventListener('input', () => form.elements.receivedThrough?.setCustomValidity(''))
+  }
   view.querySelector('#queue-filters')?.addEventListener('submit', event => {
     event.preventDefault()
-    go(queueHash(Object.fromEntries(new FormData(event.currentTarget))))
+    if (validateReceivedDates(event.currentTarget)) go(queueHash(Object.fromEntries(new FormData(event.currentTarget))))
   })
   view.querySelector('#catalog-filters')?.addEventListener('submit', event => {
     event.preventDefault()

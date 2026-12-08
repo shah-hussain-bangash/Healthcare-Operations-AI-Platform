@@ -94,7 +94,7 @@ async function signOut() {
   await visible('[data-demo-continue]')
 }
 
-async function checkpoint(name, screenshot = false) {
+async function checkpoint(name, screenshot = false, scrollTarget = null) {
   const measures = await page(`({
     route: location.pathname + location.hash.split('?')[0],
     direction: document.dir,
@@ -109,7 +109,7 @@ async function checkpoint(name, screenshot = false) {
   if (mode !== 'baseline') assert.equal(measures.overflow, 0, name)
   if (screenshot) {
     await wait("!document.querySelector('#notice.visible')")
-    await page('window.scrollTo(0, 0)')
+    await page(scrollTarget ? `${query(scrollTarget)}.scrollIntoView({ block: 'center' })` : 'window.scrollTo(0, 0)')
     const image = await command('Page.captureScreenshot', { format: 'jpeg', quality: 84 })
     await writeFile(`${output}/${name}.jpg`, Buffer.from(image.data, 'base64'))
   }
@@ -134,6 +134,19 @@ async function screens(lang, width, height) {
     await go('overview', '.operations-center')
     await click('.overview-actions a[href^="#queue"]')
     await wait("location.hash.includes('status=submitted') && document.querySelector('#queue-filters')")
+    await go('overview', '.aging-buckets')
+    await checkpoint(label + '-aging', lang === 'en' && desktop, '.aging-panel')
+    await fill('#aging-filters [name=receivedFrom]', '2000-01-01')
+    await fill('#aging-filters [name=receivedThrough]', '2000-01-01')
+    await submit('#aging-filters')
+    await wait("location.hash.includes('receivedThrough=2000-01-01') && document.querySelector('.aging-panel .empty')")
+    await click('#aging-filters a[href="#overview"]')
+    await wait("location.hash === '#overview' && document.querySelector('.aging-buckets a')")
+    const receivingDates = await page("document.querySelector('.aging-buckets a').hash")
+    await click('.aging-buckets a')
+    await wait(`location.hash === ${quote(receivingDates)} && document.querySelector('.queue-results .referral-records')`)
+    assert.equal(await page("document.querySelector('#queue-filters select[name=sort]').value"), 'receivedOldest')
+    assert.ok(await page("Boolean(document.querySelector('#queue-filters [name=receivedThrough]').value)"))
   }
   // Upstream queue filters live in a form that may be collapsed on the redesigned screen.
   await go('queue', '#queue-filters')

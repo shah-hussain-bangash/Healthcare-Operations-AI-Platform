@@ -70,6 +70,58 @@ export function referralOwnershipCounts(db, user) {
     FROM referrals r ${ownershipJoin} WHERE r.facility=?`).get(user.id, user.facility)
 }
 
+function receivedRange(query) {
+  const from = query.get('receivedFrom') || ''
+  const through = query.get('receivedThrough') || ''
+  for (const value of [from, through].filter(Boolean)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new HttpError(400, 'invalid_filter')
+    const parsed = new Date(value)
+    if (!Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== value) {
+      throw new HttpError(400, 'invalid_filter')
+    }
+  }
+  if (from && through && from > through) throw new HttpError(400, 'invalid_filter')
+  return { from, through }
+}
+
+function addReceivedRange(constraints, parameters, { from, through }) {
+  if (from) { constraints.push('r.created >= ?'); parameters.push(`${from}T00:00:00.000Z`) }
+  if (through) { constraints.push('r.created <= ?'); parameters.push(`${through}T23:59:59.999Z`) }
+}
+
+export function referralAging(db, user, query) {
+  allow(user, ...careStaff)
+  const { from, through } = receivedRange(query)
+  const now = new Date()
+  const utcDay = offset => {
+    const day = new Date(now)
+    day.setUTCDate(day.getUTCDate() + offset)
+    return day.toISOString().slice(0, 10)
+  }
+  const constraints = ["r.facility=?", "r.status='submitted'"]
+  const parameters = [user.facility]
+  const today = utcDay(0)
+  const end = through && through < today ? through : today
+  addReceivedRange(constraints, parameters, { from, through: end })
+  const rows = db.prepare(`
+    SELECT CASE WHEN r.created >= ? THEN 'recent'
+                WHEN r.created >= ? THEN 'midweek' ELSE 'older' END AS bucket,
+           COUNT(*) AS count
+    FROM referrals r WHERE ${constraints.join(' AND ')}
+    GROUP BY bucket`).all(`${utcDay(-2)}T00:00:00.000Z`, `${utcDay(-6)}T00:00:00.000Z`, ...parameters)
+  const counts = new Map(rows.map(row => [row.bucket, row.count]))
+  const windows = [
+    ['recent', utcDay(-2), today],
+    ['midweek', utcDay(-6), utcDay(-3)],
+    ['older', '', utcDay(-7)]
+  ]
+  return { buckets: windows.map(([key, start, finish]) => {
+    const receivedFrom = from > start ? from : start
+    const receivedThrough = end < finish ? end : finish
+    return { key, count: counts.get(key) ?? 0, receivedFrom, receivedThrough }
+  }) }
+}
+
 export function queue(db, user, query) {
   const status = query.get('status') || ''
   const service = query.get('service') || ''
@@ -79,7 +131,7 @@ export function queue(db, user, query) {
   const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
   if ((status && !statuses.includes(status)) || (service && !services.includes(service)) ||
-      !['newest', 'oldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
+      !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
       (search && !/^[a-f0-9-]{1,36}$/.test(search)) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
@@ -87,17 +139,18 @@ export function queue(db, user, query) {
   if (ownership) allow(user, ...careStaff)
   const [where, parameters] = scope(user, 'r.')
   const constraints = [where]
+  addReceivedRange(constraints, parameters, receivedRange(query))
   if (status) { constraints.push('r.status=?'); parameters.push(status) }
   if (service) { constraints.push('r.service=?'); parameters.push(service) }
   if (search) { constraints.push('r.id LIKE ?'); parameters.push(search + '%') }
   if (ownership) constraints.push(ownershipFilter[ownership])
   if (ownership === 'mine') parameters.push(user.id)
   const filter = constraints.join(' AND ')
-  const direction = sort === 'oldest' ? 'ASC' : 'DESC'
+  const order = sort === 'receivedOldest' ? 'r.created ASC' : sort === 'oldest' ? 'r.updated ASC' : 'r.updated DESC'
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
     FROM referrals r ${staff ? ownershipJoin : ''} WHERE ${filter}
-    ORDER BY r.updated ${direction},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
+    ORDER BY ${order},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
   return { rows: rows.slice(0, 12), hasNext: rows.length > 12 }
 }
 
