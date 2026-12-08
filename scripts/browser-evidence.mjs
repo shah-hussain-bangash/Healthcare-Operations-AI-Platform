@@ -334,11 +334,18 @@ async function journey(lang, width, height) {
   await close()
   const notice = `[data-inbox-action=open][data-appointment="${appointmentId}"][data-read="0"]`
   await go('inbox', notice)
+  const appointmentFilter = '[data-inbox-action=filter][data-value=appointment]'
+  await click(appointmentFilter)
+  await visible(appointmentFilter + '[aria-pressed=true]')
+  await visible(notice)
+  assert.ok(await page("Array.from(document.querySelectorAll('#view .inbox-row')).every(row => row.querySelector('[data-inbox-action=open][data-appointment]'))"))
   await openDialog(notice, '[data-selected-message]')
   assert.ok(await page(`document.activeElement.matches('[data-selected-message]') &&
     document.activeElement.textContent.includes(${quote(message)})`))
   await checkpoint(label + '-appointment-inbox-reply')
   await close()
+  await visible(appointmentFilter + '[aria-pressed=true]')
+  await visible(`[data-inbox-action=open][data-appointment="${appointmentId}"][data-read="1"]`)
   await go('appointments', bookingMessage)
   assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
   const conversation = `#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`

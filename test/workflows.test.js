@@ -995,6 +995,22 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const olderReply = (await call(target, patient)).json
   assert.equal(olderReply.page, 2)
   assert.equal(olderReply.rows[0].id, rescheduledNotice.bookingReply.message)
+
+  const appointmentInbox = '/api/inbox?filter=appointment'
+  await call(appointmentInbox, { ...reviewer, expected: 403 })
+  const harborPatient = { cookie: await login('patient', 'harbor') }
+  assert.deepEqual((await call(appointmentInbox, harborPatient)).json.rows, [])
+  const newest = (await call(appointmentInbox, patient)).json
+  const older = (await call(appointmentInbox + '&page=2', patient)).json
+  const rows = [...newest.rows, ...older.rows]
+  assert.equal(newest.hasNext, true)
+  assert.equal(older.hasNext, false)
+  assert.equal(newest.rows.length, 12)
+  assert.equal(rows.length, 23)
+  assert.equal(new Set(rows.map(row => row.id)).size, 23)
+  assert.ok(rows.every(row => row.bookingReply && row.kind === 'referral_message_sent'))
+  assert.equal(rows.find(row => row.id === rescheduledNotice.id).hasRead, 1)
+  assert.ok(rows.some(row => row.hasRead === 0))
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {

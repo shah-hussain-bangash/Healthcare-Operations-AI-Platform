@@ -1,6 +1,12 @@
 const appointmentEvents = new Set([
   'appointment_booked', 'appointment_rescheduled', 'appointment_cancelled', 'appointment_reminder'
 ])
+const filters = [
+  ['all', 'allUpdates'],
+  ['unread', 'unreadLabel'],
+  ['appointment', 'appointmentRepliesFilter']
+]
+const filterEmpty = { unread: 'noUnreadUpdates', appointment: 'noAppointmentReplies' }
 const kinds = {
   information_requested: ['inboxInformation', '…', 'attention'],
   referral_approved: ['inboxApproved', '✓', 'complete'],
@@ -18,7 +24,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
   const unreadText = count => `${number(count)} ${t('unreadUpdates')}`
 
   function rows(entries, compact = false) {
-    if (!entries.length) return `<p class="empty">${t(filter === 'unread' && !compact ? 'noUnreadUpdates' : 'noPatientUpdates')}</p>`
+    if (!entries.length) return `<p class="empty">${t((!compact && filterEmpty[filter]) || 'noPatientUpdates')}</p>`
     return `<ul class="inbox-list">${entries.map(row => {
       const [label, icon, tone] = kinds[row.kind]
       const booking = row.bookingReply
@@ -56,12 +62,12 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     return `<p class="page-intro">${t('inboxIntro')}</p>
       <section class="card inbox-panel"><div class="card-head inbox-header">
         <div><h2>${t('latestUpdates')}</h2><p class="muted">${unreadText(data.unread)}</p></div>
-        <button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t('markAllRead')}</button>
+        <button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t(filter === 'appointment' ? 'markAllUpdatesRead' : 'markAllRead')}</button>
       </div>
       <div class="inbox-toolbar">
         <div class="inbox-filters" role="group" aria-label="${t('inboxFilter')}">
-          ${['all', 'unread'].map(key => `<button type="button" class="button secondary" aria-pressed="${filter === key}"
-            data-inbox-action="filter" data-value="${key}">${t(key === 'all' ? 'allUpdates' : 'unreadLabel')}</button>`).join('')}
+          ${filters.map(([key, label]) => `<button type="button" class="button secondary" aria-pressed="${filter === key}"
+            data-inbox-action="filter" data-value="${key}">${t(label)}</button>`).join('')}
         </div>
         <button type="button" aria-pressed="${data.appointmentReminders}" class="button secondary"
           data-inbox-action="settings" data-value="${!data.appointmentReminders}">${t('appointmentReminders')}</button>
@@ -101,7 +107,8 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         page = 1
       }
       await render()
-      document.querySelector('#main')?.focus()
+      const focus = inboxAction === 'filter' ? '[data-inbox-action=filter][aria-pressed=true]' : '#main'
+      document.querySelector(focus)?.focus()
     } finally {
       control.disabled = false
     }
