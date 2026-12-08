@@ -113,6 +113,25 @@ small { font-size: .875rem; }
 .content:focus, .sign-panel:focus { outline: none; }
 .page-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .7rem; margin-bottom: 1.2rem; }
 .page-intro { color: var(--muted); margin-block: -.35rem 1.25rem; }
+.overview-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .6fr);
+  color: #fff; background: linear-gradient(115deg, #132c40, #174e58);
+  border-radius: var(--panel-radius); overflow: hidden;
+}
+.overview-header-copy { min-width: 0; padding: clamp(1.05rem, 2.65vw, 2rem); }
+.overview-header h1 { max-width: 21ch; }
+.overview-header p { margin-block: .55rem 1rem; color: #d5e7ec; max-width: 54ch; }
+.overview-team-image { width: 100%; height: 100%; min-height: 0; aspect-ratio: 2 / 1; object-fit: cover; object-position: center 44%; }
+.overview-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.overview-actions .button { gap: .4rem; color: #112f40; background: #f5fbfc; border-color: #f5fbfc; }
+.overview-actions .button:hover { background: #d9f0ea; border-color: #d9f0ea; }
+.overview-actions .overview-appointment-link { color: #fff; background: transparent; border-color: #91b9bf; }
+.overview-actions .overview-appointment-link:hover { color: #112f40; }
+.overview-actions .button:focus-visible { outline-color: #a3e4d8; }
+@media (max-width: 800px) {
+  .overview-header { grid-template-columns: minmax(0, 1fr); }
+  .overview-team-image { display: none; }
+}
 .patient-next { border-color: #b8d9d1; background: #eaf6f2; }
 .patient-next-content { display: grid; justify-items: start; gap: .55rem; padding: clamp(1rem, 3vw, 1.6rem); }
 .patient-next h2 { max-width: 34ch; color: #173b37; }
@@ -141,7 +160,11 @@ small { font-size: .875rem; }
 .overview-metric .metric-icon { flex: none; }
 .overview-metric:hover { border-color: #799d9d; background: #f6fbfa; }
 
-.operations-center { margin-block: 0 1.3rem; }
+.staff-metrics .overview-metric { border-block-start: .18rem solid #91b6bf; }
+.staff-metrics .overview-metric:has(.submitted) { border-block-start-color: #6aa1c9; }
+.staff-metrics .overview-metric:has(.needs_info) { border-block-start-color: #b78743; }
+.staff-metrics .overview-metric:has(.approved) { border-block-start-color: #59a487; }
+.operations-center { margin-block: 0 1.3rem; container-type: inline-size; }
 .incident-pattern-actions { flex-wrap: wrap; }
 .case-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; margin-block: 1rem; }
 .quality-metric { display: grid; gap: .38rem; text-decoration: none; }
@@ -157,7 +180,11 @@ small { font-size: .875rem; }
 .operations-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
 .operations-center > h2 { margin-block-end: .65rem; }
 .operations-card { display: grid; align-content: start; padding: var(--panel-pad); gap: .5rem; }
-.operations-card h3 { font-size: 1.05rem; }
+.operations-card h3 { display: flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
+.operations-card h3 .line-icon { color: var(--accent); }
+@container (width >= 52rem) {
+  .operations-grid { grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)); }
+}
 .operations-list { list-style: none; margin: 0; padding: 0; }
 .operations-list > li, .operations-list a {
   display: flex; justify-content: space-between; align-items: center; gap: .55rem; min-width: 0;

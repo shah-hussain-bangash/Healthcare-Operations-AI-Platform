@@ -262,6 +262,20 @@ function sidebarNavigation(route) {
     ${!patient() ? `<div class="nav-secondary">${item('capabilities', 'capabilities', 'capabilities')}</div>` : ''}`
 }
 
+function overviewHeader() {
+  return `<header class="overview-header">
+    <div class="overview-header-copy">
+      <h1>${t('operations')}</h1>
+      <p>${t('staffOverviewDescription')}</p>
+      <div class="overview-actions">
+        <a class="button" href="#${queueHash({ status: 'submitted', sort: 'oldest' })}">${icon('queue')}${t('openReviewQueue')}</a>
+        <a class="button overview-appointment-link" href="#appointments">${icon('appointments')}${t('appointments')}</a>
+      </div>
+    </div>
+    <img class="overview-team-image" src="/images/clinical-team.webp" width="1500" height="1000" alt="">
+  </header>`
+}
+
 function shell(route) {
   const title = route === 'overview' ? (patient() ? 'patientPortal' : 'operations')
     : route === 'queue' && patient() ? 'myReferrals'
@@ -290,9 +304,9 @@ function shell(route) {
           <div class="header-actions">${session.demo ? `<span class="demo-pill" title="${t('synthetic')}"><i></i>${t('demo')}</span>` : ''}${displaySettings()}</div>
         </header>
         <main class="content" id="main" tabindex="-1">
-          <div class="page-title"><div><h1>${t(title)}</h1></div>
-          ${patient() && ['queue', 'overview'].includes(route) ? button('newReferral', 'primary', 'data-new') : ''}
-          ${operationsStaff() && route === 'overview' ? `<a class="button primary" href="#${queueHash({ status: 'submitted', sort: 'oldest' })}">${t('openReviewQueue')}</a>` : ''}</div>
+          ${operationsStaff() && route === 'overview' ? overviewHeader() : `<div class="page-title"><h1>${t(title)}</h1>
+            ${patient() && ['queue', 'overview'].includes(route) ? button('newReferral', 'primary', 'data-new') : ''}
+          </div>`}
           <div id="view" aria-busy="true"><p class="loading" role="status">${t('loading')}</p></div>
         </main>
       </div>
@@ -391,9 +405,9 @@ async function overviewView() {
   const next = appointmentData?.rows.find(row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now())
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
-    ${isPatient ? patientNextStep(data.referralActions, next) : `<p class="page-intro">${t('staffOverviewDescription')}</p>`}
+    ${isPatient ? patientNextStep(data.referralActions, next) : ''}
     ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>` : ''}
-    <div class="metrics">
+    <div class="metrics${operationsStaff() ? ' staff-metrics' : ''}">
       ${[['total', total, 'queue'], ['submitted', counts.get('submitted') ?? 0, 'clock'],
         ['needs_info', counts.get('needs_info') ?? 0, 'inbox'], ['approved', counts.get('approved') ?? 0, 'check']]
         .map(([key, value, glyph]) => `<a class="card metric overview-metric" href="#${queueHash({ status: key === 'total' ? '' : key })}">
@@ -414,14 +428,14 @@ function operationsCenter(operations) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, exchange, ownership } = operations
+  const { pending, exchange, ownership, scheduling } = operations
   const queueLink = (target, title, value) => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count">${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
     <h2 id="operations-center-title">${t('operationsCenter')}</h2>
     <div class="operations-grid">
       <section class="card operations-card">
-        <h3>${t('oldestPending')}</h3>
+        <h3>${icon('clock')}${t('oldestPending')}</h3>
         ${pending.length ? `<ul class="operations-list">${pending.map(row => `<li>
           <div><strong>${t(row.service)}</strong>
             <time datetime="${escape(row.updated)}">${date(row.updated)}</time></div>
@@ -430,13 +444,21 @@ function operationsCenter(operations) {
         </li>`).join('')}</ul>` : `<p class="muted">${t('noPendingReview')}</p>`}
       </section>
       <section class="card operations-card">
-        <h3>${t('workQueues')}</h3>
+        <h3>${icon('queue')}${t('workQueues')}</h3>
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${exchange ? ['retryable', 'rejected'].map(status =>
             queueLink('exchange?status=' + status, t(status === 'retryable' ? 'unconfirmedDeliveries' : 'rejectedDeliveries'), exchange[status])).join('') : ''}
         </ul>
         ${exchange ? '' : `<p class="muted">${t('exchange_unavailable')}</p>`}
+      </section>
+      <section class="card operations-card">
+        <h3>${icon('appointments')}${t('schedulingSnapshot')}</h3>
+        <ul class="operations-list task-list">
+          ${queueLink('appointments', t('upcoming48'), scheduling.upcoming)}
+          ${queueLink('waitlist', t('waitlistTotal'), scheduling.waiting)}
+          ${queueLink('waitlist', t('waitlistWithSlots'), scheduling.matching)}
+        </ul>
       </section>
     </div>
   </section>`

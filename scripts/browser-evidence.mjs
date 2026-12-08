@@ -121,7 +121,20 @@ async function screens(lang, width, height) {
   await start(lang, width, height)
   await checkpoint(label + '-signin', lang === 'en' && desktop)
   await signIn('reviewer')
+  if (mode !== 'baseline') {
+    await visible('.overview-header h1')
+    await visible('.operations-card a[href="#waitlist"]')
+    if (desktop) await wait("document.querySelector('.overview-team-image')?.naturalWidth > 0")
+    else assert.equal(await page("document.querySelector('.overview-team-image').checkVisibility()"), false)
+  }
   await checkpoint(label + '-staff', lang === 'en' && desktop)
+  if (mode !== 'baseline') {
+    await click('.overview-actions a[href="#appointments"]')
+    await wait("location.hash === '#appointments' && document.querySelector('#view[aria-busy=false]')")
+    await go('overview', '.operations-center')
+    await click('.overview-actions a[href^="#queue"]')
+    await wait("location.hash.includes('status=submitted') && document.querySelector('#queue-filters')")
+  }
   // Upstream queue filters live in a form that may be collapsed on the redesigned screen.
   await go('queue', '#queue-filters')
   await checkpoint(label + '-queue', lang === 'ar' && !desktop)
