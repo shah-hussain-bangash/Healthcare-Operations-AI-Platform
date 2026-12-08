@@ -4,13 +4,15 @@
 
 CareOps follows a referral from service discovery and intake to review, booking, and consent-gated exchange. The portfolio preview demonstrates how the application handles access boundaries, uncertain delivery, and recovery using synthetic data.
 
-[Run the portfolio demo](#run-the-portfolio-demo) · [Architecture](#architecture) · [Verification](#verification) · [Review the source changes][portfolio-pr]
+[Watch the 47-second demo (.mp4)](docs/evidence/after/careops-referral-walkthrough.mp4) · [Run the portfolio demo](#run-the-portfolio-demo) · [Architecture](#architecture) · [Verification](#verification) · [Review the source changes][portfolio-pr]
 
 ![Updated CareOps dashboard with a clinical team photo, referral and appointment shortcuts, and live work queues](docs/evidence/after/en-staff-operations-overview.jpg)
 
 *Captured from the refreshed staff overview in the portfolio preview. The referral, appointment, and waitlist counts come from the synthetic demo database.*
 
 ## See the workflow
+
+The captioned walkthrough follows one synthetic referral from the patient portal through staff review, appointment booking, consent, and delivery. It ends with the audit history for that referral. [Read the walkthrough and transcript][walkthrough]
 
 | Patient portal · Arabic mobile | Audit log · Arabic mobile |
 | --- | --- |
@@ -88,7 +90,7 @@ CareOps is a portfolio application exercised with synthetic records. The capabil
 To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. To regenerate the catalog, run `npm run catalog:generate` with Python 3 and Poppler.
 
 [portfolio-pr]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/pull/23
-[walkthrough]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/walkthrough.md
+[walkthrough]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/walkthrough.md
 [deployment]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/deployment.md
 [receiver]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/deployment.md#receiver-preflight-and-acceptance
 [ai]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/ai-evaluation.md
