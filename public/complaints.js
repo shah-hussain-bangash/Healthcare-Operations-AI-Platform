@@ -3,6 +3,7 @@ const badgeTone = { received: 'submitted', in_review: 'needs_info', resolved: 'a
 export function patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart, patient, frame }) {
   const endpoint = '/api/complaints'
   const label = key => t('complaint_' + key)
+  const languageLabel = key => label(key === 'other' ? 'other_language' : key)
   const reference = id => '#' + id.slice(0, 8).toUpperCase()
   const badge = status => `<span class="badge ${badgeTone[status]}">${label(status)}</span>`
 
@@ -16,41 +17,61 @@ export function patientComplaints({ t, escape, option, number, date, request, mo
 
   function categoryField(categories, current = '') {
     return `<label>${t('complaintCategory')}<select name="category" required>
-      ${option('', t('choose'), current)}${categories.map(key => option(key, label(key), current)).join('')}
+      ${option('', t('complaintChoose'), current)}${categories.map(key => option(key, label(key), current)).join('')}
     </select></label>`
   }
 
   async function view() {
     const query = new URLSearchParams(location.hash.split('?')[1])
     const filters = { status: query.get('status') || '', category: query.get('category') || '', page: Number(query.get('page') ?? 1) }
-    const { rows, statuses, categories, counts, groups, hasNext, days } = await request(endpoint + '?' + new URLSearchParams(filters))
+    const staff = !patient()
+    if (staff) Object.assign(filters, { channel: query.get('channel') || '', language: query.get('language') || '',
+      period: query.get('period') || '7' })
+    const { rows, statuses, categories, counts, groups, hasNext, days, channels, languages, periods, breakdown } =
+      await request(endpoint + '?' + new URLSearchParams(filters))
     const totalByStatus = new Map(counts.map(item => [item.status, item.count]))
     const hasPages = filters.page > 1 || hasNext
     return `<p class="page-intro">${t(patient() ? 'complaintsPatientIntro' : 'complaintsStaffIntro')}</p>
       <div class="case-metrics">${statuses.map(status => `<a class="card metric overview-metric" href="#${escape(url({ status }))}">
         <div><h2>${label(status)}</h2><strong>${number(totalByStatus.get(status) ?? 0)}</strong></div>
       </a>`).join('')}</div>
-      ${!patient() ? `<div class="charts">${weekChart('complaintVolume', days)}
+      ${!patient() ? `<div class="charts">${filters.period === '7' ? weekChart('complaintVolume', days) : ''}
         <section class="card complaint-breakdown">
         <div class="card-head"><h2>${t('complaintBreakdown')}</h2></div>
         ${groups.length ? `<ul>${groups.map(group => `<li><a href="#${escape(url({ category: group.category }))}">
           ${label(group.category)} <strong>${number(group.count)}</strong></a></li>`).join('')}</ul>
           ` : `<p class="empty">${t('complaintsEmpty')}</p>`}
+        </section>
+        <section class="card complaint-breakdown">
+          <div class="card-head"><h2>${t('complaintTrends')}</h2></div>
+          <div class="list-body"><p class="muted">${t('complaintPeriod_' + filters.period)}</p>
+          ${breakdown.length ? `<div class="table-scroll"><table><thead><tr>
+            ${['complaintChannel', 'complaintLanguage', 'complaintCurrentPeriod', 'complaintPreviousPeriod', 'complaintChange'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
+            </tr></thead><tbody>${breakdown.map(item => `<tr>
+            <td>${label(item.channel)}</td><td>${languageLabel(item.language)}</td><td>${number(item.count)}</td>
+            <td>${number(item.previous)}</td><td><bdi>${item.change > 0 ? '+' : ''}${number(item.change)}</bdi></td></tr>`).join('')}</tbody></table></div>
+            ` : `<p class="empty">${t('complaintsEmpty')}</p>`}</div>
         </section></div>` : ''}
       <section class="card">
         <div class="card-head"><h2>${t('complaintCases')}</h2>
-          ${patient() ? `<button type="button" class="button primary" data-new-complaint>${t('newComplaint')}</button>` : ''}</div>
+          <button type="button" class="button primary" data-new-complaint>${t(staff ? 'recordComplaint' : 'newComplaint')}</button></div>
         <form id="complaint-filters" class="filters catalog-filters">
           <label>${t('status')}<select name="status">${option('', t('allStatuses'), filters.status)}
             ${statuses.map(key => option(key, label(key), filters.status)).join('')}</select></label>
           <label>${t('complaintCategory')}<select name="category">${option('', t('allComplaintCategories'), filters.category)}
             ${categories.map(key => option(key, label(key), filters.category)).join('')}</select></label>
+          ${staff ? `<label>${t('complaintChannel')}<select name="channel">
+            ${option('', t('complaintAllChannels'), filters.channel)}${channels.map(key => option(key, label(key), filters.channel)).join('')}</select></label>
+          <label>${t('complaintLanguage')}<select name="language">
+            ${option('', t('complaintAllLanguages'), filters.language)}${languages.map(key => option(key, languageLabel(key), filters.language)).join('')}</select></label>
+          <label>${t('complaintTrendPeriod')}<select name="period">
+            ${periods.map(key => option(String(key), t('complaintPeriod_' + key), filters.period)).join('')}</select></label>` : ''}
           <button class="button secondary" type="submit">${t('applyFilters')}</button>
         </form>
         ${rows.length ? `<div class="table-scroll"><table><thead><tr>
-          ${['reference', 'complaintCategory', 'status', 'updated', 'action'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
+          ${['reference', 'complaintCategory', ...(staff ? ['complaintChannel', 'complaintLanguage'] : []), 'status', 'updated', 'action'].map(key => `<th scope="col">${t(key)}</th>`).join('')}
           </tr></thead><tbody>${rows.map(row => `<tr><td class="ref"><bdi>${escape(reference(row.id))}</bdi></td>
-            <td>${label(row.category)}</td><td>${badge(row.status)}</td>
+            <td>${label(row.category)}</td>${staff ? `<td>${label(row.channel)}</td><td>${languageLabel(row.language)}</td>` : ''}<td>${badge(row.status)}</td>
             <td><time datetime="${escape(row.updated)}">${date(row.updated)}</time></td>
             <td><button type="button" class="button text" data-open-complaint="${escape(row.id)}"
               aria-label="${t('view')} ${escape(reference(row.id))}">${t('view')}</button></td></tr>`).join('')}</tbody></table></div>`
@@ -102,17 +123,25 @@ export function patientComplaints({ t, escape, option, number, date, request, mo
     })
   }
 
-  async function create() {
-    if (!patient()) return
+  async function create(referral) {
+    const staff = !patient()
     const id = crypto.randomUUID()
-    return show('newComplaint', () => request(endpoint), ({ categories }) => `
-      <p class="muted">${t('complaintUse')}</p>
+    return show(staff ? 'recordComplaint' : 'newComplaint', () => request(endpoint), ({ categories, channels, languages }) => `
+      <p class="muted">${t(staff ? 'complaintStaffIntake' : 'complaintUse')}</p>
       <form id="complaint-form" class="stack">
         ${categoryField(categories)}
+        ${staff ? `<label>${t('complaintChannel')}<select name="channel" required>
+          ${option('', t('complaintChoose'), '')}${channels.filter(key => key !== 'portal').map(key => option(key, label(key), '')).join('')}</select></label>
+          <label>${t('complaintFullReferral')}<input name="referral" required maxlength="36" dir="ltr" autocomplete="off" value="${escape(referral || '')}"></label>` : ''}
+        <label>${t('complaintLanguage')}<select name="language" required>
+          ${option('', t('complaintChoose'), '')}${languages.map(key => option(key, languageLabel(key), '')).join('')}</select></label>
         <label>${t('complaintDescription')}<textarea name="description" rows="5" maxlength="2000" required dir="auto"></textarea></label>
         <button class="button primary" type="submit">${t('submit')}</button>
       </form>`, (dialog, _, current) => bindSave(dialog, current, 'complaintSent',
-        values => request(endpoint, { id, ...Object.fromEntries(values) }), () => go('complaints')))
+        values => {
+          if (staff) values.set('referral', values.get('referral').trim().toLowerCase())
+          return request(endpoint, { id, ...Object.fromEntries(values) })
+        }, () => go('complaints')))
   }
 
   function reviewForm(row) {
@@ -131,6 +160,8 @@ export function patientComplaints({ t, escape, option, number, date, request, mo
     return show('complaintDetails', () => request(path), row => `
       <div class="detail-meta"><bdi class="ref">${escape(reference(row.id))}</bdi>${badge(row.status)}</div>
       <dl class="detail"><div><dt>${t('complaintCategory')}</dt><dd>${label(row.category)}</dd></div>
+        <div><dt>${t('complaintChannel')}</dt><dd>${label(row.channel)}</dd></div>
+        <div><dt>${t('complaintLanguage')}</dt><dd>${languageLabel(row.language)}</dd></div>
         <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
       <h3>${t('complaintDescription')}</h3><p class="entered" dir="auto">${escape(row.description)}</p>
       ${row.resolution ? `<h3>${t('complaintResponse')}</h3><p class="entered" dir="auto">${escape(row.resolution)}</p>` : ''}

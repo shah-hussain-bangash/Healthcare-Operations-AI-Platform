@@ -703,10 +703,13 @@ function activityRecords(headings, rows, lead, emptyMessage) {
   </div>`
 }
 
-function auditRoute(reference, size = '10') {
+function auditRoute(reference, size = '10', { from, through, action } = {}) {
   const filters = new URLSearchParams()
   if (reference) filters.set('ref', reference.trim().replace(/^#/, '').toLowerCase())
   if (size !== '10') filters.set('size', size)
+  if (from) filters.set('from', from)
+  if (through) filters.set('through', through)
+  if (action) filters.set('action', action)
   return filters.size ? 'audit?' + filters : 'audit'
 }
 
@@ -714,15 +717,20 @@ async function auditView() {
   const filters = new URLSearchParams(location.hash.split('?')[1])
   const reference = filters.get('ref') ?? ''
   const size = filters.get('size') ?? '10'
-  const key = auditRoute(reference, size)
+  const from = filters.get('from') || ''
+  const through = filters.get('through') || ''
+  const action = filters.get('action') || ''
+  const key = auditRoute(reference, size, { from, through, action })
   if (auditFilterKey !== key) {
     auditFilterKey = key
     auditTrail = []
     auditBefore = null
   }
-  const query = new URLSearchParams({ ref: reference, size })
+  const query = new URLSearchParams({ ref: reference, size, from, through, action })
   if (auditBefore) query.set('before', auditBefore)
-  const { rows, next } = await request('/api/audit?' + query)
+  const { rows, next, actions } = await request('/api/audit?' + query)
+  const eventOptions = [...new Set([...actions, ...(action ? [action] : [])])]
+    .sort((left, right) => t(left).localeCompare(t(right), lang))
   const records = rows.map(row => {
     const id = row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident
     return [
@@ -741,8 +749,13 @@ async function auditView() {
       <label>${t('rowsPerPage')}<select name="size">
         ${['10', '25'].map(value => option(value, number(Number(value)), size)).join('')}
       </select></label>
+      <label>${t('auditEventType')}<select name="action">
+        ${option('', t('auditAllEvents'), action)}${eventOptions.map(value => option(value, t(value), action)).join('')}
+      </select></label>
+      <label>${t('auditFrom')}<input type="date" name="from" value="${escape(from)}"></label>
+      <label>${t('auditThrough')}<input type="date" name="through" min="${escape(from)}" value="${escape(through)}"></label>
       <div class="queue-filter-actions"><button type="submit" class="button secondary">${t('applyFilters')}</button>
-        ${reference || size !== '10' ? `<a class="button text" href="#audit">${t('resetFilters')}</a>` : ''}</div>
+        ${reference || size !== '10' || action || from || through ? `<a class="button text" href="#audit">${t('resetFilters')}</a>` : ''}</div>
     </form>
     ${activityRecords(['event', 'actor', 'reference', 'time'], records, 0, 'noEvents')}
     <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
@@ -753,7 +766,8 @@ async function auditView() {
 
 const schedule = scheduling({ t, escape, date, appointmentZone, number, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
-const directory = facilityDirectory({ t, escape, date, request, modal, commit, notify, render, patient,
+const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
+  request, modal, commit, notify, render, patient,
   language: () => lang, frame: () => renderId })
 const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages })
 const complaints = patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart,
@@ -892,6 +906,22 @@ async function openReferral(id, panel = null) {
       <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
     <h3>${t('reason')}</h3><p class="entered" dir="auto">${escape(row.reason)}</p>
     ${row.request ? `<h3>${t('requestLabel')}</h3><p class="entered" dir="auto">${escape(row.request)}</p>` : ''}
+    ${row.serviceCorrections?.length ? `<section class="referral-history">
+      <h3>${t('serviceCorrectionHistory')}</h3>
+      <ol class="timeline">${row.serviceCorrections.map(item => `<li>
+        <strong>${t(item.priorService)} → ${t(item.service)}</strong>
+        <p class="entered" dir="auto">${escape(item.rationale)}</p>
+        <time class="muted" datetime="${escape(item.corrected)}">${date(item.corrected)}</time>
+      </li>`).join('')}</ol>
+    </section>` : ''}
+    ${review && row.correctionServices.length ? `<details><summary>${t('correctReferralService')}</summary>
+      <form class="stack transition" data-transition="correct_service">
+        <label>${t('service')}<select name="service" required>${option('', t('choose'), '')}
+          ${row.correctionServices.map(key => option(key, t(key))).join('')}</select></label>
+        <label>${t('correctionRationale')}<textarea name="rationale" maxlength="500" required rows="3" dir="auto"></textarea></label>
+        <button class="button secondary" type="submit">${t('saveServiceCorrection')}</button>
+      </form>
+    </details>` : ''}
     ${review ? `<details><summary>${t('requestInformation')}</summary><form class="stack transition" data-transition="request_information">
       <label>${t('requestLabel')}<textarea name="request" required maxlength="500" rows="3" dir="auto"></textarea></label>
       <button class="button secondary" type="submit">${t('sendRequest')}</button></form></details>` : ''}
@@ -899,10 +929,19 @@ async function openReferral(id, panel = null) {
       <label class="check"><input type="checkbox" required> ${t('confirmApprove')}</label>
       <button class="button primary" type="submit">${t('approve')}</button></form>` : ''}
     ${resubmit ? `<form class="stack transition" data-transition="resubmit">
-      <label>${t('updatedReferralInfo')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto">${escape(row.reason)}</textarea></label>
+      <label>${t('clarificationReply')}<textarea name="response" required maxlength="1200" rows="5" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('resubmit')}</button></form>` : ''}
+    ${row.clarifications.length ? `<section class="referral-history" aria-label="${t('clarifications')}">
+      <h3>${t('clarifications')}</h3>
+      <ol class="timeline">${row.clarifications.map(item => `<li>
+        <strong>${t('requestLabel')}</strong><p class="entered" dir="auto">${escape(item.request)}</p>
+        <strong>${t('clarificationReply')}</strong><p class="entered" dir="auto">${escape(item.response)}</p>
+        <time class="muted" datetime="${escape(item.responded)}">${date(item.responded)}</time>
+      </li>`).join('')}</ol>
+    </section>` : ''}
     <div class="referral-tools">
       ${button('referralMessages', 'secondary', `data-referral-messages="${escape(id)}"`)}
+      ${operationsStaff() ? button('recordComplaint', 'secondary', `data-new-complaint="${escape(id)}"`) : ''}
       ${button('referralExchange', 'secondary', `data-referral-exchange="${escape(id)}"`)}
       ${operationsStaff() && session.handoverAvailable ? button('handoverTitle', 'secondary', `data-handover="${escape(id)}"`) : ''}
     </div>
@@ -944,7 +983,8 @@ async function openReferral(id, panel = null) {
       const data = Object.fromEntries(new FormData(form))
       commit(form, async () => {
         await request('/api/referrals/' + id + '/transition', { ...data, action: form.dataset.transition, version: row.version })
-        const feedback = { request_information: 'requestSentNext', approve: 'approvalNext', resubmit: 'resubmittedNext' }
+        const feedback = { request_information: 'requestSentNext', approve: 'approvalNext',
+          resubmit: 'resubmittedNext', correct_service: 'serviceCorrectionSaved' }
         notify(t(feedback[form.dataset.transition]))
         if (frame !== renderId) return
         if (panel) {
@@ -1218,6 +1258,7 @@ async function render() {
   } finally {
     view.setAttribute('aria-busy', 'false')
   }
+  if (route === 'directory') directory.bind(view)
   if (route === 'complaints') complaints.bind(view)
   if (route === 'incidents') incidents.bind(view)
   if (route === 'qualityMeasures') quality.bind(view)
@@ -1241,12 +1282,16 @@ async function render() {
     if (location.hash !== hash) location.hash = hash
     else render()
   })
-  view.querySelector('#audit-filters')?.addEventListener('submit', event => {
+  const auditFilters = view.querySelector('#audit-filters')
+  auditFilters?.addEventListener('input', () => {
+    auditFilters.elements.through.min = auditFilters.elements.from.value
+  })
+  auditFilters?.addEventListener('submit', event => {
     event.preventDefault()
     const filters = new FormData(event.currentTarget)
     auditTrail = []
     auditBefore = null
-    go(auditRoute(filters.get('ref'), filters.get('size')))
+    go(auditRoute(filters.get('ref'), filters.get('size'), Object.fromEntries(filters)))
     document.querySelector('#main')?.focus()
   })
   view.querySelector('#exchange-filters')?.addEventListener('submit', event => {
@@ -1302,7 +1347,7 @@ app.addEventListener('click', async event => {
     } else if (control.dataset.inboxAction) {
       await inboxUI.handle(control)
     } else if (control.matches('[data-new-complaint]')) {
-      await complaints.create()
+      await complaints.create(control.dataset.newComplaint)
     } else if (control.dataset.openComplaint) {
       await complaints.open(control.dataset.openComplaint)
     } else if (control.matches('[data-new-incident]')) {

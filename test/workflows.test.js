@@ -115,6 +115,46 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   await call('/api/referrals', { ...p, expected: 401 })
 })
 
+test('clarification preserves the original reason and service correction history is staff-scoped', async t => {
+  const { call, login } = await demoClient(t)
+  const [patient, coordinator, reviewer, outside] = await Promise.all([
+    login('patient'), login('coordinator'), login('reviewer'), login('reviewer', 'harbor')
+  ].map(async cookie => ({ cookie: await cookie })))
+  const id = randomUUID()
+  const path = '/api/referrals/' + id
+  const send = (actor, data, expected = 200) => call(path + '/transition', { ...actor, data, expected })
+  const form = { id, service: 'cardiology', reason: 'Synthetic referral reason' }
+  await call('/api/referrals', { ...patient, data: form, expected: 201 })
+  const correction = { action: 'correct_service', version: 1, service: 'neurology', rationale: 'Synthetic routing correction' }
+  await send(patient, correction, 403)
+  await send(outside, correction, 404)
+  await send(coordinator, { ...correction, rationale: ' ' }, 400)
+  await send(coordinator, correction)
+  await send(reviewer, { action: 'approve', version: 1 }, 409)
+  await call('/api/referrals', { ...patient, data: form, expected: 201 })
+  const question = 'Confirm the preferred appointment time.'
+  const reply = 'Morning is preferred.'
+  await send(coordinator, { action: 'request_information', version: 2, request: question })
+  await send(patient, { action: 'resubmit', version: 3, response: ' ' }, 400)
+  await send(patient, { action: 'resubmit', version: 3, reason: form.reason }, 400)
+  await send(patient, { action: 'resubmit', version: 3, response: reply })
+  await send(patient, { action: 'resubmit', version: 3, response: reply }, 409)
+  const detail = (await call(path, reviewer)).json
+  assert.equal(detail.reason, form.reason)
+  assert.equal(detail.service, 'neurology')
+  assert.deepEqual(detail.clarifications.map(row => [row.request, row.response]), [[question, reply]])
+  assert.deepEqual(detail.serviceCorrections.map(row => [row.priorService, row.service, row.rationale]),
+    [['cardiology', 'neurology', correction.rationale]])
+  const patientDetail = (await call(path, patient)).json
+  assert.deepEqual(patientDetail.clarifications, detail.clarifications)
+  assert.equal(patientDetail.serviceCorrections, undefined)
+  await send(reviewer, { action: 'approve', version: 4 })
+  await send(reviewer, { ...correction, version: 5 }, 409)
+  const audit = (await call('/api/audit?ref=' + id, reviewer)).json.rows
+  assert.equal(audit.filter(row => row.action === 'referral_service_corrected').length, 1)
+  assert.ok(!JSON.stringify(audit).includes(correction.rationale))
+})
+
 test('referral aging groups UTC receipt dates and links to the same facility-scoped queue', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T01:00:00Z') })
   const directory = mkdtempSync(join(tmpdir(), 'careops-aging-test-'))
@@ -243,9 +283,23 @@ test('audit reference filters retain facility scope and paginate matching events
   assert.ok(older.rows[0].id < first.next)
   const full = new URLSearchParams({ ref: id.toUpperCase(), size: '25' })
   assert.equal((await call(path + full, reviewer)).json.rows.length, 13)
-  assert.deepEqual((await call(path + full, otherAuditor)).json, { rows: [], next: null })
+  const other = (await call(path + full, otherAuditor)).json
+  assert.deepEqual(other.rows, [])
+  assert.equal(other.next, null)
+  assert.ok(!other.actions.includes('referral_submitted'))
+  const day = new Date().toISOString().slice(0, 10)
+  full.set('from', day)
+  full.set('through', day)
+  full.set('action', 'referral_submitted')
+  const matched = (await call(path + full, reviewer)).json
+  assert.deepEqual(matched.rows.map(row => row.action), ['referral_submitted'])
+  assert.ok(matched.actions.includes('referral_submitted'))
+  full.delete('from')
+  full.set('through', '2020-01-01')
+  assert.deepEqual((await call(path + full, reviewer)).json.rows, [])
   await call(path + full, { ...patient, expected: 403 })
-  for (const invalid of ['ref=abc', 'size=11', 'before=0']) {
+  for (const invalid of ['ref=abc', 'size=11', 'before=0', 'action=bad-value', 'from=2026-02-30',
+    'from=2026-03-01&through=2026-02-01']) {
     await call(path + invalid, { ...auditor, expected: 400 })
   }
 })
@@ -564,6 +618,50 @@ test('patients can track classified complaints through a facility-scoped resolut
   assert.ok(!JSON.stringify(audit).includes(resolve.resolution))
 })
 
+test('complaint trends compare intake channels and languages without crossing facility boundaries', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'careops-complaint-trends-'))
+  t.after(() => rmSync(dir, { force: true, recursive: true }))
+  const file = join(dir, 'trends.sqlite')
+  const { call, login } = await demoClient(t, file)
+  const [patient, staff, outside, unrelatedPatient] = await Promise.all([
+    login('patient'), login('coordinator'), login('coordinator', 'harbor'), login('patient', 'harbor')
+  ].map(async cookie => ({ cookie: await cookie })))
+  const referral = randomUUID()
+  await call('/api/referrals', { ...patient, expected: 201,
+    data: { id: referral, service: 'cardiology', reason: 'Synthetic referral' } })
+  const path = '/api/complaints'
+  const phone = { id: randomUUID(), category: 'access', channel: 'phone', language: 'ar',
+    description: 'Synthetic phone feedback', referral }
+  await call(path, { ...outside, data: phone, expected: 404 })
+  await call(path, { ...patient, data: phone, expected: 400 })
+  await call(path, { ...staff, data: { ...phone, language: 'invalid' }, expected: 400 })
+  await call(path, { ...staff, data: phone, expected: 201 })
+  await call(path, { ...staff, data: phone, expected: 201 })
+  const earlier = { ...phone, id: randomUUID(), channel: 'in_person', language: 'en' }
+  await call(path, { ...staff, data: earlier, expected: 201 })
+  const portal = { id: randomUUID(), category: 'access', language: 'en', description: 'Synthetic portal feedback' }
+  await call(path, { ...patient, data: portal, expected: 201 })
+  const db = openDatabase(file, 'demo')
+  try {
+    db.prepare("UPDATE complaints SET created=strftime('%Y-%m-%dT%H:%M:%fZ','now','-8 days') WHERE id=?").run(earlier.id)
+  } finally { db.close() }
+  const list = (await call(path, staff)).json
+  assert.deepEqual(list.breakdown, [
+    { channel: 'in_person', language: 'en', count: 0, previous: 1, change: -1 },
+    { channel: 'phone', language: 'ar', count: 1, previous: 0, change: 1 },
+    { channel: 'portal', language: 'en', count: 1, previous: 0, change: 1 }
+  ])
+  const filtered = (await call(path + '?channel=phone&language=ar&period=30', staff)).json
+  assert.deepEqual(filtered.rows.map(row => row.id), [phone.id])
+  assert.deepEqual(filtered.breakdown, [list.breakdown[1]])
+  assert.equal((await call(path + '?period=30', staff)).json.breakdown.find(row => row.channel === 'in_person').count, 1)
+  assert.deepEqual((await call(path, outside)).json.breakdown, [])
+  assert.equal((await call(path, patient)).json.breakdown, undefined)
+  assert.equal((await call(path + '/' + phone.id, patient)).json.language, 'ar')
+  await call(path + '/' + phone.id, { ...unrelatedPatient, expected: 404 })
+  await call(path + '?period=500', { ...staff, expected: 400 })
+})
+
 test('referral ownership is facility-scoped, persisted, versioned and auditable', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'careops-ownership-'))
   const path = join(directory, 'careops.sqlite')
@@ -681,6 +779,16 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
     id: randomUUID(), action: 'book', referral: third, slot: wrongService
   }, 409)).json.error, 'appointment_overlap')
 
+  const alternatives = (await call(slots + '?referral=' + third, patient)).json.rows
+  for (const slot of alternatives) await post(slots, coordinator, { action: 'close', id: slot.id })
+  await post(waitlist, patient, { action: 'join', referral: third })
+  const blocked = (await call(waitlist, coordinator)).json.rows.find(row => row.referral === third)
+  assert.equal(blocked.nextStart, null)
+  assert.equal(blocked.available, 0)
+  assert.ok(!(await call(slots + '?referral=' + third, patient)).json.rows.some(row => row.id === wrongService))
+  await post(waitlist, patient, { action: 'leave', referral: third })
+  for (const slot of alternatives) await post(slots, coordinator, { action: 'reopen', id: slot.id })
+
   const move = { id: randomUUID(), action: 'reschedule', referral: first, slot: laterSlot, previous: appointment.id }
   await post(slots, coordinator, { action: 'close', id: laterSlot })
   await post(appointments, patient, move, 409)
@@ -695,7 +803,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(waitlist, patient, { action: 'join', referral: second })
   await post(waitlist, patient, { action: 'join', referral: second })
   const waiting = (await call(waitlist, coordinator)).json.rows
-  assert.deepEqual(waiting.map(({ referral, available }) => [referral, available]), [[second, 1]])
+  assert.deepEqual(waiting.map(({ referral, available, nextStart }) => [referral, available, nextStart]),
+    [[second, 1, start.toISOString()]])
   assert.deepEqual((await call('/api/operations', coordinator)).json.scheduling, { upcoming: 0, waiting: 1, matching: 1 })
   assert.deepEqual((await call('/api/operations', other)).json.scheduling, { upcoming: 0, waiting: 0, matching: 0 })
   assert.equal((await call(waitlist, other)).json.rows.length, 0)
@@ -873,7 +982,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 7, partial: 25, planned: 458 })
+  assert.deepEqual(coverageCounts(entries), { supported: 13, partial: 19, planned: 458 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   const areas = capabilityAreaGroups(entries)
   assert.equal(areas.size, 12)
@@ -883,9 +992,9 @@ test('capability inventory preserves all 490 numbered entries', () => {
     assert.ok(group.length > 0)
     assert.deepEqual(search('area=' + area), group)
   }
-  assert.deepEqual(search('area=patientAccess&coverage=supported').map(entry => entry.id), [27])
+  assert.deepEqual(search('area=patientAccess&coverage=supported').map(entry => entry.id), [17, 22, 23, 27, 28])
   assert.deepEqual(search('area=aiGovernance&q=%23490').map(entry => entry.id), [490])
-  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 27, 115, 116, 117, 118, 119])
+  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 427])
   assert.equal(catalogURL({ area: 'patientAccess', coverage: 'partial' }), '#capabilities?area=patientAccess&coverage=partial')
   assert.equal(catalogFilters(new URLSearchParams()).size, 'all')
   assert.equal(search('').length, 490)
@@ -893,9 +1002,9 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.equal(catalogURL({ size: '24', page: 2 }), '#capabilities?size=24&page=2')
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })
   assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
-  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 27, 115, 116, 117, 118, 119])
+  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 427])
   assert.equal(search('source=10&coverage=planned').length, 49)
-  assert.deepEqual(search('area=qualityPublicHealth&coverage=partial&q=%23427').map(entry => entry.id), [427])
+  assert.deepEqual(search('area=qualityPublicHealth&coverage=supported&q=%23427').map(entry => entry.id), [427])
   assert.equal(search('q=ArabIC').some(entry => entry.id === 11), true)
   assert.deepEqual(capabilityCoverage(27), { status: 'supported', detail: 'capAppointments', route: 'appointments' })
   assert.deepEqual(capabilityCoverage(490), { status: 'planned', detail: 'capPlanned', route: undefined })

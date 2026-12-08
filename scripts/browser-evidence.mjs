@@ -193,6 +193,16 @@ async function journey(lang, width, height) {
   await signIn('patient')
   await go('directory', '[data-new][data-service=cardiology]')
   const trigger = '[data-new][data-service=cardiology]'
+  const directorySearch = '#service-filters input[type=search]'
+  for (const term of ['cardiology', 'القَلْب']) {
+    await fill(directorySearch, term)
+    await page(`${query(directorySearch)}.dispatchEvent(new Event('input', { bubbles: true }))`)
+    assert.equal(await page("document.querySelectorAll('.service-profile:not([hidden])').length"), 1)
+    await visible(trigger)
+    assert.equal(await page(`${query('[aria-labelledby=service-neurology]')}.checkVisibility()`), false)
+  }
+  await fill(directorySearch, '')
+  await page(`${query(directorySearch)}.dispatchEvent(new Event('input', { bubbles: true }))`)
   await openDialog(trigger, '#new-referral')
   assert.equal(await page('document.activeElement.id'), 'dialog-title')
   await key('Escape', 27)
@@ -260,6 +270,9 @@ async function journey(lang, width, height) {
 
   await signIn('reviewer')
   await go(staffDetail, '[data-transition=approve]')
+  for (const value of [text, request, reply]) {
+    assert.ok(await page(`document.querySelector('.referral-summary').parentElement.innerText.includes(${quote(value)})`))
+  }
   await click('[data-transition=approve] input')
   await scene('03-review', '[data-transition=approve]')
   await submit('[data-transition=approve]')
@@ -356,6 +369,23 @@ async function journey(lang, width, height) {
   assert.ok(await page(`Array.from(${query(activity)}.querySelectorAll('.ref')).every(el => el.textContent.includes(${shortRef}))`))
   await click('#audit-filters a[href="#audit"]')
   await wait("location.hash === '#audit' && document.querySelector('#view[aria-busy=false] #audit-filters [name=size]')?.value === '10'")
+  await fill('#audit-filters [name=action]', 'referral_approved')
+  await submit('#audit-filters')
+  await wait("location.hash.includes('action=referral_approved') && document.querySelector('#view[aria-busy=false] .activity-records') !== null")
+  await go(staffDetail, '[data-new-complaint]')
+  await openDialog('[data-new-complaint]', '#complaint-form')
+  assert.equal(await page("document.querySelector('#complaint-form [name=referral]').value"), referral)
+  await fill('#complaint-form [name=channel]', 'phone')
+  await fill('#complaint-form [name=language]', lang)
+  await fill('#complaint-form [name=category]', 'communication')
+  await fill('#complaint-form [name=description]', 'Synthetic feedback about appointment communication')
+  await submit('#complaint-form')
+  await wait("location.hash === '#complaints' && Boolean(document.querySelector('#complaint-filters'))")
+  await fill('#complaint-filters [name=channel]', 'phone')
+  await fill('#complaint-filters [name=language]', lang)
+  await submit('#complaint-filters')
+  await wait(`location.hash.includes(${quote('language=' + lang)}) && document.querySelector('#view[aria-busy=false] [data-open-complaint]') !== null`)
+  await checkpoint(label + '-complaint-trends')
   await go('overview', '[data-timing="approvalToBooking"] [data-timing-samples]')
   for (const measure of ['firstReview', 'approvalToBooking']) {
     assert.ok(await page(`(() => {

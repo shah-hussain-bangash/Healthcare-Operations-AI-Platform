@@ -431,6 +431,7 @@ details .stack { margin-top: .65rem; }
 
 .service-directory { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
 .service-profile { display: flex; flex-direction: column; gap: .8rem; padding: 1.05rem; }
+.service-profile[hidden] { display: none; }
 .service-profile-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
 .service-profile dl { display: grid; gap: .3rem; margin: 0; }
 .service-profile dt { margin-block-start: .2rem; font-size: .85rem; color: var(--muted); font-weight: 650; }

@@ -50,7 +50,7 @@ export function scheduling({ t, escape, date, appointmentZone, number, button, o
       ${destinations.length > 1 ? `<nav class="schedule-tabs queue-tabs" aria-label="${t('appointments')}">
         ${destinations.map(([target, kind, label]) => `<a href="#${target}"${selected === kind ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav>` : ''}
-      ${appointments || slots ? appointmentZone() : ''}
+      ${appointments || slots || waitlist ? appointmentZone() : ''}
       ${appointments ? section('appointmentHistory', rows, headings, 'appointments', appointments.hasNext,
         patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '') : ''}
       ${slots ? section(selected === 'slots' ? null : 'appointmentSlots', slots.rows.map(row => [
@@ -61,12 +61,12 @@ export function scheduling({ t, escape, date, appointmentZone, number, button, o
       ]), ['service', 'appointmentTime', 'status', 'action'], 'slots', slots.hasNext,
       action('createSlot', { 'schedule-action': 'create-slot' })) : ''}
       ${waitlist ? section(selected === 'waitlist' ? null : 'appointmentWaitlist', waitlist.rows.map(row => [
-        reference(row.referral), t(row.service), date(row.joined), status(row.available ? 'slotOpen' : 'waiting'),
+        reference(row.referral), t(row.service), date(row.joined), row.nextStart ? date(row.nextStart) : '—', status(row.available ? 'slotOpen' : 'waiting'),
         `<div class="schedule-actions">
           ${row.available ? action('bookAppointment', { 'schedule-action': 'book', referral: row.referral }) : ''}
           ${patient() ? action('leaveWaitlist', { 'schedule-action': 'leave', referral: row.referral }) : ''}
         </div>`
-      ]), ['reference', 'service', 'waitlistJoined', 'status', 'action'], 'waitlist', waitlist.hasNext) : ''}`
+      ]), ['reference', 'service', 'waitlistJoined', 'firstMatchingSlot', 'status', 'action'], 'waitlist', waitlist.hasNext) : ''}`
   }
 
   function form(dialog, submit, onSuccess) {

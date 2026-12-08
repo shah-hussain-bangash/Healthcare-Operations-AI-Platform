@@ -21,7 +21,7 @@ function requiredText(value, max) {
 
 const statuses = ['submitted', 'needs_info', 'approved']
 export const referralTimelineActions = [
-  'referral_submitted', 'information_requested', 'referral_resubmitted', 'referral_approved',
+  'referral_submitted', 'information_requested', 'referral_resubmitted', 'referral_approved', 'referral_service_corrected',
   'appointment_booked', 'appointment_rescheduled', 'appointment_cancelled',
   'appointment_waitlisted', 'appointment_waitlist_left', 'referral_message_sent',
   'sharing_granted', 'sharing_withdrawn', 'fhir_dispatch_delivered'
@@ -70,9 +70,9 @@ export function referralOwnershipCounts(db, user) {
     FROM referrals r ${ownershipJoin} WHERE r.facility=?`).get(user.id, user.facility)
 }
 
-function receivedRange(query) {
-  const from = query.get('receivedFrom') || ''
-  const through = query.get('receivedThrough') || ''
+function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {
+  const from = query.get(fromKey) || ''
+  const through = query.get(throughKey) || ''
   for (const value of [from, through].filter(Boolean)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new HttpError(400, 'invalid_filter')
     const parsed = new Date(value)
@@ -208,13 +208,22 @@ export function getReferral(db, user, id) {
     if (!timeline.some(event => event.action === 'referral_submitted')) {
       timeline.push({ action: 'referral_created', occurred: created })
     }
-    const detail = { id, service, reason, status, request, created, updated, version, timeline }
+    const clarifications = db.prepare(`SELECT request,response,responded FROM referral_clarifications
+      WHERE referral=? ORDER BY request_version DESC LIMIT 20`).all(id)
+    const detail = { id, service, reason, status, request, created, updated, version, timeline, clarifications }
     if (user.role === 'patient' && status === 'approved') {
       detail.appointment = db.prepare(`SELECT s.starts FROM appointments a
         JOIN appointment_slots s ON s.id=a.slot
         WHERE a.referral=? AND a.status='scheduled' AND s.starts>?`).get(id, new Date().toISOString()) ?? null
     }
     if (careStaff.includes(user.role)) {
+      detail.serviceCorrections = db.prepare(`SELECT prior_service AS priorService,service,rationale,corrected
+        FROM referral_service_corrections WHERE referral=? ORDER BY version DESC LIMIT 20`).all(id)
+      if (status === 'submitted') {
+        const paused = db.prepare('SELECT service FROM facility_services WHERE facility=? AND intake_open=0')
+          .all(user.facility).map(entry => entry.service)
+        detail.correctionServices = services.filter(candidate => candidate !== service && !paused.includes(candidate))
+      }
       detail.ownership = db.prepare(`SELECT owner.id AS assignee,COALESCE(o.escalated,0) AS escalated,
         COALESCE(o.version,0) AS version FROM referrals r ${ownershipJoin} WHERE r.id=?`).get(id)
       detail.eligibleStaff = db.prepare(`SELECT id,name,role FROM users WHERE facility=? AND ${activeCareStaff}
@@ -282,7 +291,7 @@ export function submit(db, user, input) {
 
 export function transition(db, user, id, input) {
   if (input.action === 'resubmit') allow(user, 'patient')
-  else if (input.action === 'request_information') allow(user, 'coordinator', 'reviewer')
+  else if (['request_information', 'correct_service'].includes(input.action)) allow(user, ...careStaff)
   else if (input.action === 'approve') allow(user, 'reviewer')
   else throw new HttpError(400, 'invalid_input')
 
@@ -290,11 +299,35 @@ export function transition(db, user, id, input) {
     const row = findReferral(db, user, id)
     const expected = input.action === 'resubmit' ? 'needs_info' : 'submitted'
     if (row.version !== input.version || row.status !== expected) throw new HttpError(409, 'conflict')
+    if (input.action === 'correct_service') {
+      const { service } = input
+      if (!services.includes(service) || service === row.service) throw new HttpError(400, 'invalid_input')
+      const rationale = requiredText(input.rationale, 500)
+      const intake = db.prepare('SELECT intake_open FROM facility_services WHERE facility=? AND service=?')
+        .get(user.facility, service)
+      if (intake?.intake_open === 0) throw new HttpError(409, 'service_closed')
+      const corrected = new Date().toISOString()
+      db.prepare('UPDATE referrals SET service=?,updated=?,version=version+1 WHERE id=?').run(service, corrected, id)
+      db.prepare('INSERT INTO referral_service_corrections VALUES(?,?,?,?,?,?)')
+        .run(id, row.version + 1, row.service, service, rationale, corrected)
+      audit(db, user, 'referral_service_corrected', id)
+      return { id, status: row.status }
+    }
     const status = input.action === 'approve' ? 'approved' : input.action === 'resubmit' ? 'submitted' : 'needs_info'
-    const reason = input.action === 'resubmit' ? requiredText(input.reason, 1200) : row.reason
+    const now = new Date().toISOString()
+    let reason = row.reason
+    if (input.action === 'resubmit') {
+      const response = requiredText(input.response === undefined ? input.reason : input.response, 1200)
+      // Older clients submit an edited reason. Current clients send a separate reply.
+      if (input.response === undefined) {
+        if (response === row.reason) throw new HttpError(400, 'clarification_required')
+        reason = response
+      }
+      db.prepare('INSERT INTO referral_clarifications VALUES(?,?,?,?,?)').run(id, row.version, row.request, response, now)
+    }
     const request = input.action === 'request_information' ? requiredText(input.request, 500) : ''
     db.prepare('UPDATE referrals SET status=?, reason=?, request=?, updated=?, version=version+1 WHERE id=?')
-      .run(status, reason, request, new Date().toISOString(), id)
+      .run(status, reason, request, now, id)
     audit(db, user, input.action === 'approve' ? 'referral_approved'
       : input.action === 'resubmit' ? 'referral_resubmitted' : 'information_requested', id)
     return { id, status }
@@ -332,7 +365,10 @@ export function auditFeed(db, user, query) {
   const before = query.get('before')
   const size = query.get('size') ?? '25'
   const reference = (query.get('ref') ?? '').trim().replace(/^#/, '').toLowerCase()
-  if ((before !== null && (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))) ||
+  const action = query.get('action') || ''
+  const { from, through } = receivedRange(query, 'from', 'through')
+  if ((action && !/^[a-z][a-z0-9_]{0,79}$/.test(action)) ||
+      (before !== null && (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))) ||
       !['10', '25'].includes(size) ||
       (reference && !/^[a-f0-9]{8}(?:-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})?$/.test(reference))) {
     throw new HttpError(400, 'invalid_filter')
@@ -340,12 +376,20 @@ export function auditFeed(db, user, query) {
   const limit = Number(size)
   const parameters = [user.facility, before === null ? Number.MAX_SAFE_INTEGER : Number(before)]
   if (reference) parameters.push(reference + '%')
+  if (action) parameters.push(action)
+  if (from) parameters.push(from + 'T00:00:00.000Z')
+  if (through) parameters.push(through + 'T23:59:59.999Z')
   const rows = db.prepare(`SELECT a.id,a.action,a.referral,a.service,a.complaint,a.incident,a.corrective_action AS correctiveAction,a.audit_sample AS auditSample,
     a.occurred,COALESCE(u.name,a.actor) AS actor
     FROM audit a LEFT JOIN users u ON u.id=a.actor AND u.facility=a.facility
     WHERE a.facility=? AND a.id < ?
       ${reference ? 'AND COALESCE(a.audit_sample,a.corrective_action,a.referral,a.complaint,a.incident) LIKE ?' : ''}
+      ${action ? 'AND a.action=?' : ''}
+      ${from ? 'AND a.occurred>=?' : ''}
+      ${through ? 'AND a.occurred<=?' : ''}
     ORDER BY a.id DESC LIMIT ?`)
     .all(...parameters, limit + 1)
-  return { rows: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1].id : null }
+  const actions = db.prepare('SELECT DISTINCT action FROM audit WHERE facility=? ORDER BY action')
+    .all(user.facility).map(row => row.action)
+  return { rows: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1].id : null, actions }
 }

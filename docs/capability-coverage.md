@@ -11,11 +11,12 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 8 | Partial | Audited FHIR R4 draft downloads and consent-gated delivery of a ServiceRequest to one configured recipient. |
 | 13 | Partial | Referral submission deduplication, stale-write checks, and FHIR conditional creation with a stable referral identifier. |
 | 16, 20 | Partial | Responsive Arabic–English patient referral portal and structured intake. |
-| 17 | Partial | Patients browse their facility’s services, review access details, and start a referral with the service preselected. |
-| 22, 23 | Partial | Input validation, human review and approval, requests for information, and patient resubmission. |
+| 17 | Supported workflow | Search facility services in English or Arabic, filter by open intake, review access details, and start a preselected referral. |
+| 22 | Supported workflow | Required intake fields are validated. Staff request missing information and the patient sends a separate reply. Both workspaces retain the question and response, and the original reason stays in place for current portal submissions. |
+| 23 | Supported workflow | Staff review and correct the destination service before approval. Correction rationale and history are staff-scoped. Reviewer approval applies to the current referral version. |
 | 26 | Partial | Status tracking through approval and outbound delivery, including the receiving system reference when available. |
 | 27 | Supported workflow | Patients book from approved referrals and can reschedule or cancel future appointments. Coordinators and reviewers manage facility slots. |
-| 28 | Partial | Patients can opt in to a waitlist. Staff see candidate referrals in order of joining and book eligible freed slots by service. |
+| 28 | Supported workflow | Patients opt in to the waitlist. Entries show the first available same-service slot without a patient booking overlap. Staff recover released slots from the queue, with eligibility checked again when saving. |
 | 29 | Partial | The patient inbox reminds signed-in patients about scheduled appointments within 48 hours. |
 | 113 | Partial | Filterable facility referral queue with staff assignment, ownership queues, and manual escalation. |
 | 115 | Supported workflow | Staff report facility safety incidents and near misses. Clinical reviewers apply category and patient-impact labels, record follow-up, and close cases. Reports and changes are access-controlled and audited. |
@@ -24,7 +25,8 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 118 | Supported workflow | Reviewers calculate facility safety measures for incident classification, corrective action verification, and sampled-case review. The portal shows the supporting records and downloads reference-based evidence for each selected UTC date range. |
 | 119 | Supported workflow | Reviewers save up to 25 randomly selected classified incidents from a facility and date range, record a finding for each case, and track linked corrective actions through assignment, evidence, and verification. |
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
-| 141, 142 | Partial | Append-only application audit events, local session revocation, and protected cookies. Encryption at rest is deployment infrastructure. |
+| 141 | Supported workflow | Append-only application audit events with facility-scoped investigation by record reference, event type, UTC date range, and pagination. |
+| 142 | Partial | Local session revocation and protected cookies. Encryption at rest is deployment infrastructure. |
 | 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
 | 148 | Partial | Database-derived referral counts, ownership and delivery exception queues, and oldest pending referrals with links to the corresponding records. |
 | 153 | Partial | Withdrawal blocks new sends and retries through CareOps. Management of previously delivered copies is handled by the recipient. |
@@ -32,9 +34,35 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral, with access and send events recorded in the audit log. |
 | 232 | Partial | Reviewers and coordinators assign and escalate referrals within their facility. Changes are audited. Other care workflows and automated escalation policies remain planned. |
 | 268 | Partial | Staff can identify and filter referrals without an active owner, including referrals whose assignee was disabled. Detection across other care tasks remains planned. |
-| 427 | Partial | Staff can see seven-day complaint volume and category totals for portal submissions. Cross-channel and language-specific trend analysis remain planned. |
+| 427 | Supported workflow | Staff capture phone and in-person complaints using a facility referral. The dashboard compares portal, phone, and in-person volumes by recorded language against the previous 7-, 30-, or 90-day period. Older complaints retain unspecified language. |
 | All other IDs | Planned | Catalog entries available for future implementation. |
 
 The application interface includes Arabic translations and right-to-left layout. The catalog preserves the English titles from the PDF.
 
 The staff sidebar links to the capability catalog separately from the operational queues. The catalog can be filtered by area, coverage, or source PDF page. The optional extractive handover is documented separately and does not upgrade PDF coverage labels.
+
+## Remaining partial coverage
+
+| PDF ID | Work still needed |
+| --- | --- |
+| 1 | Organization-level facility administration and role lifecycle with explicit access boundaries. |
+| 4 | Provider profiles and organization-wide directory management. |
+| 5 | Broader consent scopes and policy reconciliation with receiving systems. |
+| 8 | HL7 v2 adapters and approved receiver acceptance of the configured FHIR profile. |
+| 13 | Delivery reconciliation across connected systems, including safe retry after ambiguous responses. |
+| 16 | Expand bilingual patient access as more care workflows ship and validate with independent users. |
+| 20 | Structured documents and intake from connected systems. |
+| 26 | Inbound acknowledgment and status reconciliation with connected receivers. |
+| 29 | Configured reminder delivery beyond the portal and validated no-show forecasting. |
+| 113 | Administrative routing rules and an inbox for other work types. |
+| 130 | Configurable approval policies and fallback beyond the referral workflow. |
+| 142 | Deployment-backed encryption and secrets management plus access review evidence. |
+| 143 | Integration monitoring, operator notifications, and documented recovery against staging receivers. |
+| 148 | Clinical and financial measures alongside the current referral operations metrics. |
+| 153 | Confirm downstream revocation with recipients and track their acknowledgment. |
+| 154 | Verified contact channels and preferences for each configured channel. |
+| 155 | Extend secure messaging beyond referral threads and verify handling in the target deployment. |
+| 232 | Extend ownership and escalation beyond referrals and add policy-driven escalation. |
+| 268 | Detect unassigned work across other care tasks. |
+
+Supported workflows describe what can be demonstrated in CareOps. See the [release boundaries](readiness.md) for deployment and live-data acceptance.

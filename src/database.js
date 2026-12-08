@@ -67,6 +67,16 @@ export function openDatabase(path, mode) {
         CREATE TABLE IF NOT EXISTS referral_submissions (
           referral TEXT PRIMARY KEY REFERENCES referrals(id), fingerprint TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS referral_clarifications (
+          referral TEXT NOT NULL REFERENCES referrals(id), request_version INTEGER NOT NULL,
+          request TEXT NOT NULL, response TEXT NOT NULL, responded TEXT NOT NULL,
+          PRIMARY KEY(referral,request_version)
+        );
+        CREATE TABLE IF NOT EXISTS referral_service_corrections (
+          referral TEXT NOT NULL REFERENCES referrals(id), version INTEGER NOT NULL,
+          prior_service TEXT NOT NULL, service TEXT NOT NULL, rationale TEXT NOT NULL, corrected TEXT NOT NULL,
+          PRIMARY KEY(referral,version)
+        );
         CREATE TABLE IF NOT EXISTS referral_ownership (
           referral TEXT PRIMARY KEY REFERENCES referrals(id),
           assignee TEXT REFERENCES users(id),
@@ -171,6 +181,8 @@ export function openDatabase(path, mode) {
         );
         CREATE INDEX IF NOT EXISTS referral_activity ON audit(referral,occurred DESC);
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
+        CREATE INDEX IF NOT EXISTS facility_audit_action ON audit(facility,action);
+        CREATE INDEX IF NOT EXISTS facility_audit_date ON audit(facility,occurred);
         CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
         BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
         CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
@@ -182,6 +194,11 @@ export function openDatabase(path, mode) {
       if (!auditColumns.includes('incident')) db.exec('ALTER TABLE audit ADD COLUMN incident TEXT')
       if (!auditColumns.includes('corrective_action')) db.exec('ALTER TABLE audit ADD COLUMN corrective_action TEXT')
       if (!auditColumns.includes('audit_sample')) db.exec('ALTER TABLE audit ADD COLUMN audit_sample TEXT')
+      const complaintColumns = db.prepare('PRAGMA table_info(complaints)').all().map(column => column.name)
+      if (!complaintColumns.includes('channel')) db.exec("ALTER TABLE complaints ADD COLUMN channel TEXT NOT NULL DEFAULT 'portal'")
+      if (!complaintColumns.includes('language')) db.exec("ALTER TABLE complaints ADD COLUMN language TEXT NOT NULL DEFAULT 'unknown'")
+      if (!complaintColumns.includes('intake_actor')) db.exec('ALTER TABLE complaints ADD COLUMN intake_actor TEXT REFERENCES users(id)')
+      db.exec('CREATE INDEX IF NOT EXISTS facility_complaint_intake ON complaints(facility,created)')
       const instance = db.prepare('SELECT mode FROM instance').get()
       if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
       if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)

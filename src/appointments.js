@@ -6,10 +6,12 @@ const staff = ['coordinator', 'reviewer']
 const duration = 30 * 60000
 const now = () => new Date().toISOString()
 const pageSize = 12
-const openMatchingSlot = `SELECT 1 FROM appointment_slots s
-  WHERE s.facility=r.facility AND s.service=r.service AND s.is_open=1 AND s.starts>?
-  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.slot=s.id AND a.status='scheduled')`
-const matchingSlot = `EXISTS (${openMatchingSlot})`
+const patientFree = `NOT EXISTS (SELECT 1 FROM appointments a JOIN referrals booked ON booked.id=a.referral
+  JOIN appointment_slots reserved ON reserved.id=a.slot
+  WHERE booked.facility=r.facility AND booked.patient=r.patient AND a.status='scheduled' AND reserved.starts=s.starts)`
+const matchingSlotWhere = `WHERE s.facility=r.facility AND s.service=r.service AND s.is_open=1 AND s.starts>?
+  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.slot=s.id AND a.status='scheduled') AND ${patientFree}`
+const matchingSlot = `EXISTS (SELECT 1 FROM appointment_slots s ${matchingSlotWhere})`
 
 function page(query) {
   const value = Number(query.get('page') ?? 1)
@@ -71,11 +73,7 @@ export function patientReferralActions(db, user) {
   const bookable = db.prepare(`SELECT r.id,r.service FROM referrals r
     WHERE r.facility=? AND r.patient=? AND r.status='approved'
     AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.referral=r.id AND a.status='scheduled')
-    AND EXISTS (${openMatchingSlot}
-      AND NOT EXISTS (SELECT 1 FROM appointments a JOIN referrals booked ON booked.id=a.referral
-        JOIN appointment_slots reserved ON reserved.id=a.slot
-        WHERE booked.facility=r.facility AND booked.patient=r.patient
-          AND a.status='scheduled' AND reserved.starts=s.starts))
+    AND ${matchingSlot}
     ORDER BY r.updated ASC,r.id LIMIT 1`).get(user.facility, user.id, now()) ?? null
   return { needsInfo, bookable }
 }
@@ -88,8 +86,11 @@ export function listSlots(db, user, query) {
   let filter = ''
   if (referral) {
     const row = approvedReferral(db, user, referral)
-    filter = 'AND s.service=? AND s.is_open=1 AND a.id IS NULL'
-    parameters.push(row.service)
+    filter = `AND s.service=? AND s.is_open=1 AND a.id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM appointments busy JOIN appointment_slots reserved ON reserved.id=busy.slot
+        JOIN referrals booked ON booked.id=busy.referral
+        WHERE booked.facility=s.facility AND booked.patient=? AND busy.status='scheduled' AND reserved.starts=s.starts)`
+    parameters.push(row.service, row.patient)
   }
   const rows = db.prepare(`SELECT s.id,s.service,s.starts,s.is_open,a.id IS NOT NULL AS occupied
     FROM appointment_slots s LEFT JOIN appointments a ON a.slot=s.id AND a.status='scheduled'
@@ -183,11 +184,12 @@ export function changeAppointment(db, user, input) {
 export function waitlist(db, user, query) {
   allow(user, ...staff, 'patient')
   const patient = user.role === 'patient' ? [user.id] : []
-  const rows = db.prepare(`SELECT r.id AS referral,r.service,w.joined,${matchingSlot} AS available
+  const rows = db.prepare(`SELECT r.id AS referral,r.service,w.joined,
+    (SELECT MIN(s.starts) FROM appointment_slots s ${matchingSlotWhere}) AS nextStart
     FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral
     WHERE r.facility=? ${patient.length ? 'AND r.patient=?' : ''}
     ORDER BY w.joined,r.id LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient, pageSize + 1, page(query))
-  return result(rows)
+  return result(rows.map(row => ({ ...row, available: Number(row.nextStart !== null) })))
 }
 
 export function changeWaitlist(db, user, input) {

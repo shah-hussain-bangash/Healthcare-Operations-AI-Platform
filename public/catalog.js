@@ -89,13 +89,13 @@ const implemented = new Map([
   [8, ['partial', 'capFhir', 'exchange']],
   [13, ['partial', 'capRetries', 'exchange']],
   [16, ['partial', 'capPatientPortal']],
-  [17, ['partial', 'capDiscovery', 'directory']],
+  [17, ['supported', 'capDiscovery', 'directory']],
   [20, ['partial', 'capReferrals', 'queue']],
-  [22, ['partial', 'capInfoRequests', 'queue']],
-  [23, ['partial', 'capReview', 'queue']],
+  [22, ['supported', 'capInfoRequests', 'queue']],
+  [23, ['supported', 'capReview', 'queue']],
   [26, ['partial', 'capDelivery', 'exchange']],
   [27, ['supported', 'capAppointments', 'appointments']],
-  [28, ['partial', 'capWaitlist', 'appointments']],
+  [28, ['supported', 'capWaitlist', 'appointments']],
   [29, ['partial', 'capReminders']],
   [113, ['partial', 'capQueue', 'queue']],
   [115, ['supported', 'capIncidents', 'incidents']],
@@ -104,7 +104,7 @@ const implemented = new Map([
   [118, ['supported', 'capQualityMeasures', 'qualityMeasures']],
   [119, ['supported', 'capClinicalAuditSamples', 'auditSamples']],
   [130, ['partial', 'capApproval', 'queue']],
-  [141, ['partial', 'capAudit', 'audit']],
+  [141, ['supported', 'capAudit', 'audit']],
   [142, ['partial', 'capSessions']],
   [143, ['partial', 'capRecovery', 'exchange']],
   [148, ['partial', 'capMetrics', 'overview']],
@@ -113,7 +113,7 @@ const implemented = new Map([
   [155, ['partial', 'capMessages', 'queue']],
   [232, ['partial', 'capReferralOwnership', 'queue']],
   [268, ['partial', 'capUnassignedReferrals', 'queue']],
-  [427, ['partial', 'capComplaintTrends', 'complaints']]
+  [427, ['supported', 'capComplaintTrends', 'complaints']]
 ])
 
 export function capabilityCoverage(id) {
