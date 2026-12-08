@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralAging, referralId, referralOwnershipCounts, submit, transition, waitingForReplyCount } from './referrals.js'
+import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralAging, referralId, referralOwnershipCounts, replyQueueCounts, submit, transition } from './referrals.js'
 import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
@@ -92,6 +92,11 @@ export async function buildServer(env = process.env) {
   const mode = env.APP_MODE ?? 'production'
   if (!['production', 'demo'].includes(mode)) throw new Error('Invalid APP_MODE')
   const demo = mode === 'demo'
+  const replyHoursSetting = env.PATIENT_REPLY_TARGET_HOURS ?? '24'
+  const responseHours = Number(replyHoursSetting)
+  if (!/^[1-9][0-9]{0,2}$/.test(replyHoursSetting) || responseHours > 168) {
+    throw new Error('PATIENT_REPLY_TARGET_HOURS must be a whole number from 1 to 168')
+  }
   const origin = publicOrigin(env.APP_ORIGIN ?? (demo ? 'http://localhost:3000' : ''), demo)
   const sourcePdf = readFileSync(new URL('../docs/healthcare-ai-capabilities-490.pdf', import.meta.url))
   const assets = new Map([...publicAssets].map(([url, [file, type]]) =>
@@ -252,14 +257,14 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, {
           pending: oldestPendingReferrals(db, user),
           ownership: referralOwnershipCounts(db, user),
-          waitingForReply: waitingForReplyCount(db, user),
+          ...replyQueueCounts(db, user, responseHours),
           ...(user.role === 'reviewer' ? { unassignedCorrective: unassignedCorrectiveActions(db, user) } : {}),
           scheduling: schedulingSnapshot(db, user),
           exchange: exchangeExceptions(db, user, exchange)
         })
       }
       if (req.method === 'GET' && route === '/api/referrals/aging') return reply(res, 200, referralAging(db, user, url.searchParams))
-      if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams))
+      if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams, responseHours))
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
       if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams))

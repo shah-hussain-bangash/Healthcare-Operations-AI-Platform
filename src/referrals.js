@@ -37,6 +37,22 @@ const latestMessageJoin = `JOIN referral_messages latest ON latest.rowid=(
   SELECT m.rowid FROM referral_messages m WHERE m.referral=r.id
   ORDER BY m.created DESC,m.rowid DESC LIMIT 1
 )`
+// A follow-up deadline starts with the first patient message after the last team response.
+const unansweredMessageJoin = `LEFT JOIN referral_messages last_reply ON last_reply.rowid=(
+  SELECT m.rowid FROM referral_messages m WHERE m.referral=r.id AND m.author<>r.patient
+  ORDER BY m.created DESC,m.rowid DESC LIMIT 1
+)
+JOIN referral_messages first_pending ON first_pending.rowid=(
+  SELECT m.rowid FROM referral_messages m WHERE m.referral=r.id AND m.author=r.patient
+    AND (last_reply.rowid IS NULL OR (m.created,m.rowid)>(last_reply.created,last_reply.rowid))
+  ORDER BY m.created,m.rowid LIMIT 1
+)`
+const hour = 60 * 60 * 1000
+
+function responseCutoff(hours, now = Date.now()) {
+  return new Date(now - hours * hour).toISOString()
+}
+
 const ownershipFilter = { mine: 'owner.id=?', unassigned: 'owner.id IS NULL', escalated: 'o.escalated=1' }
 
 function scope(user, prefix = '') {
@@ -75,10 +91,12 @@ export function referralOwnershipCounts(db, user) {
     FROM referrals r ${ownershipJoin} WHERE r.facility=?`).get(user.id, user.facility)
 }
 
-export function waitingForReplyCount(db, user) {
+export function replyQueueCounts(db, user, responseHours) {
   allow(user, ...careStaff)
-  return db.prepare(`SELECT COUNT(*) AS count FROM referrals r ${latestMessageJoin}
-    WHERE r.facility=? AND latest.author=r.patient`).get(user.facility).count
+  return db.prepare(`SELECT COUNT(*) AS waitingForReply,
+    COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies
+    FROM referrals r ${latestMessageJoin} ${unansweredMessageJoin}
+    WHERE r.facility=? AND latest.author=r.patient`).get(responseCutoff(responseHours), user.facility)
 }
 
 function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {
@@ -175,13 +193,14 @@ export function referralAging(db, user, query) {
   return { buckets, timing: referralTiming(db, user.facility, { from, through: end }) }
 }
 
-export function queue(db, user, query) {
+export function queue(db, user, query, responseHours) {
   const status = query.get('status') || ''
   const service = query.get('service') || ''
   const search = (query.get('q') || '').trim().toLowerCase()
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
-  const awaitingReply = attention === 'reply'
+  const overdueOnly = attention === 'overdue'
+  const awaitingReply = attention === 'reply' || overdueOnly
   const staff = careStaff.includes(user.role)
   const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
@@ -200,17 +219,29 @@ export function queue(db, user, query) {
   if (search) { constraints.push('r.id LIKE ?'); parameters.push(search + '%') }
   if (ownership) constraints.push(ownershipFilter[ownership])
   if (ownership === 'mine') parameters.push(user.id)
+  const cutoff = awaitingReply ? responseCutoff(responseHours) : null
   if (awaitingReply) constraints.push('latest.author=r.patient')
+  if (overdueOnly) {
+    constraints.push('first_pending.created<=?')
+    parameters.push(cutoff)
+  }
   const filter = constraints.join(' AND ')
-  const updated = awaitingReply ? 'latest.created' : 'r.updated'
+  const updated = awaitingReply ? 'first_pending.created' : 'r.updated'
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
-    ${awaitingReply ? ',latest.created AS lastPatientMessage' : ''}
+    ${awaitingReply ? ',latest.created AS lastPatientMessage,first_pending.created AS waitingSince' : ''}
     FROM referrals r ${staff ? ownershipJoin : ''}
-    ${awaitingReply ? latestMessageJoin : ''} WHERE ${filter}
+    ${awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''} WHERE ${filter}
     ORDER BY ${order},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
-  return { rows: rows.slice(0, 12), hasNext: rows.length > 12 }
+  const pageRows = rows.slice(0, 12)
+  if (awaitingReply) {
+    for (const row of pageRows) {
+      row.replyDueAt = new Date(Date.parse(row.waitingSince) + responseHours * hour).toISOString()
+      row.replyOverdue = row.waitingSince <= cutoff
+    }
+  }
+  return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}) }
 }
 
 export function getReferral(db, user, id) {

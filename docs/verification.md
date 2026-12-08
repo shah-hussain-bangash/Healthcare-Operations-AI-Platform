@@ -150,3 +150,7 @@ Four Chromium journeys passed in English and Arabic at desktop and mobile widths
 From the staff overview, open **Messages awaiting a reply** under **Work queues**. The list is facility-scoped and uses the latest patient message time. Open the referral to assign its owner or reply directly from the list. The referral leaves the inbox after a reply and returns when the patient sends another message.
 
 The application test covers role and facility restrictions, ownership filters, duplicate sends, and replies composed against an older thread. The browser journey covers opening the inbox from the dashboard, assigning the referral, replying, and returning keyboard focus to the refreshed list.
+
+### Reply deadlines
+
+A synthetic two-hour target showed one overdue reply on the dashboard. Opening that queue displayed the deadline and overdue badge. A staff reply removed the thread from the queue and returned keyboard focus to the work area. The 25 application tests also verified that a new patient message does not extend an existing deadline, and that a new conversation after a reply gets its own deadline. Four English and Arabic browser journeys passed at desktop and mobile widths.

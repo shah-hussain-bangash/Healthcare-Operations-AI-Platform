@@ -320,8 +320,14 @@ function shell(route) {
 }
 
 
+function isReplyQueue(attention) {
+  return attention === 'reply' || attention === 'overdue'
+}
+
 function table(rows, filters = null, selected = null) {
-  if (!rows.length) return `<p class="empty">${t(filters?.attention === 'reply' ? 'patientReplyQueueEmpty' : 'empty')}</p>`
+  const replyQueue = isReplyQueue(filters?.attention)
+  const emptyLabel = filters?.attention === 'overdue' ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty' : 'empty'
+  if (!rows.length) return `<p class="empty">${t(emptyLabel)}</p>`
   const reference = row => `<bdi class="ref" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>`
   const owner = row => operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
     ${row.escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</div>` : ''
@@ -329,16 +335,20 @@ function table(rows, filters = null, selected = null) {
     ? `<a class="button secondary" href="#${escape(queueHash({ ...filters, referral: row.id }))}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"
       ${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
     : button('view', 'secondary', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
-  const action = row => filters?.attention === 'reply'
+  const action = row => replyQueue
     ? `<div class="schedule-actions">${button('replyToPatient', 'primary', `data-referral-messages="${escape(row.id)}"
       aria-label="${t('replyToPatient')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}${details(row)}</div>`
     : details(row)
   const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
-  const replyQueue = filters?.attention === 'reply'
-  const dateLabel = replyQueue ? 'lastPatientMessage' : showReceived ? 'receivedUtc' : 'updated'
+  const dateLabel = replyQueue ? 'replyDeadline' : showReceived ? 'receivedUtc' : 'updated'
   const timestamp = row => {
-    const value = replyQueue ? row.lastPatientMessage : showReceived ? row.created : row.updated
-    const display = !replyQueue && showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
+    if (replyQueue) return `<div class="reply-deadline">
+      <time datetime="${escape(row.replyDueAt)}">${date(row.replyDueAt)}</time>
+      ${row.replyOverdue ? `<span class="escalation-tag" data-reply-overdue>${t('overdueReplyBadge')}</span>` : ''}
+      <small class="muted">${t('lastPatientMessage')} · <time datetime="${escape(row.lastPatientMessage)}">${date(row.lastPatientMessage)}</time></small>
+    </div>`
+    const value = showReceived ? row.created : row.updated
+    const display = showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
     return `<time class="muted" datetime="${escape(value)}">${display}</time>`
   }
   return `<div class="referral-records"><div class="table-scroll"><table class="referrals-table"><thead><tr>
@@ -351,7 +361,7 @@ function table(rows, filters = null, selected = null) {
     <ul class="referral-list">${rows.map(row => `<li>
       <div class="referral-list-heading"><strong>${t(row.service)}</strong>${reference(row)}</div>
       <div>${badge(row.status)}${owner(row)}</div>
-      <div class="referral-list-footer"><span>${showReceived || replyQueue ? t(dateLabel) + ' · ' : ''}${timestamp(row)}</span>${action(row)}</div>
+      <div class="referral-list-footer"><div>${showReceived || replyQueue ? `<small class="muted">${t(dateLabel)}</small>` : ''}${timestamp(row)}</div>${action(row)}</div>
     </li>`).join('')}</ul></div>`
 }
 
@@ -380,9 +390,10 @@ function filtersBar(filters) {
     </select></label>` : ''}
     ${operationsStaff() ? `<label>${t('queueAttention')}<select name="attention">
       ${option('', t('allAttention'), filters.attention)}
-      ${option('reply', t('patientReplyQueue'), filters.attention)}</select></label>${receivedDateInputs(filters)}` : ''}
-    <label>${t('queueSort')}<select name="sort">${option('newest', t(filters.attention === 'reply' ? 'newestMessages' : 'newestUpdates'), filters.sort)}
-      ${option('oldest', t(filters.attention === 'reply' ? 'oldestMessages' : 'oldestUpdates'), filters.sort)}
+      ${option('reply', t('patientReplyQueue'), filters.attention)}
+      ${option('overdue', t('overdueReplyQueue'), filters.attention)}</select></label>${receivedDateInputs(filters)}` : ''}
+    <label>${t('queueSort')}<select name="sort">${option('newest', t(isReplyQueue(filters.attention) ? 'latestReplyDeadlines' : 'newestUpdates'), filters.sort)}
+      ${option('oldest', t(isReplyQueue(filters.attention) ? 'earliestReplyDeadlines' : 'oldestUpdates'), filters.sort)}
       ${operationsStaff() ? option('receivedOldest', t('oldestReceived'), filters.sort) : ''}</select></label>
     <div class="queue-filter-actions"><button class="button primary" type="submit">${t('applyFilters')}</button>
       ${filters.q || filters.status || filters.service || filters.ownership || filters.attention || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
@@ -508,7 +519,7 @@ function operationsCenter(operations) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply } = operations
+  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, overdueReplies } = operations
   const queueLink = (target, title, value) => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count">${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
@@ -528,6 +539,7 @@ function operationsCenter(operations) {
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
+          ${queueLink(queueHash({ attention: 'overdue', sort: 'oldest' }), t('overdueReplyQueue'), overdueReplies)}
           ${Number.isInteger(unassignedCorrective)
             ? queueLink('correctiveActions?status=unassigned', t('unassignedCorrective'), unassignedCorrective) : ''}
           ${exchange ? ['retryable', 'rejected'].map(status =>
@@ -592,11 +604,14 @@ async function queueView() {
   const filters = currentQueueFilters()
   const selection = new URLSearchParams(location.hash.split('?')[1]).get('referral')
   const selected = operationsStaff() && /^[a-f0-9-]{36}$/.test(selection ?? '') ? selection : null
-  const { rows, hasNext } = await request('/api/referrals?' + new URLSearchParams(filters))
+  const { rows, hasNext, responseHours } = await request('/api/referrals?' + new URLSearchParams(filters))
+  const replyIntro = t(filters.attention === 'overdue' ? 'overdueReplyQueueIntro' : 'patientReplyQueueIntro')
+  const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro : t('queueIntro')
   const close = escape(queueHash(filters))
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">
     <div class="queue-results">
-      <p class="page-intro">${t(patient() ? 'myReferralsIntro' : filters.attention === 'reply' ? 'patientReplyQueueIntro' : 'queueIntro')}</p>
+      <p class="page-intro">${intro}</p>
+      ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
       <section class="card">${filtersBar(filters)}${table(rows, operationsStaff() ? filters : null, selected)}
         ${filters.page > 1 || hasNext ? pager(filters.page, hasNext) : ''}</section>
     </div>
@@ -1184,7 +1199,7 @@ async function openMessages(id, page = 1) {
   if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
 
   const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' &&
-    currentQueueFilters().attention === 'reply'
+    isReplyQueue(currentQueueFilters().attention)
   const replyTo = fromReplyQueue && page === 1 ? thread.rows[0]?.id : undefined
   modal('referralMessages', `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>

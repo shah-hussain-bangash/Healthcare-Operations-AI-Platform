@@ -78,3 +78,9 @@ A replicated datastore becomes a design requirement if multiple active writers, 
 Keep `AI_HANDOVER_URL` and `AI_HANDOVER_MODEL` unset for the default behaviour. The app accepts an explicitly configured HTTP chat-completions server on the same loopback network namespace. In container deployments this means the model must be reachable over the app container's loopback. A host model is not accessible through container loopback by default. Do not expose the model endpoint to other networks.
 
 The request carries only fixed workflow enum values and relative event numbers. Names, identifiers, free text, times, tokens and facility details stay out of model requests. Keep provider logs and any manually copied text under the appropriate local policy. Model candidates and notes about their limitations are in the [AI review packet](ai-evaluation.md).
+
+## Patient reply target
+
+Set `PATIENT_REPLY_TARGET_HOURS` to a whole number from 1 to 168. The default is 24 elapsed hours. The deadline starts with the first unanswered patient message. Later patient messages keep the same deadline until the care team replies. After an application restart, the new target applies to open threads.
+
+The dashboard shows an overdue count and queue link. The deadline is for staff follow-up and does not automatically change ownership or the manual escalation flag.

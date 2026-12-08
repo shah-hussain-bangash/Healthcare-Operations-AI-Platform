@@ -320,9 +320,14 @@ async function journey(lang, width, height) {
 
   await signIn('reviewer')
   await go('overview', '.operations-center a[href="#queue?attention=reply&sort=oldest"]')
+  await click('.operations-center a[href="#queue?attention=overdue&sort=oldest"]')
+  await wait("location.hash.includes('attention=overdue') && document.querySelector('#view[aria-busy=false] .empty') !== null")
+  await go('overview', '.operations-center a[href="#queue?attention=reply&sort=oldest"]')
   await click('.operations-center a[href="#queue?attention=reply&sort=oldest"]')
   const openReply = small ? '.referral-list' : '.referrals-table'
   await visible(`${openReply} [data-referral-messages="${referral}"]`)
+  await visible(`${openReply} .reply-deadline time`)
+  assert.equal(await page("Boolean(document.querySelector('[data-reply-overdue]'))"), false)
   await click(`${openReply} a[href$="referral=${referral}"]`)
   await visible('.ownership-editor > summary')
   await click('.ownership-editor > summary')

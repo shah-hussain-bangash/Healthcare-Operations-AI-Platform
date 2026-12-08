@@ -240,6 +240,7 @@ td .button { min-height: 2.1rem; padding: .25rem .5rem; }
 .filters.queue-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
 .queue-filter-actions, .referral-tools { display: flex; flex-wrap: wrap; gap: .45rem; }
 .queue-results .selected-referral td { background: #e8f5f1; }
+.reply-deadline { display: grid; justify-items: start; gap: .25rem; }
 .queue-owner { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-block-start: .28rem; color: var(--muted); font-size: .875rem; }
 .escalation-tag { display: inline-block; color: #754704; background: #fff0d3; padding: .12rem .42rem; border-radius: .35rem; font-size: .78rem; font-weight: 650; }
 .ownership-editor { border: 1px solid var(--line); border-radius: .6rem; padding: .72rem; }

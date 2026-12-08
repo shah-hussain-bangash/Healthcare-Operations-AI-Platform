@@ -11,8 +11,8 @@ import { buildServer } from '../src/server.js'
 
 const origin = 'http://localhost:3000'
 
-async function demoClient(t, dbPath = ':memory:') {
-  const server = await buildServer({ APP_MODE: 'demo', APP_ORIGIN: origin, DB_PATH: dbPath })
+async function demoClient(t, dbPath = ':memory:', environment = {}) {
+  const server = await buildServer({ APP_MODE: 'demo', APP_ORIGIN: origin, DB_PATH: dbPath, ...environment })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise(resolve => server.close(resolve)))
@@ -896,6 +896,65 @@ test('referral threads persist messages and restrict access to the patient and f
   await call(path, { ...patient, data: { id: randomUUID(), text: 'Does the entrance have a ramp?' }, expected: 201 })
   await call(path, { ...clinician, data: { ...answer, inReplyTo: question.id }, expected: 201 })
   assert.deepEqual((await call(inbox, coordinator)).json.rows.map(row => row.id), [referral])
+})
+
+test('reply deadlines use the first unanswered message and stay within the facility', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'careops-reply-deadlines-'))
+  t.after(() => rmSync(dir, { force: true, recursive: true }))
+  const file = join(dir, 'demo.sqlite')
+  const { call, login } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2' })
+  const [patient, reviewer, auditor, outside] = await Promise.all([
+    login('patient'), login('reviewer'), login('auditor'), login('reviewer', 'harbor')
+  ].map(async cookie => ({ cookie: await cookie })))
+
+  const start = Date.now()
+  const timestamp = minutes => new Date(start - minutes * 60_000).toISOString()
+  const create = async () => {
+    const id = randomUUID()
+    await call('/api/referrals', { ...patient, data: { id, service: 'cardiology', reason: 'Synthetic intake' }, expected: 201 })
+    return id
+  }
+  const send = async (id, actor, minutes) => {
+    const message = { id: randomUUID(), text: 'Synthetic message' }
+    await call('/api/referrals/' + id + '/messages', { ...actor, data: message, expected: 201 })
+    const db = openDatabase(file, 'demo')
+    try { db.prepare('UPDATE referral_messages SET created=? WHERE id=?').run(timestamp(minutes), message.id) }
+    finally { db.close() }
+  }
+  const overdue = await create()
+  const onTime = await create()
+  await send(overdue, patient, 240)
+  await send(overdue, reviewer, 200)
+  await send(overdue, patient, 160)
+  await send(overdue, patient, 10)
+  await send(onTime, patient, 60)
+
+  const query = '/api/referrals?sort=oldest&attention='
+  const pending = (await call(query + 'reply', reviewer)).json
+  assert.equal(pending.responseHours, 2)
+  assert.deepEqual(pending.rows.map(row => [row.id, row.waitingSince, row.lastPatientMessage, row.replyDueAt, row.replyOverdue]), [
+    [overdue, timestamp(160), timestamp(10), timestamp(40), true],
+    [onTime, timestamp(60), timestamp(60), timestamp(-60), false]
+  ])
+  assert.deepEqual((await call(query + 'overdue', reviewer)).json.rows.map(row => row.id), [overdue])
+  assert.deepEqual((await call(query + 'overdue&ownership=mine', reviewer)).json.rows, [])
+  const counts = async actor => {
+    const { waitingForReply, overdueReplies } = (await call('/api/operations', actor)).json
+    return { waitingForReply, overdueReplies }
+  }
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 1 })
+  assert.deepEqual(await counts(outside), { waitingForReply: 0, overdueReplies: 0 })
+  assert.deepEqual((await call(query + 'overdue', outside)).json.rows, [])
+  await call(query + 'overdue', { ...patient, expected: 403 })
+  await call(query + 'overdue', { ...auditor, expected: 403 })
+  await send(overdue, reviewer, 10)
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 1, overdueReplies: 0 })
+  await send(overdue, patient, 10)
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 0 })
+  const restarted = (await call(query + 'reply&q=' + overdue, reviewer)).json.rows[0]
+  assert.equal(restarted.waitingSince, timestamp(10))
+  assert.equal(restarted.replyDueAt, timestamp(-110))
+  await assert.rejects(buildServer({ APP_MODE: 'demo', PATIENT_REPLY_TARGET_HOURS: '169' }), /PATIENT_REPLY_TARGET_HOURS/)
 })
 
 test('facility service settings scope discovery and prevent only new submissions when paused', async t => {
