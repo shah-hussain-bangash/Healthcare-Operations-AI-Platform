@@ -6,11 +6,13 @@ export function replyPerformanceCsv(report) {
     report.responseHours, metrics.answered, metrics.medianSeconds, metrics.withinTarget,
     metrics.answered - metrics.withinTarget, metrics.answered ? (100 * metrics.withinTarget / metrics.answered).toFixed(1) : ''
   ]
+  const service = report.service ?? ''
+  const scope = service ? 'service' : 'facility'
   const rows = [
     headers,
-    row('current', 'facility', '', report, report),
-    row('previous', 'facility', '', report.previous, report.previous),
-    ...report.byService.map(metrics => row('current', 'service', metrics.service, report, metrics))
+    row('current', scope, service, report, report),
+    row('previous', scope, service, report.previous, report.previous),
+    ...(!service ? report.byService.map(metrics => row('current', 'service', metrics.service, report, metrics)) : [])
   ]
   const cell = value => {
     const text = String(value ?? '')

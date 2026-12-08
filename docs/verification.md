@@ -206,3 +206,9 @@ The application test checks the counts against filtered queues in different serv
 The trend counts replies that met or missed the configured target by the date of the first staff reply (UTC). The 7-day view shows one row per day. The 30- and 90-day views use seven-day blocks starting on the first day of the selected period. The final block can be shorter. Zero-activity intervals remain visible in a populated report.
 
 The application test verifies interval boundaries, daily target results, and reconciliation with the report totals. The browser journey switches reporting periods and checks the interval counts and visible totals in English and Arabic.
+
+### Filter reply performance by service
+
+Choose a service in the reply performance panel and select **Apply filters**. The headline metrics, previous-period comparison, trend, and historical CSV use that service. The live overdue count shown in the service row still covers open work across all dates. Select **All services** for the facility-wide report. The dashboard URL retains the service and period independently of the referral-aging dates.
+
+The application test compares both reporting periods for a selected service, verifies a service with no samples, and checks the two service-level CSV rows. The browser journey selects a service, changes the reporting period, and clears the service filter while preserving the aging date.

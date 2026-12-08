@@ -467,7 +467,7 @@ function overviewHash(filters) {
   return 'overview' + (params.size ? '?' + params : '')
 }
 
-function agingPanel(result, filters, replyDays) {
+function agingPanel(result, filters, replyFilters) {
   const buckets = result.buckets ?? []
   const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0)
   return `<section class="card aging-panel" aria-labelledby="aging-title">
@@ -476,7 +476,7 @@ function agingPanel(result, filters, replyDays) {
     <form class="filters aging-filters" id="aging-filters">
       ${receivedDateInputs(filters)}
       <div class="queue-filter-actions"><button class="button secondary" type="submit">${t('applyFilters')}</button>
-        ${filters.receivedFrom || filters.receivedThrough ? `<a class="button text" href="#${overviewHash({ replyDays })}">${t('resetFilters')}</a>` : ''}
+        ${filters.receivedFrom || filters.receivedThrough ? `<a class="button text" href="#${overviewHash(replyFilters)}">${t('resetFilters')}</a>` : ''}
       </div>
     </form>
     ${result.error ? `<p class="empty" role="alert">${t(result.error)}</p>`
@@ -491,6 +491,15 @@ function agingPanel(result, filters, replyDays) {
 }
 
 const replyPeriods = ['7', '30', '90']
+
+function replyReportFilters(params) {
+  const days = params.get('replyDays')
+  const service = params.get('replyService')
+  return {
+    replyDays: days === '7' || days === '90' ? days : '',
+    replyService: services.includes(service) ? service : ''
+  }
+}
 
 function replyTargetTrend(trend, periodDays) {
   const formatter = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -515,19 +524,26 @@ function replyTargetTrend(trend, periodDays) {
   </section>`
 }
 
-function replyPerformancePanel(performance, replyDays, referralDates, liveOverdue) {
-  const days = performance?.periodDays ?? Number(replyDays)
+function replyPerformancePanel(performance, replyFilters, referralDates, liveOverdue) {
+  const { replyDays, replyService } = replyFilters
+  const days = performance?.periodDays ?? Number(replyDays || '30')
   const label = value => t('replyPerformanceDays').replace('{days}', number(value))
   const navigation = `<nav class="queue-tabs" aria-label="${t('replyPerformancePeriod')}">
-    ${replyPeriods.map(period => `<a href="#${escape(overviewHash({ ...referralDates, replyDays: period === '30' ? '' : period }))}"
+    ${replyPeriods.map(period => `<a href="#${escape(overviewHash({ ...referralDates, replyDays: period === '30' ? '' : period, replyService }))}"
       ${Number(period) === days ? 'aria-current="page"' : ''}>${label(Number(period))}</a>`).join('')}
     </nav>`
   const download = performance
-    ? `<a class="button secondary" data-reply-csv download="careops-reply-performance-${days}d.csv"
+    ? `<a class="button secondary" data-reply-csv download="careops-reply-performance-${days}d${replyService ? '-' + replyService : ''}.csv"
       href="data:text/csv;charset=utf-8,${encodeURIComponent(replyPerformanceCsv(performance))}">${t('replyPerformanceDownload')}</a>`
     : ''
   const title = `<div class="card-head"><div><h2 id="reply-performance-title">${t('replyPerformance')}</h2>
-    <p class="muted">${t('replyPerformanceWindow').replace('{days}', number(days))}</p></div>${download}</div>${navigation}`
+    <p class="muted">${t('replyPerformanceWindow').replace('{days}', number(days))}</p></div>${download}</div>${navigation}
+    <form class="filters aging-filters" id="reply-service-filters">
+      <label>${t('service')}<select name="replyService">
+        ${option('', t('allServices'), replyService)}${services.map(key => option(key, t(key), replyService)).join('')}
+      </select></label>
+      <button class="button secondary" type="submit">${t('applyFilters')}</button>
+    </form>`
   if (!performance) return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <p class="empty">${t('replyPerformanceUnavailable')}</p></section>`
   const { answered, withinTarget, medianSeconds, responseHours, previous, byService, trend } = performance
@@ -536,9 +552,10 @@ function replyPerformancePanel(performance, replyDays, referralDates, liveOverdu
   const priorRate = previous.answered ? percent.format(previous.withinTarget / previous.answered) : t('noTimingSamples')
   const comparison = value => t('replyPerformancePreviousValue').replace('{value}', value)
   const hasLiveCounts = Array.isArray(liveOverdue)
-  const overdue = new Map((liveOverdue ?? []).map(row => [row.service, row.count]))
+  const overdueForReport = (liveOverdue ?? []).filter(row => !replyService || row.service === replyService)
+  const overdue = new Map(overdueForReport.map(row => [row.service, row.count]))
   const reportingServices = new Set(byService.map(row => row.service))
-  const servicesToShow = [...byService, ...(liveOverdue ?? []).filter(row => !reportingServices.has(row.service))
+  const servicesToShow = [...byService, ...overdueForReport.filter(row => !reportingServices.has(row.service))
     .map(({ service }) => ({ service, answered: 0, withinTarget: 0, medianSeconds: null }))]
   const serviceHeadings = ['service', 'replyPerformanceAnswered', 'replyPerformanceMedian',
     'replyPerformanceTarget', 'replyPerformanceMissed', ...(hasLiveCounts ? ['replyPerformanceOverdueNow'] : [])]
@@ -582,9 +599,7 @@ async function overviewView() {
   const isPatient = patient()
   const dates = new URLSearchParams(location.hash.split('?')[1])
   const filters = { receivedFrom: dates.get('receivedFrom') ?? '', receivedThrough: dates.get('receivedThrough') ?? '' }
-  const selected = dates.get('replyDays')
-  const replyDays = replyPeriods.includes(selected) ? selected : '30'
-  const replyDaysFilter = replyDays === '30' ? '' : replyDays
+  const replyFilters = replyReportFilters(dates)
   const [data, list, extra, appointmentData, operations, aging, replyStats] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     isPatient ? request('/api/inbox').catch(() => null) : null,
@@ -592,7 +607,7 @@ async function overviewView() {
     operationsStaff() ? request('/api/operations').catch(() => null) : null,
     operationsStaff() ? request('/api/referrals/aging?' + new URLSearchParams(filters))
       .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null,
-    operationsStaff() ? request('/api/referrals/reply-performance?' + new URLSearchParams({ days: replyDays }))
+    operationsStaff() ? request('/api/referrals/reply-performance?' + new URLSearchParams({ days: replyFilters.replyDays || '30', service: replyFilters.replyService }))
       .catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
@@ -609,8 +624,8 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats, replyDays, filters, operations?.overdueByService) : ''}
-    ${aging ? agingPanel(aging, filters, replyDaysFilter) : ''}
+    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
+    ${aging ? agingPanel(aging, filters, replyFilters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
     </section>`
@@ -1436,9 +1451,15 @@ async function render() {
     event.preventDefault()
     const form = event.currentTarget
     if (!validateReceivedDates(form)) return
-    const selected = new URLSearchParams(location.hash.split('?')[1]).get('replyDays')
-    const replyDays = selected === '7' || selected === '90' ? selected : ''
-    go(overviewHash({ ...Object.fromEntries(new FormData(form)), replyDays }))
+    const replyFilters = replyReportFilters(new URLSearchParams(location.hash.split('?')[1]))
+    go(overviewHash({ ...Object.fromEntries(new FormData(form)), ...replyFilters }))
+  })
+  view.querySelector('#reply-service-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const query = new URLSearchParams(location.hash.split('?')[1])
+    const { replyDays } = replyReportFilters(query)
+    const replyService = new FormData(event.currentTarget).get('replyService')
+    go(overviewHash({ receivedFrom: query.get('receivedFrom'), receivedThrough: query.get('receivedThrough'), replyDays, replyService }))
   })
   for (const form of view.querySelectorAll('#aging-filters, #queue-filters')) {
     form.addEventListener('input', () => form.elements.receivedThrough?.setCustomValidity(''))

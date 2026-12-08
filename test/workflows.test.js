@@ -1070,6 +1070,20 @@ test('reply performance counts first staff replies by UTC reply date and applies
   assert.deepEqual(week.trend.map(({ from, withinTarget, missedTarget }) => [withinTarget, missedTarget]),
     week.trend.map(({ from }) => [Number(from === dayOf(10)) + Number(from === dayOf(2)), Number(from === dayOf(5))]))
 
+  await call(endpoint + '?service=unknown', { ...reviewer, expected: 400 })
+  const focused = (await call(endpoint + '?days=7&service=neurology', reviewer)).json
+  assert.deepEqual(reportTotals(focused), {
+    ...neurology, responseHours: 2, periodDays: 7,
+    previous: { answered: 1, withinTarget: 0, medianSeconds: 14400 }, byService: [neurology]
+  })
+  assert.deepEqual(replyPerformanceCsv(focused).trimEnd().split('\r\n').slice(1), [
+    `current,service,neurology,7,${focused.fromUtc},${focused.throughUtc},2,1,3600,1,0,100.0`,
+    `previous,service,neurology,7,${focused.previous.fromUtc},${focused.previous.throughUtc},2,1,14400,0,1,0.0`
+  ])
+  const none = (await call(endpoint + '?days=7&service=orthopedics', reviewer)).json
+  assert.deepEqual(reportTotals(none), {
+    ...noReplies, service: 'orthopedics', responseHours: 2, periodDays: 7, previous: noReplies, byService: []
+  })
   assert.deepEqual(reportTotals((await call(endpoint + '?days=90', reviewer)).json), {
     answered: 6, withinTarget: 4, medianSeconds: 5400, responseHours: 2, periodDays: 90,
     previous: noReplies,

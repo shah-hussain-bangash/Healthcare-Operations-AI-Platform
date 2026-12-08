@@ -399,6 +399,18 @@ async function journey(lang, width, height) {
   await visible('[data-previous-replies]')
   const previousLabel = lang === 'ar' ? 'الفترة السابقة' : 'Previous period'
   assert.ok(await page(`document.querySelector('[data-previous-replies]').textContent.includes(${quote(previousLabel)})`))
+  await fill('#reply-service-filters [name=replyService]', 'cardiology')
+  await submit('#reply-service-filters')
+  await wait("document.querySelector('[data-reply-csv]')?.download === 'careops-reply-performance-30d-cardiology.csv'")
+  assert.ok(await page("decodeURIComponent(document.querySelector('[data-reply-csv]').href).includes('previous,service,cardiology,30,')"))
+  const filteredWeek = `a[href="#overview?receivedFrom=${referralDate}&replyDays=7&replyService=cardiology"]`
+  await click(filteredWeek)
+  await wait("document.querySelector('[data-reply-csv]')?.download === 'careops-reply-performance-7d-cardiology.csv'")
+  assert.equal(await page("document.querySelector('#reply-service-filters [name=replyService]').value"), 'cardiology')
+  assert.equal(await page("document.querySelector('#aging-filters [name=receivedFrom]').value"), referralDate)
+  await fill('#reply-service-filters [name=replyService]', '')
+  await submit('#reply-service-filters')
+  await wait("document.querySelector('[data-reply-csv]')?.download === 'careops-reply-performance-7d.csv'")
   await checkpoint(label + '-reply-performance')
   await click(`[aria-labelledby=reply-service-title] ${serviceLayout} a[data-service-overdue][href*="service=cardiology"]`)
   await wait("location.hash === '#queue?service=cardiology&attention=overdue&sort=oldest' && document.querySelector('#view[aria-busy=false] .queue-results .empty') !== null")

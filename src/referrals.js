@@ -114,7 +114,8 @@ export function replyQueueCounts(db, user, responseHours) {
 export function replyPerformance(db, user, responseHours, query) {
   allow(user, ...careStaff)
   const days = query.get('days') ?? '30'
-  if (!['7', '30', '90'].includes(days)) throw new HttpError(400, 'invalid_filter')
+  const service = query.get('service') || ''
+  if (!['7', '30', '90'].includes(days) || (service && !services.includes(service))) throw new HttpError(400, 'invalid_filter')
   const periodDays = Number(days)
   const now = new Date()
   const start = new Date(now)
@@ -131,7 +132,7 @@ export function replyPerformance(db, user, responseHours, query) {
       SELECT m.referral,r.patient,r.service,m.created,m.rowid AS replyRow,m.created>=? AS currentPeriod
       FROM referrals r JOIN referral_messages m ON m.referral=r.id
       WHERE r.facility=? AND m.author<>r.patient AND m.created BETWEEN ? AND ?
-        AND (m.created<=? OR m.created>=?)
+        AND (m.created<=? OR m.created>=?) ${service ? 'AND r.service=?' : ''}
         AND r.patient=(
           SELECT p.author FROM referral_messages p WHERE p.referral=r.id
             AND (p.created,p.rowid)<(m.created,m.rowid)
@@ -171,7 +172,7 @@ export function replyPerformance(db, user, responseHours, query) {
     )
     SELECT * FROM metrics ORDER BY (answered-withinTarget) DESC,medianSeconds DESC,service`)
     .all(start.toISOString(), user.facility, previousStart.toISOString(), now.toISOString(),
-      previousThrough.toISOString(), start.toISOString(), responseHours * hour, responseHours * hour)
+      previousThrough.toISOString(), start.toISOString(), ...(service ? [service] : []), responseHours * hour, responseHours * hour)
 
   const totals = currentPeriod => {
     const row = metrics.find(item => item.service === null && item.replyDay === null && item.currentPeriod === currentPeriod)
@@ -197,7 +198,7 @@ export function replyPerformance(db, user, responseHours, query) {
   return {
     ...totals(1), responseHours, periodDays, fromUtc: start.toISOString(), throughUtc: now.toISOString(),
     previous: { ...totals(0), fromUtc: previousStart.toISOString(), throughUtc: previousThrough.toISOString() },
-    byService, trend
+    ...(service ? { service } : {}), byService, trend
   }
 }
 
