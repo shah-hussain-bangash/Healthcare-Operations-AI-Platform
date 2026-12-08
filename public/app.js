@@ -726,14 +726,15 @@ function nextAppointmentCard(next, schedule) {
         : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
       <div class="schedule-actions">
         <a class="button secondary" href="#appointments">${t('appointments')}</a>
-        ${next ? button('messageCareTeam', 'secondary', `data-referral-messages="${escape(next.referral)}" data-appointment="${escape(next.id)}"`) : ''}
+        ${next ? button('appointmentMessages', 'secondary', `data-referral-messages="${escape(next.referral)}" data-appointment="${escape(next.id)}"`) : ''}
       </div>
     </div>
   </section>`
 }
 
-function conversationStatus(sender) {
-  const key = sender === 'patient' ? 'waitingForCareTeamReply' : 'latestMessageFromCareTeam'
+function conversationStatus(sender, appointment = false) {
+  const key = sender === 'careTeam' ? 'latestMessageFromCareTeam'
+    : appointment ? 'latestMessageFromYou' : 'waitingForCareTeamReply'
   return `<span class="badge ${sender === 'patient' ? 'needs_info' : 'submitted'}" data-latest-sender="${escape(sender)}">${t(key)}</span>`
 }
 
@@ -1474,7 +1475,8 @@ function messageAppointment(appointment) {
 
 async function openMessages(id, page = 1, appointment) {
   const frame = renderId
-  const dialog = modal('referralMessages', `<p role="status">${t('loading')}</p>`)
+  const title = appointment ? 'appointmentMessages' : 'referralMessages'
+  const dialog = modal(title, `<p role="status">${t('loading')}</p>`)
   const revision = dialog.dataset.revision
   let thread
   try {
@@ -1491,10 +1493,12 @@ async function openMessages(id, page = 1, appointment) {
   const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' &&
     isReplyQueue(currentQueueFilters().attention)
   const replyTo = fromReplyQueue && page === 1 ? thread.rows[0]?.id : undefined
-  modal('referralMessages', `
+  const context = thread.appointment ?? (replyTo ? thread.pendingAppointment : null)
+  modal(title, `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
-    ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender)}</p>` : ''}
+    ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender, Boolean(thread.appointment))}</p>` : ''}
     <p class="muted">${t('messageUse')}</p>
+    ${thread.appointment ? button('referralMessages', 'secondary', 'data-full-referral-thread') : ''}
     ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered">
       <div class="message-meta"><strong>${t(message.sender)}</strong><time datetime="${escape(message.created)}">${date(message.created)}</time></div>
       ${message.appointment ? messageAppointment(message.appointment) : ''}
@@ -1505,7 +1509,7 @@ async function openMessages(id, page = 1, appointment) {
       ${button('next', 'secondary', `data-thread-page="${page + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
     </div>` : ''}
     ${!fromReplyQueue || replyTo ? `<form id="message-form" class="stack">
-      ${thread.appointment ? messageAppointment(thread.appointment) : ''}
+      ${context ? messageAppointment(context) : ''}
       <label>${t('messageText')}<textarea name="text" required maxlength="1500" rows="4" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('sendMessage')}</button>
     </form>` : ''}
@@ -1517,7 +1521,7 @@ async function openMessages(id, page = 1, appointment) {
     const form = event.currentTarget
     const text = new FormData(form).get('text')
     commit(form, async () => {
-      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo, appointment: thread.appointment?.id })
+      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo, appointment: context?.id })
       try {
         if (frame === renderId && dialog.open && form.isConnected) {
           const filters = currentQueueFilters()
@@ -1534,6 +1538,7 @@ async function openMessages(id, page = 1, appointment) {
       }
     })
   })
+  dialog.querySelector('[data-full-referral-thread]')?.addEventListener('click', () => openMessages(id).catch(showError))
   for (const control of dialog.querySelectorAll('[data-thread-page]')) {
     control.addEventListener('click', () => openMessages(id, Number(control.dataset.threadPage), appointment).catch(showError))
   }

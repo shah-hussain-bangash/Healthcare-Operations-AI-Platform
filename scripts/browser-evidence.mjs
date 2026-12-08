@@ -315,6 +315,7 @@ async function journey(lang, width, height) {
   await openDialog(appointmentReply, appointmentContext)
   assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(appointmentQuestion)})`))
   await checkpoint(label + '-staff-appointment-question')
+  await visible(`#message-form [data-message-appointment="${appointmentId}"]`)
   await fill('#message-form textarea', message)
   await submit('#message-form')
   await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&
@@ -322,6 +323,13 @@ async function journey(lang, width, height) {
   await signOut()
 
   await signIn('patient')
+  await go('appointments', bookingMessage)
+  await openDialog(bookingMessage, appointmentContext)
+  assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(message)})`))
+  assert.equal(await page(`document.querySelectorAll('.message-list [data-message-appointment="${appointmentId}"]').length`), 2)
+  await openDialog('#dialog [data-full-referral-thread]', '.message-list')
+  await wait("!document.querySelector('#dialog [data-full-referral-thread]')")
+  await close()
   const conversation = `#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await go('overview', conversation)
   await click('#patient-conversations a[href="#conversations"]')

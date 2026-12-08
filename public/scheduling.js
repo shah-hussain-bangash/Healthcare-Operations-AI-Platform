@@ -40,7 +40,7 @@ export function scheduling({ t, escape, date, appointmentZone, number, button, o
       ...(editable ? [`<div class="schedule-actions">
         ${upcoming(row) ? action('reschedule', { 'schedule-action': 'reschedule', referral: row.referral, previous: row.id }) +
           action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id }) : ''}
-        ${patient() ? action('messageCareTeam', { 'referral-messages': row.referral, appointment: row.id })
+        ${patient() ? action('appointmentMessages', { 'referral-messages': row.referral, appointment: row.id })
           : upcoming(row) ? '' : '—'}
       </div>`] : [])
     ])

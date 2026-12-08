@@ -13,22 +13,36 @@ export function messageList(db, user, id, query) {
     const referral = findReferral(db, user, id)
     const appointmentId = query.get('appointment')
     const selected = appointmentId === null ? null : findReferralAppointment(db, user, appointmentId, id)
+    const appointmentFilter = selected ? ' AND context.appointment=?' : ''
+    const scope = selected ? [id, selected.id] : [id]
     const rows = db.prepare(`SELECT m.id,m.text,m.created,context.appointment,slot.starts,
       CASE WHEN m.author=r.patient THEN 'patient' ELSE 'careTeam' END AS sender
       FROM referral_messages m JOIN referrals r ON r.id=m.referral
       LEFT JOIN referral_message_appointments context ON context.message=m.id
       LEFT JOIN appointments booked ON booked.id=context.appointment
       LEFT JOIN appointment_slots slot ON slot.id=booked.slot
-      WHERE m.referral=? ORDER BY m.created DESC,m.rowid DESC LIMIT ? OFFSET ?`)
-      .all(id, limit + 1, (page - 1) * limit)
-    const latest = page === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN author=? THEN 'patient' ELSE 'careTeam' END AS sender
-      FROM referral_messages WHERE referral=? ORDER BY created DESC,rowid DESC LIMIT 1`).get(referral.patient, id)?.sender
+      WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT ? OFFSET ?`)
+      .all(...scope, limit + 1, (page - 1) * limit)
+    const latest = page === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN m.author=? THEN 'patient' ELSE 'careTeam' END AS sender
+      FROM referral_messages m LEFT JOIN referral_message_appointments context ON context.message=m.id
+      WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(referral.patient, ...scope)?.sender
+    const pendingAppointment = !selected && page === 1 && user.role !== 'patient' && latest === 'patient'
+      ? db.prepare(`SELECT a.id,s.starts FROM referral_messages m
+          JOIN referral_message_appointments context ON context.message=m.id
+          JOIN appointments a ON a.id=context.appointment JOIN appointment_slots s ON s.id=a.slot
+          WHERE m.referral=? AND m.author=? AND NOT EXISTS (
+            SELECT 1 FROM referral_messages reply WHERE reply.referral=m.referral AND reply.author<>m.author
+              AND (reply.created,reply.rowid)>(m.created,m.rowid)
+          )
+          ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(id, referral.patient)
+      : null
     audit(db, user, 'referral_messages_viewed', id)
     return {
       service: referral.service,
       rows: rows.slice(0, limit).map(({ appointment, starts, ...row }) =>
         appointment ? { ...row, appointment: { id: appointment, starts } } : row),
       hasNext: rows.length > limit, latestSender: latest ?? null,
+      ...(pendingAppointment ? { pendingAppointment } : {}),
       ...(selected ? { appointment: { id: selected.id, starts: selected.starts } } : {})
     }
   })

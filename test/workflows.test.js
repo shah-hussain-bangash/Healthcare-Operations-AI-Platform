@@ -940,11 +940,24 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.deepEqual(pending.map(row => row.id), [first])
   assert.equal(pending[0].appointmentQuestion, 1)
   assert.equal((await call(generalQueue, reviewer)).json.rows.find(row => row.id === second).appointmentQuestion, 0)
-  await post(messages, reviewer, { id: randomUUID(), text: 'Check in at reception.', inReplyTo: followUp.id }, 201)
+  const staffThread = (await call(messages, reviewer)).json
+  assert.deepEqual(staffThread.pendingAppointment, context)
+  const reply = { id: randomUUID(), text: 'Check in at reception.', inReplyTo: staffThread.rows[0].id, appointment: staffThread.pendingAppointment.id }
+  await post(messages, reviewer, reply, 201)
+  await post(messages, reviewer, reply, 201)
+  const bookingThread = (await call(messages + selected, patient)).json
+  assert.deepEqual(bookingThread.rows.map(row => row.id), [reply.id, question.id])
+  assert.equal(bookingThread.latestSender, 'careTeam')
+  assert.equal((await call(messages + selected + '&page=2', patient)).json.latestSender, 'careTeam')
+  const anotherBooking = (await call(messages + '?appointment=' + move.id, patient)).json
+  assert.deepEqual(anotherBooking.rows, [])
+  assert.equal(anotherBooking.latestSender, null)
   assert.equal((await operations(reviewer)).appointmentQuestions, 0)
   await post(messages, patient, { id: randomUUID(), text: 'General referral question' }, 201)
   assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])
   assert.equal((await call(generalQueue, reviewer)).json.rows.find(row => row.id === first).appointmentQuestion, 0)
+  assert.equal((await call(messages, reviewer)).json.pendingAppointment, undefined)
+  assert.equal((await call(messages + selected, patient)).json.latestSender, 'careTeam')
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {
