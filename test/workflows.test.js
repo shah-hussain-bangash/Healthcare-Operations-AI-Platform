@@ -961,6 +961,64 @@ test('referral threads persist messages and restrict access to the patient and f
   assert.deepEqual((await call(inbox, coordinator)).json.rows.map(row => row.id), [referral])
 })
 
+test('reply performance counts first staff replies by UTC reply date and applies the configured target', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'careops-reply-performance-'))
+  t.after(() => rmSync(dir, { force: true, recursive: true }))
+  const file = join(dir, 'demo.sqlite')
+  const { call, login } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2' })
+  const [patient, reviewer, auditor, outside, outsidePatient] = await Promise.all([
+    login('patient'), login('reviewer'), login('auditor'), login('reviewer', 'harbor'), login('patient', 'harbor')
+  ].map(async cookie => ({ cookie: await cookie })))
+  const endpoint = '/api/referrals/reply-performance'
+  const empty = { answered: 0, withinTarget: 0, medianSeconds: null, responseHours: 2 }
+  assert.deepEqual((await call(endpoint, reviewer)).json, empty)
+  await call(endpoint, { ...patient, expected: 403 })
+  await call(endpoint, { ...auditor, expected: 403 })
+
+  const make = async actor => {
+    const id = randomUUID()
+    await call('/api/referrals', { ...actor, data: { id, service: 'cardiology', reason: 'Synthetic referral' }, expected: 201 })
+    return id
+  }
+  const id = await make(patient)
+  const proactive = await make(patient)
+  const harbor = await make(outsidePatient)
+  const now = Date.now()
+  const start = new Date(now)
+  start.setUTCHours(0, 0, 0, 0)
+  start.setUTCDate(start.getUTCDate() - 29)
+  const hour = 3_600_000
+  const db = openDatabase(file, 'demo')
+  const message = (referral, author, when) => db.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
+    .run(randomUUID(), referral, author, 'Synthetic message', new Date(when).toISOString())
+  try {
+    const patientId = 'meridian-patient'
+    const staffId = 'meridian-reviewer'
+    message(id, patientId, +start - 4 * hour)
+    message(id, staffId, +start - 3 * hour)
+    message(id, patientId, +start - 2 * hour)
+    message(id, staffId, +start)
+    message(id, staffId, +start + hour)
+    message(id, patientId, now - 10 * hour)
+    message(id, patientId, now - 10 * hour)
+    message(id, staffId, now - 10 * hour)
+    message(id, patientId, now - 8 * hour)
+    message(id, patientId, now - 6 * hour)
+    message(id, staffId, now - 5 * hour)
+    message(id, patientId, now - 4 * hour)
+    message(proactive, staffId, now - 4 * hour)
+    message(proactive, patientId, now - 3 * hour)
+    message(proactive, staffId, now - 2 * hour)
+    message(harbor, 'harbor-patient', now - 4 * hour)
+    message(harbor, 'harbor-reviewer', now - 3 * hour)
+  } finally { db.close() }
+
+  assert.deepEqual((await call(endpoint, reviewer)).json,
+    { answered: 4, withinTarget: 3, medianSeconds: 5400, responseHours: 2 })
+  assert.deepEqual((await call(endpoint, outside)).json,
+    { answered: 1, withinTarget: 1, medianSeconds: 3600, responseHours: 2 })
+})
+
 test('reply deadlines use the first unanswered message and stay within the facility', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'careops-reply-deadlines-'))
   t.after(() => rmSync(dir, { force: true, recursive: true }))

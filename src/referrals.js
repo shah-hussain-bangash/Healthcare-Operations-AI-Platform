@@ -101,6 +101,49 @@ export function replyQueueCounts(db, user, responseHours) {
     WHERE r.facility=? AND latest.author=r.patient`).get(cutoff, cutoff, user.id, user.facility)
 }
 
+export function replyPerformance(db, user, responseHours) {
+  allow(user, ...careStaff)
+  const now = new Date()
+  const start = new Date(now)
+  start.setUTCHours(0, 0, 0, 0)
+  start.setUTCDate(start.getUTCDate() - 29)
+
+  // The first team message after a run of patient messages closes one response episode.
+  const summary = db.prepare(`
+    WITH replies AS MATERIALIZED (
+      SELECT m.referral,r.patient,m.created,m.rowid AS replyRow
+      FROM referrals r JOIN referral_messages m ON m.referral=r.id
+      WHERE r.facility=? AND m.author<>r.patient AND m.created BETWEEN ? AND ?
+        AND r.patient=(
+          SELECT p.author FROM referral_messages p WHERE p.referral=r.id
+            AND (p.created,p.rowid)<(m.created,m.rowid)
+          ORDER BY p.created DESC,p.rowid DESC LIMIT 1
+        )
+    ), elapsed AS (
+      SELECT ROUND(unixepoch(m.created,'subsec')*1000)-ROUND(unixepoch(first_pending.created,'subsec')*1000) AS milliseconds
+      FROM replies m
+      LEFT JOIN referral_messages previous_reply ON previous_reply.rowid=(
+        SELECT p.rowid FROM referral_messages p WHERE p.referral=m.referral AND p.author<>m.patient
+          AND (p.created,p.rowid)<(m.created,m.replyRow)
+        ORDER BY p.created DESC,p.rowid DESC LIMIT 1
+      )
+      JOIN referral_messages first_pending ON first_pending.rowid=(
+        SELECT p.rowid FROM referral_messages p WHERE p.referral=m.referral AND p.author=m.patient
+          AND (p.created,p.rowid)<(m.created,m.replyRow)
+          AND (previous_reply.rowid IS NULL OR (p.created,p.rowid)>(previous_reply.created,previous_reply.rowid))
+        ORDER BY p.created,p.rowid LIMIT 1
+      )
+    ), ranked AS (
+      SELECT milliseconds,ROW_NUMBER() OVER (ORDER BY milliseconds) AS position,COUNT(*) OVER () AS samples
+      FROM elapsed
+    )
+    SELECT COUNT(*) AS answered,COUNT(CASE WHEN milliseconds<=? THEN 1 END) AS withinTarget,
+      AVG(CASE WHEN position IN ((samples+1)/2,(samples+2)/2) THEN milliseconds END)/1000 AS medianSeconds
+    FROM ranked`).get(user.facility, start.toISOString(), now.toISOString(), responseHours * hour)
+
+  return { ...summary, responseHours }
+}
+
 function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {
   const from = query.get(fromKey) || ''
   const through = query.get(throughKey) || ''

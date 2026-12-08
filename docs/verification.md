@@ -164,3 +164,9 @@ The application test exercises simultaneous claims, safe retries, cross-facility
 ### My overdue replies
 
 In **Staff dashboard → Work queues**, **My overdue replies** opens the overdue queue filtered to the signed-in staff member and ordered by earliest deadline. The dashboard count and queue use the same ownership and deadline conditions. The application test checks that a claim adds an overdue referral, reassignment moves it to the new owner's queue, and replying removes it. Referrals with time remaining and referrals owned by other staff are excluded.
+
+## Patient reply performance
+
+The staff dashboard reports replies measured, median reply time, and the share within the configured reply target. The reporting window uses the team reply date and spans the last 30 UTC calendar days, including today. Each uninterrupted sequence of patient messages is measured once, from its first message to the first team reply. Unanswered threads remain visible in the separate work queues.
+
+The application test covers an empty period, the UTC window boundary, multiple patient messages before a reply, repeat staff messages, tied timestamps, facility isolation, and an exact match to the reply target. The panel uses the current target for all replies in its reporting window.

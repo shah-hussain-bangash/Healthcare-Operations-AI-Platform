@@ -344,6 +344,10 @@ async function journey(lang, width, height) {
   await wait("location.hash.includes('attention=reply') && document.querySelector('#view[aria-busy=false] .empty') !== null && !document.querySelector('#dialog').open")
   await wait("document.activeElement.id === 'main'")
   await checkpoint(label + '-staff-reply-inbox')
+  await go('overview', '[data-replies-answered]')
+  assert.ok(await page(`document.querySelector('[data-replies-answered]').textContent !==
+    new Intl.NumberFormat(document.documentElement.lang).format(0)`))
+  await checkpoint(label + '-reply-performance')
   await go(staffDetail, '[data-referral-exchange]')
   await openDialog('[data-referral-exchange]', '#exchange-form')
   await click('#exchange-form input')

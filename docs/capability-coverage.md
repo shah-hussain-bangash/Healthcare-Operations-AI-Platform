@@ -28,7 +28,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 141 | Supported workflow | Append-only application audit events with facility-scoped investigation by record reference, event type, UTC date range, and pagination. |
 | 142 | Partial | Local session revocation and protected cookies. Encryption at rest is deployment infrastructure. |
 | 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
-| 148 | Partial | Database-derived referral counts, ownership and delivery exception queues, and oldest pending referrals with links to the corresponding records. |
+| 148 | Partial | Database-derived referral counts, ownership and delivery exception queues, and oldest pending referrals. Staff can also see median patient reply time and the share of measured replies within the configured target. |
 | 153 | Partial | Withdrawal blocks new sends and retries through CareOps. Management of previously delivered copies is handled by the recipient. |
 | 154 | Partial | Patients can enable or disable appointment reminders in their portal. |
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral. Staff can open unresolved threads from their dashboard. Access and send events appear in the audit log. |

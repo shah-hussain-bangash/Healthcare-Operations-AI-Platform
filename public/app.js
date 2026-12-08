@@ -440,21 +440,22 @@ function receivedDateInputs({ receivedFrom, receivedThrough }) {
     <label>${t('receivedThrough')}<input type="date" name="receivedThrough" value="${escape(receivedThrough)}"></label>`
 }
 
+function formatDuration(seconds) {
+  if (seconds === null) return t('noTimingSamples')
+  if (seconds > 0 && seconds < 60) return t('underOneMinute')
+  const unit = seconds >= 86400 ? 'day' : seconds >= 3600 ? 'hour' : 'minute'
+  const scale = { day: 86400, hour: 3600, minute: 60 }
+  return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 1 })
+    .format(seconds / scale[unit])
+}
+
 function timingMetrics(timing) {
-  const duration = seconds => {
-    if (seconds === null) return t('noTimingSamples')
-    if (seconds > 0 && seconds < 60) return t('underOneMinute')
-    const unit = seconds >= 86400 ? 'day' : seconds >= 3600 ? 'hour' : 'minute'
-    const scale = { day: 86400, hour: 3600, minute: 60 }
-    return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 1 })
-      .format(seconds / scale[unit])
-  }
   return `<section class="timing-metrics" aria-labelledby="timing-title">
     <h3 id="timing-title">${t('referralTiming')}</h3>
     <p class="muted">${t('referralTimingDescription')}</p>
     <dl>${Object.entries(timing).map(([key, metric]) => `<div data-timing="${key}">
       <dt>${t('median_' + key)}</dt>
-      <dd><strong>${duration(metric.medianSeconds)}</strong>
+      <dd><strong>${formatDuration(metric.medianSeconds)}</strong>
         <span class="muted">${t('referralsMeasured')} <span data-timing-samples>${number(metric.samples)}</span></span></dd>
     </div>`).join('')}</dl>
   </section>`
@@ -483,17 +484,39 @@ function agingPanel(result, filters) {
   </section>`
 }
 
+function replyPerformancePanel(performance) {
+  const title = `<div class="card-head"><div><h2 id="reply-performance-title">${t('replyPerformance')}</h2>
+    <p class="muted">${t('replyPerformanceWindow')}</p></div></div>`
+  if (!performance) return `<section class="card" aria-labelledby="reply-performance-title">${title}
+    <p class="empty">${t('replyPerformanceUnavailable')}</p></section>`
+  const { answered, withinTarget, medianSeconds, responseHours } = performance
+  const rate = answered ? new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(withinTarget / answered)
+    : t('noTimingSamples')
+  return `<section class="card" aria-labelledby="reply-performance-title">${title}
+    <div class="timing-metrics">
+      <dl>
+        <div><dt>${t('replyPerformanceAnswered')}</dt><dd><strong data-replies-answered>${number(answered)}</strong></dd></div>
+        <div><dt>${t('replyPerformanceMedian')}</dt><dd><strong>${formatDuration(medianSeconds)}</strong></dd></div>
+        <div><dt>${t('replyPerformanceTarget')}</dt><dd><strong>${rate}</strong>
+          ${answered ? `<span class="muted">${t('replyPerformanceRatio').replace('{within}', number(withinTarget)).replace('{total}', number(answered))}</span>` : ''}</dd></div>
+      </dl>
+      <p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
+    </div>
+  </section>`
+}
+
 async function overviewView() {
   const isPatient = patient()
   const dates = new URLSearchParams(location.hash.split('?')[1])
   const filters = { receivedFrom: dates.get('receivedFrom') ?? '', receivedThrough: dates.get('receivedThrough') ?? '' }
-  const [data, list, extra, appointmentData, operations, aging] = await Promise.all([
+  const [data, list, extra, appointmentData, operations, aging, replyStats] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     isPatient ? request('/api/inbox').catch(() => null) : null,
     isPatient ? request('/api/appointments').catch(() => null) : null,
     operationsStaff() ? request('/api/operations').catch(() => null) : null,
     operationsStaff() ? request('/api/referrals/aging?' + new URLSearchParams(filters))
-      .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null
+      .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null,
+    operationsStaff() ? request('/api/referrals/reply-performance').catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
@@ -509,7 +532,7 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${operationsStaff() ? operationsCenter(operations) : ''}
+    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats) : ''}
     ${aging ? agingPanel(aging, filters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
