@@ -1,5 +1,23 @@
 # Patient-to-staff walkthrough
 
+## Watch the 47-second walkthrough
+
+[Watch the captioned walkthrough (.mp4)](evidence/after/careops-referral-walkthrough.mp4)
+
+The recording uses screens captured during one synthetic referral journey. The video has captions and plays without audio.
+
+| Time | What happens |
+| --- | --- |
+| 0:00 | Staff see referral counts, work queues, and appointment shortcuts for their facility. |
+| 0:06 | The patient selects Cardiology and submits a referral with a fictional follow-up note. |
+| 0:13 | The coordinator requests more information. The patient responds, and a reviewer approves the referral. |
+| 0:20 | The patient selects an available appointment and sees the booking confirmation. |
+| 0:26 | The patient grants consent for the named demo recipient. |
+| 0:33 | The reviewer submits the exchange, and CareOps displays the simulated delivery receipt. |
+| 0:40 | The reviewer opens the audit log with the referral reference selected and confirms the recorded activity. |
+
+## Try it in CareOps
+
 Start an isolated demo. Use Meridian Medical Center for every role and enter fictional text.
 
 1. **Patient** — Open **Browse services**, find Cardiology, and start a referral from its listing. Enter “Synthetic follow-up” and submit. Record the displayed referral reference.
@@ -13,4 +31,4 @@ Start an isolated demo. Use Meridian Medical Center for every role and enter fic
 
 When a loopback model is configured, **Draft handover with AI** appears in the staff referral. Generate the draft, open the numbered sources, and review the recorded events and any AI suggestions. The copy action requires checking the review box. [Model configuration and results](ai-evaluation.md)
 
-For a two-minute portfolio demonstration, show the patient submission, the filtered staff queue, the referral timeline after booking, and the delivery and audit evidence. Then switch to Arabic and resize to a mobile-width window. The [verification report](verification.md) links the recorded browser runs.
+The [verification report](verification.md) links the recorded browser runs.

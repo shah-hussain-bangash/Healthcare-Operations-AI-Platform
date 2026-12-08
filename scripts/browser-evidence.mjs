@@ -3,9 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const [origin, output, mode = 'journey'] = process.argv.slice(2)
-if (!origin || !output || !['baseline', 'journey', 'screens'].includes(mode) ||
+if (!origin || !output || !['baseline', 'journey', 'screens', 'walkthrough'].includes(mode) ||
     !['localhost', '127.0.0.1'].includes(new URL(origin).hostname)) {
-  throw new Error('Usage: node scripts/browser-evidence.mjs http://localhost:3020 OUTPUT [baseline|screens|journey]')
+  throw new Error('Usage: node scripts/browser-evidence.mjs http://localhost:3020 OUTPUT [baseline|screens|journey|walkthrough]')
 }
 await mkdir(output, { recursive: true })
 const debugPort = Number(process.env.CAREOPS_CDP_PORT ?? 9331)
@@ -179,9 +179,17 @@ async function journey(lang, width, height) {
   const request = lang === 'ar' ? 'أكد الوقت المناسب' : 'Confirm preferred time'
   const reply = lang === 'ar' ? 'أفضل الصباح' : 'Morning is preferred'
   const message = lang === 'ar' ? 'تم تأكيد الموعد التجريبي' : 'The synthetic appointment is confirmed'
+  const scene = async (name, target = null) => {
+    if (mode === 'walkthrough') await checkpoint('walkthrough-' + name, true, target)
+  }
   await start(lang, width, height)
   await key('Tab', 9)
   assert.notEqual(await page('document.activeElement.tagName'), 'BODY')
+  if (mode === 'walkthrough') {
+    await signIn('reviewer')
+    await scene('01-overview')
+    await signOut()
+  }
   await signIn('patient')
   await go('directory', '[data-new][data-service=cardiology]')
   const trigger = '[data-new][data-service=cardiology]'
@@ -211,6 +219,7 @@ async function journey(lang, width, height) {
   await close()
   await openDialog(trigger, '#new-referral')
   await fill('#new-referral textarea', text)
+  await scene('02-intake')
   // One recoverable write failure in this dedicated browser. No server or clinical data is modified.
   await page(`(() => {
     const fetchNormally = window.fetch
@@ -252,6 +261,7 @@ async function journey(lang, width, height) {
   await signIn('reviewer')
   await go(staffDetail, '[data-transition=approve]')
   await click('[data-transition=approve] input')
+  await scene('03-review', '[data-transition=approve]')
   await submit('[data-transition=approve]')
   await wait("!location.hash.includes('referral=') && document.querySelector('#view[aria-busy=false]')")
   await signOut()
@@ -266,6 +276,7 @@ async function journey(lang, width, height) {
   await wait("location.hash === '#appointments' && document.querySelector('.schedule-records')")
   assert.ok((await page("document.querySelector('#view').textContent")).includes('Asia/Dubai'))
   await checkpoint(label + '-journey-booked', lang === 'ar' && small)
+  await scene('04-booking')
   await signOut()
 
   await signIn('reviewer')
@@ -287,6 +298,7 @@ async function journey(lang, width, height) {
   await click('#exchange-form input')
   await submit('#exchange-form')
   await visible('#dialog .badge.granted')
+  await scene('05-consent')
   await signOut()
 
   await signIn('reviewer')
@@ -295,7 +307,8 @@ async function journey(lang, width, height) {
   await click('#exchange-form input')
   await submit('#exchange-form')
   await visible('#dialog .badge.delivered')
-  await checkpoint(label + '-journey-delivered', lang === 'en' && !small)
+  await checkpoint(label + '-journey-delivered', lang === 'en' && !small && mode !== 'walkthrough')
+  await scene('06-delivery')
   await close()
   if (await page("Boolean(document.querySelector('[data-handover]'))")) {
     await openDialog('[data-handover]', '#handover-request')
@@ -318,6 +331,7 @@ async function journey(lang, width, height) {
   await wait(`location.hash === ${quote('#audit?ref=' + referral)} && document.querySelector('#audit-filters') !== null`)
   await visible(activity)
   assert.ok(await page(`Array.from(${query(activity)}.querySelectorAll('.ref')).every(el => el.textContent.includes(${shortRef}))`))
+  await scene('07-audit')
   await go('exchange?status=delivered', '#exchange-filters')
   await fill('#exchange-filters select', 'rejected')
   await submit('#exchange-filters')
@@ -374,7 +388,8 @@ async function journey(lang, width, height) {
 try {
   await command('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Dubai' })
   const scenarios = [['en', 1440, 1000], ['ar', 390, 844], ['ar', 1440, 1000], ['en', 390, 844]]
-  for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
+  if (mode === 'walkthrough') await journey('en', 1440, 900)
+  else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
 } finally {
   socket.close()
 }
