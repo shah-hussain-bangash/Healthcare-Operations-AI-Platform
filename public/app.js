@@ -27,6 +27,7 @@ let toastTimer
 let catalogCache
 let auditTrail = []
 let auditBefore = null
+let auditFilterKey = ''
 let exchangeFilters = { status: '', page: 1 }
 
 const t = (key) => (lang === 'ar' ? ar : en)[key] ?? en[key] ?? key
@@ -608,9 +609,26 @@ function activityRecords(headings, rows, lead, emptyMessage) {
   </div>`
 }
 
+function auditRoute(reference, size = '10') {
+  const filters = new URLSearchParams()
+  if (reference) filters.set('ref', reference.trim().replace(/^#/, '').toLowerCase())
+  if (size !== '10') filters.set('size', size)
+  return filters.size ? 'audit?' + filters : 'audit'
+}
+
 async function auditView() {
-  const query = auditBefore ? '?before=' + auditBefore : ''
-  const { rows, next } = await request('/api/audit' + query)
+  const filters = new URLSearchParams(location.hash.split('?')[1])
+  const reference = filters.get('ref') ?? ''
+  const size = filters.get('size') ?? '10'
+  const key = auditRoute(reference, size)
+  if (auditFilterKey !== key) {
+    auditFilterKey = key
+    auditTrail = []
+    auditBefore = null
+  }
+  const query = new URLSearchParams({ ref: reference, size })
+  if (auditBefore) query.set('before', auditBefore)
+  const { rows, next } = await request('/api/audit?' + query)
   const records = rows.map(row => {
     const id = row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident
     return [
@@ -621,6 +639,17 @@ async function auditView() {
     ]
   })
   return `<p class="page-intro">${t('auditIntro')}</p><section class="card">
+    <form id="audit-filters" class="filters audit-filters">
+      <label>${t('reference')}<input name="ref" type="search" maxlength="37" dir="ltr"
+        pattern="#?[A-Fa-f0-9]{8}(?:-(?:[A-Fa-f0-9]{4}-){3}[A-Fa-f0-9]{12})?"
+        value="${escape(reference)}" aria-describedby="audit-reference-hint">
+        <small id="audit-reference-hint" class="muted">${t('auditReferenceHint')}</small></label>
+      <label>${t('rowsPerPage')}<select name="size">
+        ${['10', '25'].map(value => option(value, number(Number(value)), size)).join('')}
+      </select></label>
+      <div class="queue-filter-actions"><button type="submit" class="button secondary">${t('applyFilters')}</button>
+        ${reference || size !== '10' ? `<a class="button text" href="#audit">${t('resetFilters')}</a>` : ''}</div>
+    </form>
     ${activityRecords(['event', 'actor', 'reference', 'time'], records, 0, 'noEvents')}
     <div class="pager">${button('previous', 'secondary', `data-page="previous" ${auditTrail.length ? '' : 'disabled'}`)}
       <span>${t('page')} ${number(auditTrail.length + 1)}</span>
@@ -918,6 +947,7 @@ async function openExchange(id) {
       <label class="check"><input type="checkbox" required> ${t('confirmSend')}</label>
       <button class="button primary" type="submit">${t(sendAction)}</button>
     </form>` : ''}
+    ${showAudit() ? `<a class="button secondary" href="#${auditRoute(id)}" data-close-modal>${t('auditReferenceLink')}</a>` : ''}
     ${delivery.state === 'sending' ? button('refreshExchange', 'secondary', `data-referral-exchange="${escape(id)}"`) : ''}
     ${back}`)
   dialog.querySelector('#exchange-form')?.addEventListener('submit', event => {
@@ -1107,6 +1137,14 @@ async function render() {
     if (location.hash !== hash) location.hash = hash
     else render()
   })
+  view.querySelector('#audit-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const filters = new FormData(event.currentTarget)
+    auditTrail = []
+    auditBefore = null
+    go(auditRoute(filters.get('ref'), filters.get('size')))
+    document.querySelector('#main')?.focus()
+  })
   view.querySelector('#exchange-filters')?.addEventListener('submit', event => {
     event.preventDefault()
     const status = new FormData(event.currentTarget).get('status')
@@ -1151,6 +1189,7 @@ app.addEventListener('click', async event => {
       session.user = null
       auditTrail = []
       auditBefore = null
+      auditFilterKey = ''
       exchangeFilters = { status: '', page: 1 }
       schedule.reset()
       inboxUI.reset()

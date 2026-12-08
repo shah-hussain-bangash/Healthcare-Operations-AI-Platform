@@ -8,7 +8,7 @@
 | P1 before relying on generated context | Run fresh semantic cases with the configured model. Review omissions and chronology. Establish acceptable failure and latency thresholds and authorise the host and model. | Operations reviewer and engineering |
 | P1 before portfolio usability acceptance | Run the walkthrough with independent users in English and Arabic. Record completion, errors, and recovery observations. Review terminology with a fluent Arabic reviewer and keyboard flow with assistive technology. | Volunteer reviewers |
 | P1 before operational cutover | Measure recovery time and data-loss bounds in approved staging with encrypted off-host backups. The local synthetic drill verified restored session revocation, account replay and reconciliation with the HTTPS fixture. [Recovery evidence](verification.md#sqlite-recovery-follow-up) | Operations and security |
-| P2 | Expand automated accessibility coverage and assess lengthy histories. Audit and exchange records now reflow at narrow widths. [Mobile verification](verification.md#mobile-audit-and-exchange) | Local engineering |
+| P2 | Expand automated accessibility coverage and assess other lengthy histories. Audit and exchange records reflow at narrow widths, and audit history supports reference search and shorter pages. [Audit verification](verification.md#audit-history-filtering) | Local engineering |
 
 The image finding totals count package rows, so one advisory can appear more than once. The [scanner output](evidence/container-scan.json) lists the previous image’s high and critical findings. The [hardened image scan](evidence/container-scan-distroless.json) records the follow-up counts. The npm lockfile audit covers a different set of packages than the image scan.
 

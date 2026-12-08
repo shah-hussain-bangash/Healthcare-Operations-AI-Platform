@@ -232,15 +232,25 @@ export function exportReferral(db, user, id) {
   })
 }
 
-export function auditFeed(db, user, before) {
+export function auditFeed(db, user, query) {
   allow(user, 'auditor', 'reviewer')
-  if (before !== null && (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))) {
+  const before = query.get('before')
+  const size = query.get('size') ?? '25'
+  const reference = (query.get('ref') ?? '').trim().replace(/^#/, '').toLowerCase()
+  if ((before !== null && (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))) ||
+      !['10', '25'].includes(size) ||
+      (reference && !/^[a-f0-9]{8}(?:-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})?$/.test(reference))) {
     throw new HttpError(400, 'invalid_filter')
   }
+  const limit = Number(size)
+  const parameters = [user.facility, before === null ? Number.MAX_SAFE_INTEGER : Number(before)]
+  if (reference) parameters.push(reference + '%')
   const rows = db.prepare(`SELECT a.id,a.action,a.referral,a.service,a.complaint,a.incident,a.corrective_action AS correctiveAction,a.audit_sample AS auditSample,
     a.occurred,COALESCE(u.name,a.actor) AS actor
     FROM audit a LEFT JOIN users u ON u.id=a.actor AND u.facility=a.facility
-    WHERE a.facility=? AND a.id < ? ORDER BY a.id DESC LIMIT 26`)
-    .all(user.facility, before === null ? Number.MAX_SAFE_INTEGER : Number(before))
-  return { rows: rows.slice(0, 25), next: rows.length > 25 ? rows[24].id : null }
+    WHERE a.facility=? AND a.id < ?
+      ${reference ? 'AND COALESCE(a.audit_sample,a.corrective_action,a.referral,a.complaint,a.incident) LIKE ?' : ''}
+    ORDER BY a.id DESC LIMIT ?`)
+    .all(...parameters, limit + 1)
+  return { rows: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1].id : null }
 }

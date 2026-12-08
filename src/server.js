@@ -259,7 +259,7 @@ export async function buildServer(env = process.env) {
       if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
-      if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams.get('before')))
+      if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams))
       if (req.method === 'GET' && route === '/api/complaints') return reply(res, 200, listComplaints(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/complaints') return reply(res, 201, submitComplaint(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/incidents') return reply(res, 200, listIncidents(db, user, url.searchParams))

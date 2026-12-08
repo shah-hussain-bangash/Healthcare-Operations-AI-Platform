@@ -495,3 +495,6 @@ dialog h2:focus { outline: none; }
 @media (max-width: 480px) {
   .filters.exchange-filters { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
 }
+
+.filters.audit-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.audit-filters small { font-weight: 400; }

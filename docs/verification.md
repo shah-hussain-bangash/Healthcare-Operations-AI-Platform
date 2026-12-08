@@ -103,3 +103,11 @@ The audit log and referral exchange use labelled record lists when the panel is 
 The Chromium journey verified delivered records in the visible layout, opened an exchange record from the list, applied a filter with no matching deliveries, and moved forward and back through the audit log. All four journeys passed in English and Arabic across desktop and mobile. At 390 px and at 320 px with Extra large text, both screens fit without horizontal scrolling. All 19 application tests passed.
 
 [Arabic mobile audit](evidence/after/ar-390-audit-mobile.jpg) · [Arabic mobile referral exchange](evidence/after/ar-390-exchange-mobile.jpg)
+
+## Audit history filtering
+
+The audit log opens with 10 events per page and also offers a 25-event view. Reviewers and auditors can find events by their eight-character reference, with or without the leading number sign, or by the full ID. A reviewer can open the filtered history directly from referral delivery details. Changing the filters returns to the first page of matching records.
+
+The API regression verified both reference formats, pagination by cursor, invalid filters, role restrictions, and facility isolation. All 20 application tests passed. The Chromium journey verified the delivery shortcut, reference search, clearing filters, and both page sizes in English and Arabic. The audit log fit at 320 px with Extra large text.
+
+[Arabic mobile audit filters](evidence/after/ar-390-audit-filters.jpg)

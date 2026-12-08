@@ -115,6 +115,35 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   await call('/api/referrals', { ...p, expected: 401 })
 })
 
+test('audit reference filters retain facility scope and paginate matching events', async t => {
+  const { call, login } = await demoClient(t)
+  const patient = { cookie: await login('patient') }
+  const reviewer = { cookie: await login('reviewer') }
+  const auditor = { cookie: await login('auditor') }
+  const otherAuditor = { cookie: await login('auditor', 'harbor') }
+  const id = randomUUID()
+  await call('/api/referrals', { ...patient, data: { id, service: 'cardiology', reason: 'Synthetic audit filter' }, expected: 201 })
+  for (let index = 0; index < 12; index++) await call('/api/referrals/' + id, reviewer)
+  const query = new URLSearchParams({ ref: '#' + id.slice(0, 8).toUpperCase(), size: '10' })
+  const path = '/api/audit?'
+  const first = (await call(path + query, auditor)).json
+  assert.equal(first.rows.length, 10)
+  assert.equal(first.next, first.rows.at(-1).id)
+  query.set('before', first.next)
+  const older = (await call(path + query, auditor)).json
+  assert.equal(older.rows.length, 3)
+  assert.equal(older.next, null)
+  assert.ok([...first.rows, ...older.rows].every(event => event.referral === id))
+  assert.ok(older.rows[0].id < first.next)
+  const full = new URLSearchParams({ ref: id.toUpperCase(), size: '25' })
+  assert.equal((await call(path + full, reviewer)).json.rows.length, 13)
+  assert.deepEqual((await call(path + full, otherAuditor)).json, { rows: [], next: null })
+  await call(path + full, { ...patient, expected: 403 })
+  for (const invalid of ['ref=abc', 'size=11', 'before=0']) {
+    await call(path + invalid, { ...auditor, expected: 400 })
+  }
+})
+
 test('staff safety incident reports are scoped, classified, closed and audited', async t => {
   const { call, login } = await demoClient(t)
   const [patient, reviewer, coordinator, auditor, outside] = await Promise.all([
