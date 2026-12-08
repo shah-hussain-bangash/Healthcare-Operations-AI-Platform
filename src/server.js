@@ -264,6 +264,9 @@ export async function buildServer(env = process.env) {
           exchange: exchangeExceptions(db, user, exchange)
         })
       }
+      if (req.method === 'GET' && route === '/api/referrals/missed-replies') {
+        return reply(res, 200, replyPerformance(db, user, responseHours, url.searchParams, { missedOnly: true }))
+      }
       if (req.method === 'GET' && route === '/api/referrals/reply-performance') {
         return reply(res, 200, replyPerformance(db, user, responseHours, url.searchParams))
       }

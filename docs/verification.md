@@ -212,3 +212,9 @@ The application test verifies interval boundaries, daily target results, and rec
 Choose a service in the reply performance panel and select **Apply filters**. The headline metrics, previous-period comparison, trend, and historical CSV use that service. The live overdue count shown in the service row still covers open work across all dates. Select **All services** for the facility-wide report. The dashboard URL retains the service and period independently of the referral-aging dates.
 
 The application test compares both reporting periods for a selected service, verifies a service with no samples, and checks the two service-level CSV rows. The browser journey selects a service, changes the reporting period, and clears the service filter while preserving the aging date.
+
+### Review missed reply details
+
+Open **Missed reply details** in the reply performance panel to see the completed replies that missed the target for the selected period and service. Each row shows the first unanswered message timestamp, the staff reply timestamp, elapsed time, and a link to the referral. Results are ordered by longest wait. Paging retains the report's UTC cutoff. Timestamps are displayed in the same time zone as other portal activity.
+
+The application test checks that the detail count matches the report, that replies at the target are excluded, and that service filters, paging, and facility access rules apply. The browser journey checks the empty state in English and Arabic.

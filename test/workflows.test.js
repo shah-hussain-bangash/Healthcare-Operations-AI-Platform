@@ -1095,6 +1095,45 @@ test('reply performance counts first staff replies by UTC reply date and applies
     previous: noReplies,
     byService: [{ ...neurology, service: 'cardiology' }]
   })
+  const missedEndpoint = '/api/referrals/missed-replies'
+  const missed = (await call(missedEndpoint + '?through=' + report.throughUtc, reviewer)).json
+  assert.equal(missed.throughUtc, report.throughUtc)
+  assert.equal(missed.hasNext, false)
+  assert.equal(missed.rows.length, report.answered - report.withinTarget)
+  assert.deepEqual(missed.rows, [
+    { referral: proactive, service: 'neurology', patientMessageAt: new Date(now - (8 * 24 + 4) * hour).toISOString(),
+      repliedAt: new Date(now - 8 * 24 * hour).toISOString(), seconds: 14400 },
+    { referral: id, service: 'cardiology', patientMessageAt: new Date(now - 8 * hour).toISOString(),
+      repliedAt: new Date(now - 5 * hour).toISOString(), seconds: 10800 }
+  ])
+  assert.deepEqual((await call(missedEndpoint + '?days=7&service=cardiology', reviewer)).json.rows, [missed.rows[1]])
+  assert.deepEqual((await call(missedEndpoint + '?days=7&service=neurology', reviewer)).json.rows, [])
+  assert.deepEqual((await call(missedEndpoint, outside)).json.rows, [])
+  await call(missedEndpoint, { ...patient, expected: 403 })
+  await call(missedEndpoint, { ...auditor, expected: 403 })
+  for (const search of ['page=0', 'page=1.5', 'through=2020-01-01', 'through=2999-01-01T00:00:00.000Z']) {
+    await call(missedEndpoint + '?' + search, { ...reviewer, expected: 400 })
+  }
+
+  const additional = await make(patient, 'orthopedics')
+  const history = openDatabase(file, 'demo')
+  try {
+    const insert = history.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
+    for (let index = 0; index < 13; index++) {
+      const end = now - (112 - index * 8) * hour
+      insert.run(randomUUID(), additional, 'meridian-patient', 'Synthetic message', new Date(end - 3 * hour).toISOString())
+      insert.run(randomUUID(), additional, 'meridian-reviewer', 'Synthetic reply', new Date(end).toISOString())
+    }
+  } finally { history.close() }
+  const filtered = missedEndpoint + '?service=orthopedics&through=' + report.throughUtc
+  const first = (await call(filtered, reviewer)).json
+  const second = (await call(filtered + '&page=2', reviewer)).json
+  assert.equal(first.rows.length, 12)
+  assert.equal(first.hasNext, true)
+  assert.equal(second.rows.length, 1)
+  assert.equal(second.hasNext, false)
+  assert.ok(first.rows.at(-1).repliedAt > second.rows[0].repliedAt)
+
 })
 
 test('reply deadlines use the first unanswered message and stay within the facility', async t => {

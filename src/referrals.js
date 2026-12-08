@@ -111,13 +111,18 @@ export function replyQueueCounts(db, user, responseHours) {
   return summary
 }
 
-export function replyPerformance(db, user, responseHours, query) {
+export function replyPerformance(db, user, responseHours, query, { missedOnly = false } = {}) {
   allow(user, ...careStaff)
   const days = query.get('days') ?? '30'
   const service = query.get('service') || ''
   if (!['7', '30', '90'].includes(days) || (service && !services.includes(service))) throw new HttpError(400, 'invalid_filter')
   const periodDays = Number(days)
-  const now = new Date()
+  const currentTime = new Date()
+  const through = missedOnly ? query.get('through') : null
+  const now = through === null ? currentTime : new Date(through)
+  const page = missedOnly ? Number(query.get('page') ?? '1') : 1
+  if (!Number.isFinite(now.valueOf()) || (through !== null && (through.length !== 24 || now.toISOString() !== through || now > currentTime)) ||
+      !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
   const start = new Date(now)
   start.setUTCHours(0, 0, 0, 0)
   start.setUTCDate(start.getUTCDate() - periodDays + 1)
@@ -127,7 +132,7 @@ export function replyPerformance(db, user, responseHours, query) {
   const previousThrough = new Date(now.valueOf() - windowOffset)
 
   // The first team message after a run of patient messages closes one response episode.
-  const metrics = db.prepare(`
+  const elapsedReplies = `
     WITH replies AS MATERIALIZED (
       SELECT m.referral,r.patient,r.service,m.created,m.rowid AS replyRow,m.created>=? AS currentPeriod
       FROM referrals r JOIN referral_messages m ON m.referral=r.id
@@ -139,7 +144,9 @@ export function replyPerformance(db, user, responseHours, query) {
           ORDER BY p.created DESC,p.rowid DESC LIMIT 1
         )
     ), elapsed AS (
-      SELECT m.currentPeriod,m.service,substr(m.created,1,10) AS replyDay,ROUND(unixepoch(m.created,'subsec')*1000)-ROUND(unixepoch(first_pending.created,'subsec')*1000) AS milliseconds
+      SELECT m.currentPeriod,m.service,m.referral,m.replyRow,m.created AS repliedAt,first_pending.created AS patientMessageAt,
+        substr(m.created,1,10) AS replyDay,
+        ROUND(unixepoch(m.created,'subsec')*1000)-ROUND(unixepoch(first_pending.created,'subsec')*1000) AS milliseconds
       FROM replies m
       LEFT JOIN referral_messages previous_reply ON previous_reply.rowid=(
         SELECT p.rowid FROM referral_messages p WHERE p.referral=m.referral AND p.author<>m.patient
@@ -152,7 +159,21 @@ export function replyPerformance(db, user, responseHours, query) {
           AND (previous_reply.rowid IS NULL OR (p.created,p.rowid)>(previous_reply.created,previous_reply.rowid))
         ORDER BY p.created,p.rowid LIMIT 1
       )
-    ), cohorts AS (
+    )`
+  const parameters = [start.toISOString(), user.facility, (missedOnly ? start : previousStart).toISOString(), now.toISOString(),
+    previousThrough.toISOString(), start.toISOString(), ...(service ? [service] : [])]
+  const target = responseHours * hour
+  if (missedOnly) {
+    const pageSize = 12
+    const rows = db.prepare(`${elapsedReplies}
+      SELECT referral,service,patientMessageAt,repliedAt,milliseconds/1000 AS seconds
+      FROM elapsed WHERE currentPeriod=1 AND milliseconds>?
+      ORDER BY milliseconds DESC,repliedAt DESC,replyRow DESC LIMIT ? OFFSET ?`)
+      .all(...parameters, target, pageSize + 1, (page - 1) * pageSize)
+    return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize, throughUtc: now.toISOString(), responseHours }
+  }
+
+  const metrics = db.prepare(`${elapsedReplies}, cohorts AS (
       SELECT currentPeriod,NULL AS service,milliseconds FROM elapsed
       UNION ALL
       SELECT currentPeriod,service,milliseconds FROM elapsed WHERE currentPeriod=1
@@ -171,8 +192,7 @@ export function replyPerformance(db, user, responseHours, query) {
       FROM elapsed WHERE currentPeriod=1 GROUP BY replyDay
     )
     SELECT * FROM metrics ORDER BY (answered-withinTarget) DESC,medianSeconds DESC,service`)
-    .all(start.toISOString(), user.facility, previousStart.toISOString(), now.toISOString(),
-      previousThrough.toISOString(), start.toISOString(), ...(service ? [service] : []), responseHours * hour, responseHours * hour)
+    .all(...parameters, target, target)
 
   const totals = currentPeriod => {
     const row = metrics.find(item => item.service === null && item.replyDay === null && item.currentPeriod === currentPeriod)

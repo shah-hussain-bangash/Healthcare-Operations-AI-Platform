@@ -584,6 +584,8 @@ function replyPerformancePanel(performance, replyFilters, referralDates, liveOve
       </dl>
       <p class="muted">${t('replyPerformancePreviousBasis')}</p>
       <p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
+      ${button('missedReplyDetails', 'secondary', `data-missed-replies data-days="${days}"
+        data-service="${escape(replyService)}" data-through="${escape(performance.throughUtc)}"`)}
     </div>
     ${answered ? replyTargetTrend(trend, days) : ''}
     ${serviceRows.length ? `<section aria-labelledby="reply-service-title">
@@ -1332,6 +1334,41 @@ async function claimReferral(control) {
   else notify(t('referralClaimed'))
 }
 
+async function openMissedReplyDetails(filters, page = 1) {
+  const frame = renderId
+  const dialog = modal('missedReplyDetails', `<p role="status">${t('loading')}</p>`)
+  const revision = dialog.dataset.revision
+  let result
+  try {
+    result = await request('/api/referrals/missed-replies?' + new URLSearchParams({ ...filters, page }))
+  } catch (error) {
+    if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
+    dialog.close()
+    throw error
+  }
+  if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
+
+  const time = value => `<time datetime="${escape(value)}">${date(value)}</time>`
+  const rows = result.rows.map(row => {
+    const reference = '#' + escape(row.referral.slice(0, 8).toUpperCase())
+    const target = queueHash({ q: row.referral, referral: row.referral })
+    return [`<bdi class="ref">${reference}</bdi>`, escape(t(row.service)), time(row.patientMessageAt), time(row.repliedAt),
+      formatDuration(row.seconds), `<a class="button secondary" href="#${escape(target)}" data-close-modal
+        aria-label="${t('view')} ${reference}">${t('view')}</a>`]
+  })
+  modal('missedReplyDetails', `<p class="muted">${t('missedReplyDetailsOrder')}</p>
+    <p class="muted">${t('replyTargetHours').replace('{hours}', number(result.responseHours))}</p>
+    ${activityRecords(['reference', 'service', 'firstPatientMessage', 'staffReplyAt', 'replyElapsed', 'action'], rows, 0, 'missedReplyDetailsEmpty')}
+    ${page > 1 || result.hasNext ? `<div class="schedule-actions">
+      ${button('previous', 'secondary', `data-missed-page="${page - 1}" ${page === 1 ? 'disabled' : ''}`)}
+      ${button('next', 'secondary', `data-missed-page="${page + 1}" ${result.hasNext ? '' : 'disabled'}`)}
+    </div>` : ''}`)
+  for (const control of dialog.querySelectorAll('[data-missed-page]')) {
+    control.addEventListener('click', () => openMissedReplyDetails({ ...filters, through: result.throughUtc },
+      Number(control.dataset.missedPage)).catch(showError))
+  }
+}
+
 async function openMessages(id, page = 1) {
   const frame = renderId
   const dialog = modal('referralMessages', `<p role="status">${t('loading')}</p>`)
@@ -1566,6 +1603,9 @@ app.addEventListener('click', async event => {
       await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
+    } else if (control.matches('[data-missed-replies]')) {
+      const { days, service, through } = control.dataset
+      await openMissedReplyDetails({ days, service, through })
     } else if (control.dataset.claimReferral) {
       await claimReferral(control)
     } else if (control.dataset.referralMessages) {
