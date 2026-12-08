@@ -15,8 +15,10 @@ export function messageList(db, user, id, query) {
       FROM referral_messages m JOIN referrals r ON r.id=m.referral
       WHERE m.referral=? ORDER BY m.created DESC,m.rowid DESC LIMIT ? OFFSET ?`)
       .all(id, limit + 1, (page - 1) * limit)
+    const latest = page === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN author=? THEN 'patient' ELSE 'careTeam' END AS sender
+      FROM referral_messages WHERE referral=? ORDER BY created DESC,rowid DESC LIMIT 1`).get(referral.patient, id)?.sender
     audit(db, user, 'referral_messages_viewed', id)
-    return { service: referral.service, rows: rows.slice(0, limit), hasNext: rows.length > limit }
+    return { service: referral.service, rows: rows.slice(0, limit), hasNext: rows.length > limit, latestSender: latest ?? null }
   })
 }
 

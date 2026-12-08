@@ -218,3 +218,9 @@ The application test compares both reporting periods for a selected service, ver
 Open **Missed reply details** in the reply performance panel to see the completed replies that missed the target for the selected period and service. Each row shows the first unanswered message timestamp, the staff reply timestamp, elapsed time, and a link to the referral. Results are ordered by longest wait. Paging retains the report's UTC cutoff. Timestamps are displayed in the same time zone as other portal activity.
 
 The application test checks that the detail count matches the report, that replies at the target are excluded, and that service filters, paging, and facility access rules apply. The browser journey checks the empty state in English and Arabic.
+
+### Patient conversation status
+
+The patient dashboard shows up to three recent referral conversations, ordered by the latest message. The card links to each thread and shows whether the patient is waiting for a reply or the latest message came from the care team. The status also appears inside the thread and uses the latest message even while viewing older pages. Closing the conversation refreshes the dashboard card.
+
+The application test verifies both sender states, the three-conversation limit, and isolation from other patients in the same or a different facility. The browser journey opens a conversation from the patient dashboard, sends a follow-up, and checks the waiting status in the conversation and on the refreshed dashboard.

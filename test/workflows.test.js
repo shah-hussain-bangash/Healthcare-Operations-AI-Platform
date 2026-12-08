@@ -909,7 +909,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {
-  const { call, login } = await demoClient(t)
+  const directory = mkdtempSync(join(tmpdir(), 'careops-patient-conversations-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const database = join(directory, 'demo.sqlite')
+  const { call, login } = await demoClient(t, database)
   const patient = { cookie: await login('patient') }
   const clinician = { cookie: await login('reviewer') }
   const coordinator = { cookie: await login('coordinator') }
@@ -917,6 +920,10 @@ test('referral threads persist messages and restrict access to the patient and f
   const outside = { cookie: await login('reviewer', 'harbor') }
   const referral = randomUUID()
   const path = '/api/referrals/' + referral + '/messages'
+  const conversations = async actor => (await call('/api/overview', actor)).json.recentConversations
+  const overviewRows = async actor => (await conversations(actor)).map(({ id, service, sender }) => ({ id, service, sender }))
+  assert.deepEqual(await conversations(patient), [])
+  assert.equal(await conversations(clinician), undefined)
   await call('/api/referrals', { ...patient, data: { id: referral, service: 'general', reason: 'Synthetic follow-up' }, expected: 201 })
   await call(path, { ...outside, expected: 404 })
   await call(path, { ...auditor, expected: 403 })
@@ -930,6 +937,10 @@ test('referral threads persist messages and restrict access to the patient and f
   await call(path, { ...patient, data: { id: randomUUID(), text: '   ' }, expected: 400 })
   await call(path, { ...patient, data: question, expected: 201 })
   await call(path, { ...patient, data: question, expected: 201 })
+  assert.deepEqual(await overviewRows(patient), [{ id: referral, service: 'general', sender: 'patient' }])
+  assert.ok(!(await conversations(patient))[0].text)
+  const outsidePatient = { cookie: await login('patient', 'harbor') }
+  assert.deepEqual(await conversations(outsidePatient), [])
   await call(path, { ...coordinator, data: question, expected: 409 })
   await call(path, { ...outside, data: answer, expected: 404 })
   const pending = (await call(inbox + '&ownership=unassigned', coordinator)).json.rows
@@ -951,6 +962,8 @@ test('referral threads persist messages and restrict access to the patient and f
   assert.deepEqual((await call(inbox, coordinator)).json.rows, [])
   assert.equal((await call('/api/operations', coordinator)).json.waitingForReply, 0)
   const thread = (await call(path, patient)).json
+  assert.equal(thread.latestSender, 'careTeam')
+  assert.deepEqual(await overviewRows(patient), [{ id: referral, service: 'general', sender: 'careTeam' }])
   assert.deepEqual(thread.rows.map(({ text, sender }) => [text, sender]), [[answer.text, 'careTeam'], [question.text, 'patient']])
   assert.deepEqual((await call(path, coordinator)).json.rows, thread.rows)
   const events = (await call('/api/audit', auditor)).json.rows.filter(event => event.referral === referral)
@@ -960,6 +973,29 @@ test('referral threads persist messages and restrict access to the patient and f
   await call(path, { ...patient, data: { id: randomUUID(), text: 'Does the entrance have a ramp?' }, expected: 201 })
   await call(path, { ...clinician, data: { ...answer, inReplyTo: question.id }, expected: 201 })
   assert.deepEqual((await call(inbox, coordinator)).json.rows.map(row => row.id), [referral])
+  assert.equal((await call(path + '?page=2', patient)).json.latestSender, 'patient')
+
+  const byRecency = []
+  const db = openDatabase(database, 'demo')
+  try {
+    const timestamp = new Date(Date.now() + 1000).toISOString()
+    const addReferral = db.prepare(`INSERT INTO referrals(id,facility,patient,service,reason,status,updated,created)
+      VALUES(?,'meridian',?,'general','Synthetic referral','submitted',?,?)`)
+    const addMessage = db.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
+    for (let index = 0; index < 4; index++) {
+      const id = randomUUID()
+      addReferral.run(id, 'meridian-patient', timestamp, timestamp)
+      addMessage.run(randomUUID(), id, 'meridian-patient', 'Synthetic message', timestamp)
+      byRecency.unshift(id)
+    }
+    db.prepare(`INSERT INTO users(id,issuer,subject,facility,name,role)
+      VALUES('other-patient','synthetic','other-patient','meridian','Other Patient','patient')`).run()
+    const other = randomUUID()
+    addReferral.run(other, 'other-patient', timestamp, timestamp)
+    addMessage.run(randomUUID(), other, 'other-patient', 'Synthetic private message', timestamp)
+  } finally { db.close() }
+  assert.deepEqual((await conversations(patient)).map(row => row.id), byRecency.slice(0, 3))
+
 })
 
 test('reply performance counts first staff replies by UTC reply date and applies the configured target', async t => {

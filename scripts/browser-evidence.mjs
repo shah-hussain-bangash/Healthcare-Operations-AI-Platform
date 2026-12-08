@@ -303,14 +303,20 @@ async function journey(lang, width, height) {
   await signOut()
 
   await signIn('patient')
-  await go('queue', patientDetail)
-  await openDialog(patientDetail, '[data-referral-messages]')
-  await openDialog('#dialog [data-referral-messages]', '.message-list')
+  const conversation = `#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
+  await go('overview', conversation)
+  await openDialog(conversation, '.message-list')
+  await visible('#dialog [data-latest-sender=careTeam]')
   assert.ok((await page("document.querySelector('.message-list').textContent")).includes(message))
   const followUp = lang === 'ar' ? 'أين يقع المدخل؟' : 'Where is the entrance?'
   await fill('#message-form textarea', followUp)
   await submit('#message-form')
   await wait(`document.querySelector('.message-list')?.textContent.includes(${quote(followUp)})`)
+  await visible('#dialog [data-latest-sender=patient]')
+  await close()
+  await wait("!document.querySelector('#dialog').open && Boolean(document.querySelector('#patient-conversations [data-latest-sender=patient]'))")
+  await checkpoint(label + '-patient-conversation-status')
+  await openDialog(conversation, '.message-list')
   await click('#dialog [data-open]')
   await visible('#dialog [data-referral-exchange]')
   await openDialog('#dialog [data-referral-exchange]', '#exchange-form')

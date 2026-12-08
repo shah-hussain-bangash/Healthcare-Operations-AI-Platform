@@ -618,7 +618,8 @@ async function overviewView() {
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
     ${isPatient ? patientNextStep(data.referralActions, next) : ''}
-    ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>` : ''}
+    ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>
+      <div id="patient-conversations">${recentConversations(data.recentConversations)}</div>` : ''}
     <div class="metrics${operationsStaff() ? ' staff-metrics' : ''}">
       ${[['total', total, 'queue'], ['submitted', counts.get('submitted') ?? 0, 'clock'],
         ['needs_info', counts.get('needs_info') ?? 0, 'inbox'], ['approved', counts.get('approved') ?? 0, 'check']]
@@ -720,6 +721,26 @@ function nextAppointmentCard(next, schedule) {
         : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
       <a class="button secondary" href="#appointments">${t('appointments')}</a>
     </div>
+  </section>`
+}
+
+function conversationStatus(sender) {
+  const key = sender === 'patient' ? 'waitingForCareTeamReply' : 'latestMessageFromCareTeam'
+  return `<span class="badge ${sender === 'patient' ? 'needs_info' : 'submitted'}" data-latest-sender="${escape(sender)}">${t(key)}</span>`
+}
+
+function recentConversations(rows) {
+  if (!rows?.length) return ''
+  return `<section class="card" aria-labelledby="recent-conversations-title">
+    <div class="card-head"><h2 id="recent-conversations-title">${t('recentConversations')}</h2></div>
+    ${activityRecords(['service', 'reference', 'lastMessage', 'status', 'action'], rows.map(row => {
+      const id = escape(row.id)
+      const reference = '#' + escape(row.id.slice(0, 8).toUpperCase())
+      return [escape(t(row.service)), `<bdi class="ref">${reference}</bdi>`,
+        `<time datetime="${escape(row.created)}">${date(row.created)}</time>`,
+        conversationStatus(row.sender),
+        button('openConversation', 'secondary', `data-referral-messages="${id}" aria-label="${t('openConversation')} ${reference}"`)]
+    }), 0, 'messageEmpty')}
   </section>`
 }
 
@@ -1369,6 +1390,30 @@ async function openMissedReplyDetails(filters, page = 1) {
   }
 }
 
+function refreshConversationsOnClose(dialog) {
+  const list = document.querySelector('#patient-conversations')
+  if (!list || dialog.dataset.refreshConversations) return
+  dialog.dataset.refreshConversations = 'true'
+  dialog.addEventListener('close', async () => {
+    delete dialog.dataset.refreshConversations
+    if (!list.isConnected || dialog.open) return
+    const revision = dialog.dataset.revision
+    try {
+      const { recentConversations: rows } = await request('/api/overview')
+      if (!list.isConnected || dialog.open || dialog.dataset.revision !== revision) return
+      const focused = list.contains(document.activeElement) ? document.activeElement.dataset.referralMessages : null
+      list.innerHTML = recentConversations(rows)
+      if (focused) {
+        const buttons = list.querySelectorAll(`[data-referral-messages="${CSS.escape(focused)}"]`)
+        const nextFocus = Array.from(buttons).find(button => button.getClientRects().length) ?? document.querySelector('#main')
+        nextFocus?.focus({ preventScroll: true })
+      }
+    } catch (error) {
+      if (list.isConnected && !dialog.open && error.message !== 'sessionExpired') showError(error)
+    }
+  }, { once: true })
+}
+
 async function openMessages(id, page = 1) {
   const frame = renderId
   const dialog = modal('referralMessages', `<p role="status">${t('loading')}</p>`)
@@ -1388,6 +1433,7 @@ async function openMessages(id, page = 1) {
   const replyTo = fromReplyQueue && page === 1 ? thread.rows[0]?.id : undefined
   modal('referralMessages', `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
+    ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender)}</p>` : ''}
     <p class="muted">${t('messageUse')}</p>
     ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered">
       <div class="message-meta"><strong>${t(message.sender)}</strong><time datetime="${escape(message.created)}">${date(message.created)}</time></div>
@@ -1402,6 +1448,7 @@ async function openMessages(id, page = 1) {
       <button class="button primary" type="submit">${t('sendMessage')}</button>
     </form>` : ''}
     ${button('details', 'text', `data-open="${escape(id)}"`)}`)
+  if (patient()) refreshConversationsOnClose(dialog)
   const messageId = crypto.randomUUID()
   dialog.querySelector('#message-form')?.addEventListener('submit', event => {
     event.preventDefault()

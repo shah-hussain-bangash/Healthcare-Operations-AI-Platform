@@ -77,6 +77,14 @@ export function overview(db, user) {
   return { counts, byService, days }
 }
 
+export function patientRecentConversations(db, user) {
+  allow(user, 'patient')
+  return db.prepare(`SELECT r.id,r.service,latest.created,
+      CASE WHEN latest.author=r.patient THEN 'patient' ELSE 'careTeam' END AS sender
+    FROM referrals r ${latestMessageJoin} WHERE r.facility=? AND r.patient=?
+    ORDER BY latest.created DESC,latest.rowid DESC LIMIT 3`).all(user.facility, user.id)
+}
+
 export function oldestPendingReferrals(db, user) {
   allow(user, 'coordinator', 'reviewer')
   return db.prepare(`SELECT id,service,updated FROM referrals WHERE facility=? AND status='submitted'
