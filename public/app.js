@@ -322,14 +322,16 @@ function shell(route) {
 
 
 function isReplyQueue(attention) {
-  return attention === 'reply' || attention === 'overdue'
+  return ['reply', 'overdue', 'appointment'].includes(attention)
 }
 
 function table(rows, filters = null, selected = null) {
   const replyQueue = isReplyQueue(filters?.attention)
   const overdue = filters?.attention === 'overdue'
   const myOverdue = overdue && filters.ownership === 'mine'
-  const emptyLabel = myOverdue ? 'myOverdueRepliesEmpty' : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty' : 'empty'
+  const appointmentOnly = filters?.attention === 'appointment'
+  const emptyLabel = appointmentOnly ? 'appointmentQuestionsEmpty' : myOverdue ? 'myOverdueRepliesEmpty'
+    : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty' : 'empty'
   if (!rows.length) return `<p class="empty">${t(emptyLabel)}</p>`
   const reference = row => `<bdi class="ref" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>`
   const owner = row => operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
@@ -350,6 +352,7 @@ function table(rows, filters = null, selected = null) {
   const timestamp = row => {
     if (replyQueue) return `<div class="reply-deadline">
       <time datetime="${escape(row.replyDueAt)}">${date(row.replyDueAt)}</time>
+      ${row.appointmentQuestion ? `<span class="badge submitted" data-appointment-question>${t('appointmentQuestion')}</span>` : ''}
       ${row.replyOverdue ? `<span class="escalation-tag" data-reply-overdue>${t('overdueReplyBadge')}</span>` : ''}
       <small class="muted">${t('lastPatientMessage')} · <time datetime="${escape(row.lastPatientMessage)}">${date(row.lastPatientMessage)}</time></small>
     </div>`
@@ -397,6 +400,7 @@ function filtersBar(filters) {
     ${operationsStaff() ? `<label>${t('queueAttention')}<select name="attention">
       ${option('', t('allAttention'), filters.attention)}
       ${option('reply', t('patientReplyQueue'), filters.attention)}
+      ${option('appointment', t('appointmentQuestions'), filters.attention)}
       ${option('overdue', t('overdueReplyQueue'), filters.attention)}</select></label>${receivedDateInputs(filters)}` : ''}
     <label>${t('queueSort')}<select name="sort">${option('newest', t(isReplyQueue(filters.attention) ? 'latestReplyDeadlines' : 'newestUpdates'), filters.sort)}
       ${option('oldest', t(isReplyQueue(filters.attention) ? 'earliestReplyDeadlines' : 'oldestUpdates'), filters.sort)}
@@ -642,7 +646,7 @@ function operationsCenter(operations) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, overdueReplies, myOverdueReplies } = operations
+  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions, overdueReplies, myOverdueReplies } = operations
   const queueLink = (target, title, value) => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count">${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
@@ -662,6 +666,7 @@ function operationsCenter(operations) {
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
+          ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions)}
           ${queueLink(queueHash({ attention: 'overdue', sort: 'oldest' }), t('overdueReplyQueue'), overdueReplies)}
           ${queueLink(queueHash({ ownership: 'mine', attention: 'overdue', sort: 'oldest' }), t('myOverdueReplyQueue'), myOverdueReplies)}
           ${Number.isInteger(unassignedCorrective)
@@ -793,7 +798,8 @@ async function queueView() {
   const selected = operationsStaff() && /^[a-f0-9-]{36}$/.test(selection ?? '') ? selection : null
   const { rows, hasNext, responseHours } = await request('/api/referrals?' + new URLSearchParams(filters))
   const overdueIntro = filters.ownership === 'mine' ? 'myOverdueReplyQueueIntro' : 'overdueReplyQueueIntro'
-  const replyIntro = t(filters.attention === 'overdue' ? overdueIntro : 'patientReplyQueueIntro')
+  const replyIntro = t(filters.attention === 'overdue' ? overdueIntro
+    : filters.attention === 'appointment' ? 'appointmentQuestionsIntro' : 'patientReplyQueueIntro')
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro : t('queueIntro')
   const close = escape(queueHash(filters))
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">

@@ -923,6 +923,28 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const thread = (await call(messages, reviewer)).json
   assert.equal(thread.rows.length, 1)
   assert.deepEqual(thread.rows[0].appointment, context)
+
+  const appointmentQueue = '/api/referrals?attention=appointment'
+  const generalQueue = '/api/referrals?attention=reply'
+  const followUp = { id: randomUUID(), text: 'Is there a check-in desk?' }
+  await post(messages, patient, followUp, 201)
+  await post('/api/referrals/' + second + '/messages', patient, { id: randomUUID(), text: 'Referral follow-up' }, 201)
+  await call(appointmentQueue, { ...patient, expected: 403 })
+  await call(appointmentQueue, { ...auditor, expected: 403 })
+  assert.deepEqual((await call(appointmentQueue, other)).json.rows, [])
+  const operations = async actor => (await call('/api/operations', actor)).json
+  assert.equal((await operations(other)).appointmentQuestions, 0)
+  assert.equal((await operations(reviewer)).appointmentQuestions, 1)
+  assert.equal((await operations(reviewer)).waitingForReply, 2)
+  const pending = (await call(appointmentQueue, reviewer)).json.rows
+  assert.deepEqual(pending.map(row => row.id), [first])
+  assert.equal(pending[0].appointmentQuestion, 1)
+  assert.equal((await call(generalQueue, reviewer)).json.rows.find(row => row.id === second).appointmentQuestion, 0)
+  await post(messages, reviewer, { id: randomUUID(), text: 'Check in at reception.', inReplyTo: followUp.id }, 201)
+  assert.equal((await operations(reviewer)).appointmentQuestions, 0)
+  await post(messages, patient, { id: randomUUID(), text: 'General referral question' }, 201)
+  assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])
+  assert.equal((await call(generalQueue, reviewer)).json.rows.find(row => row.id === first).appointmentQuestion, 0)
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {

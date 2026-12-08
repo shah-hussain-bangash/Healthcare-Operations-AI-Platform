@@ -304,12 +304,21 @@ async function journey(lang, width, height) {
   await signOut()
 
   await signIn('reviewer')
-  await go(staffDetail, '[data-referral-messages]')
-  await openDialog('[data-referral-messages]', appointmentContext)
+  const staffAppointmentQueue = '.operations-center a[href="#queue?attention=appointment&sort=oldest"]'
+  const appointmentLayout = small ? '.referral-list' : '.referrals-table'
+  const appointmentReply = `${appointmentLayout} [data-referral-messages="${referral}"]`
+  await go('overview', staffAppointmentQueue)
+  await click(staffAppointmentQueue)
+  await visible(appointmentReply)
+  await visible(`${appointmentLayout} [data-appointment-question]`)
+  assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment')
+  await openDialog(appointmentReply, appointmentContext)
   assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(appointmentQuestion)})`))
+  await checkpoint(label + '-staff-appointment-question')
   await fill('#message-form textarea', message)
   await submit('#message-form')
-  await wait(`document.querySelector('.message-list')?.textContent.includes(${quote(message)})`)
+  await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&
+    !document.querySelector(${quote(appointmentReply)}) && !document.querySelector('#dialog').open`)
   await signOut()
 
   await signIn('patient')
