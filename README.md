@@ -1,36 +1,101 @@
-# CareOps
+# CareOps · Healthcare Operations AI Platform
 
-CareOps is a bilingual healthcare operations portfolio application. A patient can discover a service, submit a referral, respond to a request for information, book an appointment, message the care team, and control sharing with a named recipient. Staff coordinate the queue, initiate authorised exchange, and review audit evidence.
+**A bilingual referral operations workspace for patients, coordinators, reviewers, and auditors.**
 
-## Run the synthetic demo
+CareOps follows a referral from service discovery and intake to review, booking, and consent-gated exchange. The portfolio preview demonstrates how the application handles access boundaries, uncertain delivery, and recovery using synthetic data.
 
-Use Node.js 24.
+[Run the portfolio demo](#run-the-portfolio-demo) · [Architecture](#architecture) · [Verification](#verification) · [Review the source changes][portfolio-pr]
+
+![CareOps staff dashboard showing pending referrals, assignment queues, and recent activity](docs/evidence/after/en-1440-staff.jpg)
+
+*Staff operations dashboard in the portfolio preview. Queue counts and referral records come from the synthetic demo database.*
+
+## See the workflow
+
+| Patient portal · Arabic mobile | Audit log · Arabic mobile |
+| --- | --- |
+| ![Arabic patient overview showing a request for more information and an appointment summary](docs/evidence/after/ar-390-patient.jpg) | ![Arabic audit log showing the reference filter, page size, and recorded audit events](docs/evidence/after/ar-390-audit-filters.jpg) |
+| The patient sees the next action on their referral. | A reviewer can find events by record reference and open a referral's audit history from its delivery details. |
+
+<details>
+<summary>FHIR delivery and AI handover screenshots</summary>
+
+**Referral exchange**
+
+![CareOps delivery details showing patient consent and a confirmed synthetic delivery](docs/evidence/after/en-1440-journey-delivered.jpg)
+
+**Source-linked AI handover**
+
+![CareOps handover draft showing recorded events, AI-suggested context, and numbered evidence links](docs/evidence/after/en-1440-journey-handover.jpg)
+
+</details>
+
+## Run the portfolio demo
+
+The screenshots and engineering evidence below come from the portfolio preview in [draft PR #23][portfolio-pr]. To run that version, use Node.js 24 and clone its branch.
 
 ```sh
+git clone --branch codex/careops-portfolio https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform.git CareOps-portfolio
+cd CareOps-portfolio
 npm ci --ignore-scripts
 npm run demo
 ```
 
-Open [CareOps sign-in](http://localhost:3000/signin). Choose **Patient portal** or **Staff workspace**. Use the same demo facility when switching roles. Text size and English or Arabic are available in the header. The default demo stores synthetic data in `data/demo.sqlite`. To run with fresh, disposable state, set `DB_PATH=:memory:` before startup.
+Open [CareOps sign-in](http://localhost:3000/signin) and keep the terminal running. Choose the same demo facility as you switch roles. The demo binds to loopback and stores synthetic records in `data/demo.sqlite`. The header provides English, Arabic, and text-size options.
 
-| Role | Main tasks |
+| Role | What to try |
 | --- | --- |
-| Patient | Browse services, submit and track their own referrals, respond, book, join a waitlist, message and manage consent |
-| Coordinator | Review facility referrals, request information, assign work, manage slots and book for opted-in patients |
-| Reviewer | Review and approve referrals, manage scheduling and safety records, initiate approved exchange and inspect audit evidence |
-| Auditor | Read facility metadata and audit events |
+| **Patient** | Browse a service, submit a referral, answer a request for information, book an appointment or join a waitlist, and manage consent. |
+| **Coordinator** | Open the referral queue, assign a record, request information, and coordinate appointment slots. |
+| **Reviewer** | Approve the referral, start consent-gated exchange, and follow the delivery into the audit log. |
+| **Auditor** | Review facility activity and search audit history by reference. |
 
-Follow the [patient-to-staff walkthrough](docs/walkthrough.md) or review the [verification report](docs/verification.md) for screenshots and commands.
+The local demo simulates delivery within CareOps. [Step-by-step walkthrough][walkthrough]
 
-## Architecture and scope
+## Architecture
 
-- `public/` contains the bilingual HTML, CSS and JavaScript workspace. The staff overview opens filtered queues built from the database.
-- `src/` contains the Node HTTP API, OIDC and session handling, facility and patient authorisation, SQLite persistence, scheduling, and FHIR R4 exchange. One replica uses a local SQLite volume in WAL mode.
-- An optional loopback model suggests source-linked operational handover events. The review panel shows recorded events and requires staff review before copying a draft. It ships disabled. [AI review packet](docs/ai-evaluation.md)
-- The staff **Capability catalog** indexes 490 PDF requirements and tracks their implementation status. [Coverage](docs/capability-coverage.md)
+```mermaid
+flowchart LR
+    Portal["Patient and staff workspaces"] --> App["Node.js 24 application"]
+    App <-->|Authentication| OIDC["OpenID Connect provider"]
+    App <-->|Referrals, scheduling and audit| DB[("SQLite WAL")]
+    App -->|Approved referral and current consent| FHIR["Configured FHIR R4 receiver"]
+    App <-->|Event codes and ranked references| Model["Optional loopback model"]
+```
 
-The demo simulates exchange inside the app. The integration suite also checks a local HTTPS FHIR fixture. Receiver acceptance, independent Arabic and usability review, and operational approval are tracked in the [readiness register](docs/readiness.md). See [deployment and recovery](docs/deployment.md) for configuration and limitations.
+| Engineering decision | How CareOps implements it |
+| --- | --- |
+| **Scope access at the server** | OIDC sign-in in deployment mode, role and facility checks, and patient ownership checks. Demo identities support the local walkthrough. [Identity and deployment][deployment] |
+| **Operate within a single SQLite replica** | App data, appointments, consents, and audit events share a persistent local database. Online backup and restore produce a separate verified copy. Restore clears app sessions and pending OIDC flows. [Recovery drill][recovery] |
+| **Reconcile uncertain FHIR delivery** | A reviewer initiates delivery after approval and recipient-specific consent. Conditional creation uses a stable business identifier so the receiver can return an existing record on retry. [Receiver acceptance checklist][receiver] |
+| **Constrain the model's role** | The optional local model ranks operational event codes. The handover shows the latest recorded facts, cited suggestions, and a review checkbox before copying. The feature ships disabled. [Evaluation and review packet][ai] |
 
-## Contribute
+The browser workspace and translations are in `public/`. The HTTP API, persistence, and integration code are in `src/`. Scenario tests live in `test/`, with reproducible walkthrough and evidence commands in the [verification report][verification].
 
-Run `npm test` with Node.js 24 and OpenSSL. Regenerate the requirements index with `npm run catalog:generate` using Python 3 and Poppler, then check the catalog diff. Use synthetic records, add a regression test for changed workflows, and submit a pull request with reproduction steps and observed results.
+## Verification
+
+| Check | Observed result |
+| --- | --- |
+| Application tests and CI | **20 tests passed**. GitHub Actions verified catalog regeneration, the Docker build, and startup as a non-root user. [Application revision CI][ci] |
+| Browser journeys | **Four synthetic end-to-end journeys passed** across English and Arabic on desktop and mobile. The audit log was also checked at 320 px with Extra large text. [Audit and browser evidence][audit] |
+| FHIR and recovery | A local HTTPS fixture returned the existing receipt after a restore and retry, leaving one receiver record. Withdrawn consent blocked the retry until a fresh grant. [Recovery evidence][recovery] |
+| Runtime image | The Linux amd64 Distroless image measured **156 MB**, down from **234 MB**. In the recorded Trivy database snapshot the new image had zero critical and zero high findings, with 30 medium and 14 low. [Scan comparison][container] |
+
+## Scope and review status
+
+CareOps is a portfolio application exercised with synthetic records. The capability catalog indexes **490 requirements** and records each item's implementation status. Approved receiver testing, independent Arabic and usability reviews, and operational acceptance remain open. The readiness register records the remaining work and its dependencies. [Capability coverage][coverage] · [Readiness register][readiness]
+
+To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. To regenerate the catalog, run `npm run catalog:generate` with Python 3 and Poppler.
+
+[portfolio-pr]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/pull/23
+[walkthrough]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/walkthrough.md
+[deployment]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/deployment.md
+[receiver]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/deployment.md#receiver-preflight-and-acceptance
+[ai]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/ai-evaluation.md
+[verification]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md
+[recovery]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#sqlite-recovery-follow-up
+[container]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#container-hardening-follow-up
+[audit]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#audit-history-filtering
+[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/47991926924
+[coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/capability-coverage.md
+[readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/readiness.md
