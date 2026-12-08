@@ -6,9 +6,9 @@ CareOps follows a referral from service discovery and intake to review, booking,
 
 [Run the portfolio demo](#run-the-portfolio-demo) · [Architecture](#architecture) · [Verification](#verification) · [Review the source changes][portfolio-pr]
 
-![CareOps staff dashboard showing pending referrals, assignment queues, and recent activity](docs/evidence/after/en-1440-staff.jpg)
+![Updated CareOps dashboard with a clinical team photo, referral and appointment shortcuts, and live work queues](docs/evidence/after/en-staff-operations-overview.jpg)
 
-*Staff operations dashboard in the portfolio preview. Queue counts and referral records come from the synthetic demo database.*
+*Captured from the refreshed staff overview in the portfolio preview. The referral, appointment, and waitlist counts come from the synthetic demo database.*
 
 ## See the workflow
 
