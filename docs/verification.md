@@ -138,3 +138,9 @@ The staff overview calculates two facility-scoped medians from recorded events. 
 The booking measure uses when the booking was made. Appointment start time, subsequent bookings, and reschedules do not contribute additional samples. The panel displays sample counts and an empty state for cohorts with no qualifying events. Referrals missing either event needed for a measure are excluded from that measure.
 
 The API fixture checks odd and even sample counts, date filtering, facility scope, passive views, pre-approval bookings, and rebooking. All 22 application tests passed. Browser checks verified that the two sample counts populate after the synthetic journey and show zero for an empty receipt window in English and Arabic. The screenshot contains synthetic decisions recorded at the same time as receipt, which contribute zero minutes. [Referral turnaround screenshot](evidence/after/en-staff-referral-turnaround.jpg)
+
+## Partial-coverage workflows
+
+All 24 application tests passed. The workflow tests exercise stale versions, cross-facility access, retained referral questions and answers, staff-only correction history, appointment overlaps, complaint intake and period comparisons, audit filters, and reassignment after an owner becomes unavailable.
+
+Four Chromium journeys passed in English and Arabic at desktop and mobile widths. They included directory search in both languages, staff access to the clarification history, event filters in the audit log, phone complaint intake and trend filters, and navigation to the corrective-action reassignment queue. The tests use synthetic records and a simulated receiving clinic.

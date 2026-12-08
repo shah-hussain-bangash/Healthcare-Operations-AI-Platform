@@ -454,8 +454,16 @@ test('clinical audit samples retain membership, findings and linked action count
   assert.ok(!JSON.stringify(exported).includes(evidence.notes))
 })
 
-test('corrective actions require staff evidence and reviewer verification within the facility', async t => {
-  const { call, login } = await demoClient(t)
+test('corrective actions require active owners, staff evidence, and in-facility reviewer verification', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'careops-corrective-ownership-'))
+  t.after(() => rmSync(dir, { force: true, recursive: true }))
+  const file = join(dir, 'actions.sqlite')
+  const { call, login } = await demoClient(t, file)
+  const setOwnerActive = (id, active) => {
+    const db = openDatabase(file, 'demo')
+    try { db.prepare('UPDATE users SET active=? WHERE id=?').run(Number(active), id) }
+    finally { db.close() }
+  }
   const [reviewer, coordinator, patient, auditor, outside] = await Promise.all([
     login('reviewer'), login('coordinator'), login('patient'), login('auditor'), login('reviewer', 'harbor')
   ].map(async item => ({ cookie: await item })))
@@ -489,8 +497,18 @@ test('corrective actions require staff evidence and reviewer verification within
   assert.equal((await call(detail, reviewer)).json.canSubmit, false)
   assert.equal((await call(path + '?status=overdue&incident=' + incident, reviewer)).json.rows[0].id, id)
   assert.deepEqual((await call(path + '?incident=' + incident, outside)).json.rows, [])
+  const unassigned = path + '?status=unassigned'
+  await call(unassigned, { ...coordinator, expected: 403 })
+  assert.equal((await call('/api/operations', coordinator)).json.unassignedCorrective, undefined)
+  assert.deepEqual((await call(unassigned, reviewer)).json.rows, [])
+  setOwnerActive(assigned, false)
+  assert.equal((await call('/api/operations', reviewer)).json.unassignedCorrective, 1)
+  assert.equal((await call('/api/operations', outside)).json.unassignedCorrective, 0)
+  assert.deepEqual((await call(unassigned, reviewer)).json.rows.map(row => [row.id, row.needsOwner]), [[id, 1]])
   const reassign = { action: 'reassign', assignee: reviewerId, dueDate: data.dueDate, version: 1 }
   await post(detail, reviewer, reassign)
+  assert.deepEqual((await call(unassigned, reviewer)).json.rows, [])
+  setOwnerActive(assigned, true)
   await call(detail, { ...coordinator, expected: 404 })
   await post(detail, reviewer, { ...reassign, assignee: assigned, version: 2 })
   const work = { action: 'submit', evidence: 'Synthetic completion evidence', version: 3 }
@@ -982,7 +1000,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const pages = catalogSourcePages(entries)
   assert.deepEqual(pages, Array.from({ length: 10 }, (_, index) =>
     ({ page: index + 1, first: index * 49 + 1, last: (index + 1) * 49 })))
-  assert.deepEqual(coverageCounts(entries), { supported: 13, partial: 19, planned: 458 })
+  assert.deepEqual(coverageCounts(entries), { supported: 14, partial: 18, planned: 458 })
   const search = query => selectCapabilities(entries, catalogFilters(new URLSearchParams(query)))
   const areas = capabilityAreaGroups(entries)
   assert.equal(areas.size, 12)
@@ -994,7 +1012,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   }
   assert.deepEqual(search('area=patientAccess&coverage=supported').map(entry => entry.id), [17, 22, 23, 27, 28])
   assert.deepEqual(search('area=aiGovernance&q=%23490').map(entry => entry.id), [490])
-  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 427])
+  assert.deepEqual(search('area=healthCare&coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 268, 427])
   assert.equal(catalogURL({ area: 'patientAccess', coverage: 'partial' }), '#capabilities?area=patientAccess&coverage=partial')
   assert.equal(catalogFilters(new URLSearchParams()).size, 'all')
   assert.equal(search('').length, 490)
@@ -1002,7 +1020,7 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.equal(catalogURL({ size: '24', page: 2 }), '#capabilities?size=24&page=2')
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })
   assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
-  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 427])
+  assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 268, 427])
   assert.equal(search('source=10&coverage=planned').length, 49)
   assert.deepEqual(search('area=qualityPublicHealth&coverage=supported&q=%23427').map(entry => entry.id), [427])
   assert.equal(search('q=ArabIC').some(entry => entry.id === 11), true)

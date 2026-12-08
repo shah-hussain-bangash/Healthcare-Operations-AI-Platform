@@ -500,7 +500,7 @@ function operationsCenter(operations) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, exchange, ownership, scheduling } = operations
+  const { pending, exchange, ownership, scheduling, unassignedCorrective } = operations
   const queueLink = (target, title, value) => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count">${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
@@ -519,6 +519,8 @@ function operationsCenter(operations) {
         <h3>${icon('queue')}${t('workQueues')}</h3>
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
+          ${Number.isInteger(unassignedCorrective)
+            ? queueLink('correctiveActions?status=unassigned', t('unassignedCorrective'), unassignedCorrective) : ''}
           ${exchange ? ['retryable', 'rejected'].map(status =>
             queueLink('exchange?status=' + status, t(status === 'retryable' ? 'unconfirmedDeliveries' : 'rejectedDeliveries'), exchange[status])).join('') : ''}
         </ul>

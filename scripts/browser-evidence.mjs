@@ -394,6 +394,9 @@ async function journey(lang, width, height) {
     })()`))
   }
   await checkpoint(label + '-referral-turnaround', lang === 'en' && !small, '.timing-metrics')
+  await click('.operations-center a[href="#correctiveActions?status=unassigned"]')
+  await wait("location.hash === '#correctiveActions?status=unassigned' && document.querySelector('#view[aria-busy=false] a[aria-current=true][href*=unassigned]') !== null")
+  await checkpoint(label + '-unassigned-corrective-actions')
   await go('queue?q=00000000-0000-0000-0000-000000000000', '.queue-results .empty')
   await checkpoint(label + '-journey-empty')
   if (small) {

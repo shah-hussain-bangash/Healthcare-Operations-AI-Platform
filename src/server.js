@@ -14,7 +14,7 @@ import { readDirectory, updateServiceProfile } from './directory.js'
 import { inbox, updateInbox } from './inbox.js'
 import { changeComplaint, listComplaints, readComplaint, submitComplaint } from './complaints.js'
 import { changeIncident, listIncidentPatterns, listIncidents, readIncident, submitIncident } from './incidents.js'
-import { changeCorrectiveAction, correctiveActionOptions, createCorrectiveAction, listCorrectiveActions, readCorrectiveAction } from './corrective-actions.js'
+import { changeCorrectiveAction, correctiveActionOptions, createCorrectiveAction, listCorrectiveActions, readCorrectiveAction, unassignedCorrectiveActions } from './corrective-actions.js'
 import { createAuditSample, listAuditSamples, readAuditSample, saveAuditFinding } from './audit-samples.js'
 import { qualityEvidence, qualityMeasures } from './quality-measures.js'
 
@@ -252,6 +252,7 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, {
           pending: oldestPendingReferrals(db, user),
           ownership: referralOwnershipCounts(db, user),
+          ...(user.role === 'reviewer' ? { unassignedCorrective: unassignedCorrectiveActions(db, user) } : {}),
           scheduling: schedulingSnapshot(db, user),
           exchange: exchangeExceptions(db, user, exchange)
         })

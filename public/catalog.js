@@ -112,7 +112,7 @@ const implemented = new Map([
   [154, ['partial', 'capPreferences']],
   [155, ['partial', 'capMessages', 'queue']],
   [232, ['partial', 'capReferralOwnership', 'queue']],
-  [268, ['partial', 'capUnassignedReferrals', 'queue']],
+  [268, ['supported', 'capUnassignedReferrals', 'queue']],
   [427, ['supported', 'capComplaintTrends', 'complaints']]
 ])
 

@@ -33,7 +33,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 154 | Partial | Patients can enable or disable appointment reminders in their portal. |
 | 155 | Partial | Patient and care-team messaging within a facility-scoped referral, with access and send events recorded in the audit log. |
 | 232 | Partial | Reviewers and coordinators assign and escalate referrals within their facility. Changes are audited. Other care workflows and automated escalation policies remain planned. |
-| 268 | Partial | Staff can identify and filter referrals without an active owner, including referrals whose assignee was disabled. Detection across other care tasks remains planned. |
+| 268 | Supported workflow | Staff can filter referrals without an active owner. Reviewers also see a count and filtered queue of open corrective actions with an unavailable assignee, and can reassign the action there. |
 | 427 | Supported workflow | Staff capture phone and in-person complaints using a facility referral. The dashboard compares portal, phone, and in-person volumes by recorded language against the previous 7-, 30-, or 90-day period. Older complaints retain unspecified language. |
 | All other IDs | Planned | Catalog entries available for future implementation. |
 
@@ -63,6 +63,5 @@ The staff sidebar links to the capability catalog separately from the operationa
 | 154 | Verified contact channels and preferences for each configured channel. |
 | 155 | Extend secure messaging beyond referral threads and verify handling in the target deployment. |
 | 232 | Extend ownership and escalation beyond referrals and add policy-driven escalation. |
-| 268 | Detect unassigned work across other care tasks. |
 
 Supported workflows describe what can be demonstrated in CareOps. See the [release boundaries](readiness.md) for deployment and live-data acceptance.
