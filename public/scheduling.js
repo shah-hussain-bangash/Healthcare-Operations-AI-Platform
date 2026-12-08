@@ -37,10 +37,12 @@ export function scheduling({ t, escape, date, appointmentZone, number, button, o
     const rows = appointments?.rows.map(row => [
       reference(row.referral), t(row.service), date(row.starts),
       status(row.status === 'scheduled' && !upcoming(row) ? 'pastAppointment' : row.status),
-      ...(editable ? [upcoming(row) ? `<div class="schedule-actions">
-        ${action('reschedule', { 'schedule-action': 'reschedule', referral: row.referral, previous: row.id })}
-        ${action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id })}
-      </div>` : '—'] : [])
+      ...(editable ? [`<div class="schedule-actions">
+        ${upcoming(row) ? action('reschedule', { 'schedule-action': 'reschedule', referral: row.referral, previous: row.id }) +
+          action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id }) : ''}
+        ${patient() ? action('messageCareTeam', { 'referral-messages': row.referral, appointment: row.id })
+          : upcoming(row) ? '' : '—'}
+      </div>`] : [])
     ])
     const destinations = [['appointments', 'appointments', 'appointments'],
       ...(staff() ? [['slots', 'slots', 'appointmentSlots']] : []),

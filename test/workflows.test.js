@@ -906,6 +906,23 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
     assert.ok(activity.includes(action), action)
   }
   assert.equal(activity.filter(action => action === 'appointment_booked').length, 2)
+
+  const messages = '/api/referrals/' + first + '/messages'
+  const selected = '?appointment=' + appointment.id
+  const context = { id: appointment.id, starts: start.toISOString() }
+  assert.deepEqual((await call(messages + selected, patient)).json.appointment, context)
+  await call(messages + selected, { ...other, expected: 404 })
+  await call(messages + '?appointment=' + competing.id, { ...patient, expected: 404 })
+  await call(messages + '?appointment=invalid', { ...patient, expected: 400 })
+  const question = { id: randomUUID(), text: 'Where was my original appointment?', appointment: appointment.id }
+  await post(messages, patient, { ...question, appointment: competing.id }, 404)
+  await post(messages, patient, question, 201)
+  await post(messages, patient, question, 201)
+  assert.equal((await post(messages, patient, { ...question, appointment: move.id }, 409)).json.error, 'message_conflict')
+  assert.equal((await post(messages, patient, { ...question, appointment: undefined }, 409)).json.error, 'message_conflict')
+  const thread = (await call(messages, reviewer)).json
+  assert.equal(thread.rows.length, 1)
+  assert.deepEqual(thread.rows[0].appointment, context)
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {

@@ -719,7 +719,10 @@ function nextAppointmentCard(next, schedule) {
       ${next ? `<div class="appointment-date"><span aria-hidden="true">▣</span>
         <div><h3>${t(next.service)}</h3><time datetime="${escape(next.starts)}">${date(next.starts)}</time>${appointmentZone()}</div></div>`
         : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
-      <a class="button secondary" href="#appointments">${t('appointments')}</a>
+      <div class="schedule-actions">
+        <a class="button secondary" href="#appointments">${t('appointments')}</a>
+        ${next ? button('messageCareTeam', 'secondary', `data-referral-messages="${escape(next.referral)}" data-appointment="${escape(next.id)}"`) : ''}
+      </div>
     </div>
   </section>`
 }
@@ -1456,13 +1459,22 @@ function refreshConversationsOnClose(dialog) {
   }, { once: true })
 }
 
-async function openMessages(id, page = 1) {
+function messageAppointment(appointment) {
+  return `<p class="muted message-appointment" data-message-appointment="${escape(appointment.id)}">
+    ${t('aboutAppointment')} · <time datetime="${escape(appointment.starts)}">${date(appointment.starts)}</time>
+    <bdi>(${escape(timeZone())})</bdi>
+  </p>`
+}
+
+async function openMessages(id, page = 1, appointment) {
   const frame = renderId
   const dialog = modal('referralMessages', `<p role="status">${t('loading')}</p>`)
   const revision = dialog.dataset.revision
   let thread
   try {
-    thread = await request('/api/referrals/' + id + '/messages?' + new URLSearchParams({ page }))
+    const query = new URLSearchParams({ page })
+    if (appointment) query.set('appointment', appointment)
+    thread = await request('/api/referrals/' + id + '/messages?' + query)
   } catch (error) {
     if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
     dialog.close()
@@ -1479,6 +1491,7 @@ async function openMessages(id, page = 1) {
     <p class="muted">${t('messageUse')}</p>
     ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered">
       <div class="message-meta"><strong>${t(message.sender)}</strong><time datetime="${escape(message.created)}">${date(message.created)}</time></div>
+      ${message.appointment ? messageAppointment(message.appointment) : ''}
       <p dir="auto">${escape(message.text)}</p>
     </li>`).join('')}</ol>` : `<p>${t('messageEmpty')}</p>`}
     ${page > 1 || thread.hasNext ? `<div class="schedule-actions">
@@ -1486,6 +1499,7 @@ async function openMessages(id, page = 1) {
       ${button('next', 'secondary', `data-thread-page="${page + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
     </div>` : ''}
     ${!fromReplyQueue || replyTo ? `<form id="message-form" class="stack">
+      ${thread.appointment ? messageAppointment(thread.appointment) : ''}
       <label>${t('messageText')}<textarea name="text" required maxlength="1500" rows="4" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('sendMessage')}</button>
     </form>` : ''}
@@ -1497,7 +1511,7 @@ async function openMessages(id, page = 1) {
     const form = event.currentTarget
     const text = new FormData(form).get('text')
     commit(form, async () => {
-      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo })
+      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo, appointment: thread.appointment?.id })
       try {
         if (frame === renderId && dialog.open && form.isConnected) {
           const filters = currentQueueFilters()
@@ -1506,7 +1520,7 @@ async function openMessages(id, page = 1) {
             history.replaceState(null, '', '#' + queueHash({ ...filters, page: 1 }))
             await render()
             if (renderId === frame + 1) document.querySelector('#main')?.focus()
-          } else await openMessages(id)
+          } else await openMessages(id, 1, appointment)
         }
         notify(t('messageSent'))
       } catch (error) {
@@ -1515,7 +1529,7 @@ async function openMessages(id, page = 1) {
     })
   })
   for (const control of dialog.querySelectorAll('[data-thread-page]')) {
-    control.addEventListener('click', () => openMessages(id, Number(control.dataset.threadPage)).catch(showError))
+    control.addEventListener('click', () => openMessages(id, Number(control.dataset.threadPage), appointment).catch(showError))
   }
 }
 
@@ -1716,7 +1730,7 @@ app.addEventListener('click', async event => {
         control.disabled = false
       }
     } else if (control.dataset.referralMessages) {
-      await openMessages(control.dataset.referralMessages)
+      await openMessages(control.dataset.referralMessages, 1, control.dataset.appointment)
     } else if (control.dataset.open) {
       await openReferral(control.dataset.open)
     } else if (control.matches('[data-schedule-action], [data-schedule-page]')) {

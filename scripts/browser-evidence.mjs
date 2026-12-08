@@ -292,11 +292,21 @@ async function journey(lang, width, height) {
   assert.ok((await page("document.querySelector('#view').textContent")).includes('Asia/Dubai'))
   await checkpoint(label + '-journey-booked', lang === 'ar' && small)
   await scene('04-booking')
+  const bookingMessage = `${small ? '.schedule-list' : '.table-scroll'} [data-referral-messages="${referral}"][data-appointment]`
+  const appointmentQuestion = lang === 'ar' ? 'أين أسجل الوصول للموعد؟' : 'Where should I check in for my appointment?'
+  await openDialog(bookingMessage, '#message-form [data-message-appointment]')
+  const appointmentId = await page("document.querySelector('#message-form [data-message-appointment]').dataset.messageAppointment")
+  await fill('#message-form textarea', appointmentQuestion)
+  await submit('#message-form')
+  const appointmentContext = `.message-list [data-message-appointment="${appointmentId}"]`
+  await visible(appointmentContext)
+  await checkpoint(label + '-appointment-message')
   await signOut()
 
   await signIn('reviewer')
   await go(staffDetail, '[data-referral-messages]')
-  await openDialog('[data-referral-messages]', '#message-form')
+  await openDialog('[data-referral-messages]', appointmentContext)
+  assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(appointmentQuestion)})`))
   await fill('#message-form textarea', message)
   await submit('#message-form')
   await wait(`document.querySelector('.message-list')?.textContent.includes(${quote(message)})`)

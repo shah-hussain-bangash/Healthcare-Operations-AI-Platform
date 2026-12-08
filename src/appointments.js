@@ -31,7 +31,7 @@ function approvedReferral(db, user, id) {
   if (row.status !== 'approved') throw new HttpError(409, 'approval_required')
   return row
 }
-function previousAppointment(db, user, id, referral) {
+export function findReferralAppointment(db, user, id, referral) {
   const row = db.prepare(`SELECT a.*,s.starts FROM appointments a JOIN appointment_slots s ON s.id=a.slot
     WHERE a.id=? AND a.referral=? AND s.facility=?`).get(checkedId(id), referral, user.facility)
   if (!row) throw new HttpError(404, 'not_found')
@@ -134,7 +134,7 @@ export function changeAppointment(db, user, input) {
   return transaction(db, () => {
     const referral = approvedReferral(db, user, input.referral)
     if (input.action === 'cancel') {
-      const old = previousAppointment(db, user, input.id, referral.id)
+      const old = findReferralAppointment(db, user, input.id, referral.id)
       if (old.status === 'cancelled') return { id: old.id }
       if (old.status !== 'scheduled' || old.starts <= now()) throw new HttpError(409, 'appointment_changed')
       db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(old.id)
@@ -154,7 +154,7 @@ export function changeAppointment(db, user, input) {
       return { id }
     }
     if (previous) {
-      const old = previousAppointment(db, user, previous, referral.id)
+      const old = findReferralAppointment(db, user, previous, referral.id)
       if (old.status !== 'scheduled' || old.starts <= now() || old.slot === slot) throw new HttpError(409, 'appointment_changed')
       db.prepare("UPDATE appointments SET status='rescheduled' WHERE id=?").run(previous)
     } else {

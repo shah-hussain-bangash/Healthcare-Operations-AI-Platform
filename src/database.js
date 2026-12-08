@@ -108,6 +108,10 @@ export function openDatabase(path, mode) {
           text TEXT NOT NULL, created TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS referral_message_order ON referral_messages(referral,created DESC,id DESC);
+        CREATE TABLE IF NOT EXISTS referral_message_appointments (
+          message TEXT PRIMARY KEY REFERENCES referral_messages(id),
+          appointment TEXT NOT NULL REFERENCES appointments(id)
+        );
         CREATE TABLE IF NOT EXISTS referral_sharing_consent (
           referral TEXT NOT NULL REFERENCES referrals(id), recipient TEXT NOT NULL,
           state TEXT NOT NULL CHECK(state IN ('granted','withdrawn')),
