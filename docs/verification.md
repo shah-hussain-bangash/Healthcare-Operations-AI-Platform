@@ -116,4 +116,4 @@ The API regression verified both reference formats, pagination by cursor, invali
 
 The staff overview now opens with referral and appointment shortcuts and shows an appointment coordination panel backed by facility counts. The existing clinical-team photo appears on wide screens, where the surrounding text and controls have their own space.
 
-Captured the [updated README dashboard](evidence/after/en-staff-operations-overview.jpg) from the synthetic demo in Chromium at 1440 × 1000. The screen checks verified both shortcuts and the responsive header in English and Arabic. All four browser journeys and all 20 application tests passed. The overview also fit at 320 px with Extra large text.
+Captured the [updated README dashboard](evidence/after/en-staff-operations-overview.jpg) from the synthetic demo in Chromium at 1440 × 1000. The screen checks verified both shortcuts and the responsive header in English and Arabic. All four browser journeys and all 20 application tests passed. The overview also fit at 320 px with Extra large text. [Browser measurements](evidence/overview-refresh.jsonl)
