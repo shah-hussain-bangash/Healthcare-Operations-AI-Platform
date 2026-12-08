@@ -970,10 +970,13 @@ test('reply performance counts first staff replies by UTC reply date and applies
     login('patient'), login('reviewer'), login('auditor'), login('reviewer', 'harbor'), login('patient', 'harbor')
   ].map(async cookie => ({ cookie: await cookie })))
   const endpoint = '/api/referrals/reply-performance'
-  const empty = { answered: 0, withinTarget: 0, medianSeconds: null, responseHours: 2, byService: [] }
+  const empty = { answered: 0, withinTarget: 0, medianSeconds: null, responseHours: 2, periodDays: 30, byService: [] }
   assert.deepEqual((await call(endpoint, reviewer)).json, empty)
   await call(endpoint, { ...patient, expected: 403 })
   await call(endpoint, { ...auditor, expected: 403 })
+  for (const days of ['', '0', '31', '07']) {
+    await call(endpoint + '?days=' + days, { ...reviewer, expected: 400 })
+  }
 
   const make = async (actor, service = 'cardiology') => {
     const id = randomUUID()
@@ -1014,12 +1017,22 @@ test('reply performance counts first staff replies by UTC reply date and applies
   } finally { db.close() }
 
   const neurology = { service: 'neurology', answered: 1, withinTarget: 1, medianSeconds: 3600 }
-  assert.deepEqual((await call(endpoint, reviewer)).json, {
-    answered: 4, withinTarget: 3, medianSeconds: 5400, responseHours: 2,
+  const baseline = {
+    answered: 4, withinTarget: 3, medianSeconds: 5400, responseHours: 2, periodDays: 30,
     byService: [{ service: 'cardiology', answered: 3, withinTarget: 2, medianSeconds: 7200 }, neurology]
+  }
+  assert.deepEqual((await call(endpoint, reviewer)).json, baseline)
+  assert.deepEqual((await call(endpoint + '?days=30', reviewer)).json, baseline)
+  assert.deepEqual((await call(endpoint + '?days=7', reviewer)).json, {
+    answered: 3, withinTarget: 2, medianSeconds: 3600, responseHours: 2, periodDays: 7,
+    byService: [{ service: 'cardiology', answered: 2, withinTarget: 1, medianSeconds: 5400 }, neurology]
+  })
+  assert.deepEqual((await call(endpoint + '?days=90', reviewer)).json, {
+    answered: 5, withinTarget: 4, medianSeconds: 3600, responseHours: 2, periodDays: 90,
+    byService: [{ service: 'cardiology', answered: 4, withinTarget: 3, medianSeconds: 5400 }, neurology]
   })
   assert.deepEqual((await call(endpoint, outside)).json, {
-    answered: 1, withinTarget: 1, medianSeconds: 3600, responseHours: 2,
+    answered: 1, withinTarget: 1, medianSeconds: 3600, responseHours: 2, periodDays: 30,
     byService: [{ ...neurology, service: 'cardiology' }]
   })
 })

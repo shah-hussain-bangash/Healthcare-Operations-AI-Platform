@@ -351,6 +351,16 @@ async function journey(lang, width, height) {
   await visible(`[aria-labelledby=reply-service-title] ${serviceLayout}`)
   const serviceName = lang === 'ar' ? 'أمراض القلب' : 'Cardiology'
   assert.ok(await page(`${query(`[aria-labelledby=reply-service-title] ${serviceLayout}`)}.textContent.includes(${quote(serviceName)})`))
+  const referralDate = new Date().toISOString().slice(0, 10)
+  const periodLink = days => `nav a[href="#overview?receivedFrom=${referralDate}${days === 30 ? '' : '&replyDays=' + days}"]`
+  await go('overview?receivedFrom=' + referralDate, periodLink(30))
+  for (const days of [7, 90, 30]) {
+    const selector = periodLink(days)
+    await click(selector)
+    await wait(`${query(selector)}?.getAttribute('aria-current') === 'page' &&
+      document.querySelector('#aging-filters input[name=receivedFrom]')?.value === ${quote(referralDate)}`)
+    await visible(`[aria-labelledby=reply-service-title] ${serviceLayout}`)
+  }
   await checkpoint(label + '-reply-performance')
   await go(staffDetail, '[data-referral-exchange]')
   await openDialog('[data-referral-exchange]', '#exchange-form')

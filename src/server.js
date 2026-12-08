@@ -264,7 +264,7 @@ export async function buildServer(env = process.env) {
         })
       }
       if (req.method === 'GET' && route === '/api/referrals/reply-performance') {
-        return reply(res, 200, replyPerformance(db, user, responseHours))
+        return reply(res, 200, replyPerformance(db, user, responseHours, url.searchParams))
       }
       if (req.method === 'GET' && route === '/api/referrals/aging') return reply(res, 200, referralAging(db, user, url.searchParams))
       if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams, responseHours))

@@ -167,7 +167,7 @@ In **Staff dashboard → Work queues**, **My overdue replies** opens the overdue
 
 ## Patient reply performance
 
-The staff dashboard reports replies measured, median reply time, and the share within the configured reply target. The reporting window uses the team reply date and spans the last 30 UTC calendar days, including today. Each uninterrupted sequence of patient messages is measured once, from its first message to the first team reply. Unanswered threads remain visible in the separate work queues.
+The staff dashboard reports replies measured, median reply time, and the share within the configured reply target. The reporting window uses the team reply date and spans a selectable 7, 30, or 90 UTC calendar days, including today. The dashboard defaults to 30 days. Each uninterrupted sequence of patient messages is measured once, from its first message to the first team reply. Unanswered threads remain visible in the separate work queues.
 
 The application test covers an empty period, the UTC window boundary, multiple patient messages before a reply, repeat staff messages, tied timestamps, facility isolation, and an exact match to the reply target. The panel uses the current target for all replies in its reporting window.
 
@@ -176,3 +176,9 @@ The application test covers an empty period, the UTC window boundary, multiple p
 The staff dashboard groups measured replies by the referral's current service. Each row shows reply volume, median reply time, the percentage within the target, and the count that missed it. Services with the most missed targets appear first. A service correction can move past replies to a different row. The facility-wide median is calculated across individual replies.
 
 The application test checks separate service medians and target rates, the facility-wide totals, and facility isolation. The browser journey checks the service breakdown in a desktop table and as mobile records in English and Arabic.
+
+### Reply reporting period
+
+Select **7 days**, **30 days**, or **90 days** in the reply performance panel. The facility totals and service breakdown use the same reply-date window. The selected period is saved in the dashboard URL. It can be changed independently of the referral aging dates.
+
+The application test compares the same synthetic replies across all three windows. The browser journey switches windows in English and Arabic and checks that the referral aging date stays selected.

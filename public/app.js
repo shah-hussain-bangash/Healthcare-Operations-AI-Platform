@@ -461,7 +461,12 @@ function timingMetrics(timing) {
   </section>`
 }
 
-function agingPanel(result, filters) {
+function overviewHash(filters) {
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+  return 'overview' + (params.size ? '?' + params : '')
+}
+
+function agingPanel(result, filters, replyDays) {
   const buckets = result.buckets ?? []
   const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0)
   return `<section class="card aging-panel" aria-labelledby="aging-title">
@@ -470,7 +475,7 @@ function agingPanel(result, filters) {
     <form class="filters aging-filters" id="aging-filters">
       ${receivedDateInputs(filters)}
       <div class="queue-filter-actions"><button class="button secondary" type="submit">${t('applyFilters')}</button>
-        ${filters.receivedFrom || filters.receivedThrough ? `<a class="button text" href="#overview">${t('resetFilters')}</a>` : ''}
+        ${filters.receivedFrom || filters.receivedThrough ? `<a class="button text" href="#${overviewHash({ replyDays })}">${t('resetFilters')}</a>` : ''}
       </div>
     </form>
     ${result.error ? `<p class="empty" role="alert">${t(result.error)}</p>`
@@ -484,9 +489,17 @@ function agingPanel(result, filters) {
   </section>`
 }
 
-function replyPerformancePanel(performance) {
+const replyPeriods = ['7', '30', '90']
+
+function replyPerformancePanel(performance, replyDays, referralDates) {
+  const days = performance?.periodDays ?? Number(replyDays)
+  const label = value => t('replyPerformanceDays').replace('{days}', number(value))
+  const navigation = `<nav class="queue-tabs" aria-label="${t('replyPerformancePeriod')}">
+    ${replyPeriods.map(period => `<a href="#${escape(overviewHash({ ...referralDates, replyDays: period === '30' ? '' : period }))}"
+      ${Number(period) === days ? 'aria-current="page"' : ''}>${label(Number(period))}</a>`).join('')}
+    </nav>`
   const title = `<div class="card-head"><div><h2 id="reply-performance-title">${t('replyPerformance')}</h2>
-    <p class="muted">${t('replyPerformanceWindow')}</p></div></div>`
+    <p class="muted">${t('replyPerformanceWindow').replace('{days}', number(days))}</p></div></div>${navigation}`
   if (!performance) return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <p class="empty">${t('replyPerformanceUnavailable')}</p></section>`
   const { answered, withinTarget, medianSeconds, responseHours, byService } = performance
@@ -519,6 +532,9 @@ async function overviewView() {
   const isPatient = patient()
   const dates = new URLSearchParams(location.hash.split('?')[1])
   const filters = { receivedFrom: dates.get('receivedFrom') ?? '', receivedThrough: dates.get('receivedThrough') ?? '' }
+  const selected = dates.get('replyDays')
+  const replyDays = replyPeriods.includes(selected) ? selected : '30'
+  const replyDaysFilter = replyDays === '30' ? '' : replyDays
   const [data, list, extra, appointmentData, operations, aging, replyStats] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     isPatient ? request('/api/inbox').catch(() => null) : null,
@@ -526,7 +542,8 @@ async function overviewView() {
     operationsStaff() ? request('/api/operations').catch(() => null) : null,
     operationsStaff() ? request('/api/referrals/aging?' + new URLSearchParams(filters))
       .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null,
-    operationsStaff() ? request('/api/referrals/reply-performance').catch(() => null) : null
+    operationsStaff() ? request('/api/referrals/reply-performance?' + new URLSearchParams({ days: replyDays }))
+      .catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
@@ -542,8 +559,8 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats) : ''}
-    ${aging ? agingPanel(aging, filters) : ''}
+    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats, replyDays, filters) : ''}
+    ${aging ? agingPanel(aging, filters, replyDaysFilter) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
     </section>`
@@ -1369,8 +1386,9 @@ async function render() {
     event.preventDefault()
     const form = event.currentTarget
     if (!validateReceivedDates(form)) return
-    const query = new URLSearchParams(Array.from(new FormData(form)).filter(([, value]) => value))
-    go(query.size ? 'overview?' + query : 'overview')
+    const selected = new URLSearchParams(location.hash.split('?')[1]).get('replyDays')
+    const replyDays = selected === '7' || selected === '90' ? selected : ''
+    go(overviewHash({ ...Object.fromEntries(new FormData(form)), replyDays }))
   })
   for (const form of view.querySelectorAll('#aging-filters, #queue-filters')) {
     form.addEventListener('input', () => form.elements.receivedThrough?.setCustomValidity(''))

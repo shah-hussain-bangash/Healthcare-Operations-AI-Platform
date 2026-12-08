@@ -101,12 +101,15 @@ export function replyQueueCounts(db, user, responseHours) {
     WHERE r.facility=? AND latest.author=r.patient`).get(cutoff, cutoff, user.id, user.facility)
 }
 
-export function replyPerformance(db, user, responseHours) {
+export function replyPerformance(db, user, responseHours, query) {
   allow(user, ...careStaff)
+  const days = query.get('days') ?? '30'
+  if (!['7', '30', '90'].includes(days)) throw new HttpError(400, 'invalid_filter')
+  const periodDays = Number(days)
   const now = new Date()
   const start = new Date(now)
   start.setUTCHours(0, 0, 0, 0)
-  start.setUTCDate(start.getUTCDate() - 29)
+  start.setUTCDate(start.getUTCDate() - periodDays + 1)
 
   // The first team message after a run of patient messages closes one response episode.
   const metrics = db.prepare(`
@@ -151,7 +154,7 @@ export function replyPerformance(db, user, responseHours) {
 
   const { answered, withinTarget, medianSeconds } = metrics.find(row => row.service === null)
     ?? { answered: 0, withinTarget: 0, medianSeconds: null }
-  return { answered, withinTarget, medianSeconds, responseHours, byService: metrics.filter(row => row.service !== null) }
+  return { answered, withinTarget, medianSeconds, responseHours, periodDays, byService: metrics.filter(row => row.service !== null) }
 }
 
 function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {
