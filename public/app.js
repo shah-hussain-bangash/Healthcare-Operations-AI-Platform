@@ -1482,7 +1482,7 @@ function messageAppointment(appointment) {
   </p>`
 }
 
-async function openMessages(id, page = 1, appointment) {
+async function openMessages(id, page = 1, appointment, focusMessage) {
   const frame = renderId
   const title = appointment ? 'appointmentMessages' : 'referralMessages'
   const dialog = modal(title, `<p role="status">${t('loading')}</p>`)
@@ -1491,6 +1491,7 @@ async function openMessages(id, page = 1, appointment) {
   try {
     const query = new URLSearchParams({ page })
     if (appointment) query.set('appointment', appointment)
+    if (focusMessage) query.set('message', focusMessage)
     thread = await request('/api/referrals/' + id + '/messages?' + query)
   } catch (error) {
     if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
@@ -1499,23 +1500,24 @@ async function openMessages(id, page = 1, appointment) {
   }
   if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
 
+  const threadPage = thread.page ?? page
   const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' &&
     isReplyQueue(currentQueueFilters().attention)
-  const replyTo = fromReplyQueue && page === 1 ? thread.rows[0]?.id : undefined
+  const replyTo = fromReplyQueue && threadPage === 1 ? thread.rows[0]?.id : undefined
   const context = thread.appointment ?? (replyTo ? thread.pendingAppointment : null)
   modal(title, `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
     ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender, Boolean(thread.appointment))}</p>` : ''}
     <p class="muted">${t('messageUse')}</p>
     ${thread.appointment ? button('referralMessages', 'secondary', 'data-full-referral-thread') : ''}
-    ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered">
+    ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered"${message.id === focusMessage ? ' tabindex="-1" data-selected-message' : ''}>
       <div class="message-meta"><strong>${t(message.sender)}</strong><time datetime="${escape(message.created)}">${date(message.created)}</time></div>
       ${message.appointment ? messageAppointment(message.appointment) : ''}
       <p dir="auto">${escape(message.text)}</p>
     </li>`).join('')}</ol>` : `<p>${t('messageEmpty')}</p>`}
-    ${page > 1 || thread.hasNext ? `<div class="schedule-actions">
-      ${button('previous', 'secondary', `data-thread-page="${page - 1}" ${page === 1 ? 'disabled' : ''}`)}
-      ${button('next', 'secondary', `data-thread-page="${page + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
+    ${threadPage > 1 || thread.hasNext ? `<div class="schedule-actions">
+      ${button('previous', 'secondary', `data-thread-page="${threadPage - 1}" ${threadPage === 1 ? 'disabled' : ''}`)}
+      ${button('next', 'secondary', `data-thread-page="${threadPage + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
     </div>` : ''}
     ${!fromReplyQueue || replyTo ? `<form id="message-form" class="stack">
       ${context ? messageAppointment(context) : ''}
@@ -1523,6 +1525,7 @@ async function openMessages(id, page = 1, appointment) {
       <button class="button primary" type="submit">${t('sendMessage')}</button>
     </form>` : ''}
     ${button('details', 'text', `data-open="${escape(id)}"`)}`)
+  dialog.querySelector('[data-selected-message]')?.focus()
   if (patient()) refreshConversationsOnClose(dialog)
   const messageId = crypto.randomUUID()
   dialog.querySelector('#message-form')?.addEventListener('submit', event => {

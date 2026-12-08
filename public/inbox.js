@@ -21,17 +21,20 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     if (!entries.length) return `<p class="empty">${t(filter === 'unread' && !compact ? 'noUnreadUpdates' : 'noPatientUpdates')}</p>`
     return `<ul class="inbox-list">${entries.map(row => {
       const [label, icon, tone] = kinds[row.kind]
-      const title = t(label)
-      const destination = row.kind === 'referral_message_sent' ? 'referralMessages'
+      const booking = row.bookingReply
+      const title = t(booking ? 'inboxAppointmentReply' : label)
+      const destination = row.kind === 'referral_message_sent' ? (booking ? 'appointmentMessages' : 'referralMessages')
         : appointmentEvents.has(row.kind) ? 'appointments' : 'details'
       return `<li class="inbox-row${row.hasRead ? '' : ' inbox-unread'}">
         <span class="inbox-icon ${tone}" aria-hidden="true">${icon}</span>
         <div class="inbox-entry"><h3>${title}${row.hasRead ? '' : ` <span class="inbox-new">${t('unreadLabel')}</span>`}</h3>
           <p>${t(row.service)} <span aria-hidden="true">·</span> <bdi>#${escape(row.referral.slice(0, 8).toUpperCase())}</bdi></p>
+          ${booking ? `<p>${t('aboutAppointment')} · <time datetime="${escape(booking.starts)}">${date(booking.starts)}</time></p>` : ''}
           <time datetime="${escape(row.starts ?? row.created)}">${date(row.starts ?? row.created)}</time></div>
         <div class="inbox-actions">
           <button type="button" class="button text" data-inbox-action="open" data-event="${escape(row.id)}"
-            data-kind="${escape(row.kind)}" data-referral="${escape(row.referral)}" data-read="${row.hasRead}">
+            data-kind="${escape(row.kind)}" data-referral="${escape(row.referral)}" data-read="${row.hasRead}"
+            ${booking ? `data-appointment="${escape(booking.appointment)}" data-message="${escape(booking.message)}"` : ''}>
             ${t(destination)}</button>
           ${!compact && !row.hasRead ? `<button type="button" class="button secondary" data-inbox-action="read"
             data-event="${escape(row.id)}">${t('markRead')}</button>` : ''}
@@ -73,7 +76,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
   }
 
   async function handle(control) {
-    const { inboxAction, value, event, kind, referral, read } = control.dataset
+    const { inboxAction, value, event, kind, referral, read, appointment, message } = control.dataset
     control.disabled = true
     try {
       if (inboxAction === 'open') {
@@ -84,7 +87,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         }
         if (appointmentEvents.has(kind)) return go('appointments')
         await render()
-        return kind === 'referral_message_sent' ? openMessages(referral) : openReferral(referral)
+        return kind === 'referral_message_sent' ? openMessages(referral, 1, appointment, message) : openReferral(referral)
       }
       if (inboxAction === 'read') await request('/api/inbox', { action: 'read', id: event })
       if (inboxAction === 'read-all') {

@@ -332,21 +332,19 @@ async function journey(lang, width, height) {
   await openDialog('#dialog [data-full-referral-thread]', '.message-list')
   await wait("!document.querySelector('#dialog [data-full-referral-thread]')")
   await close()
+  const notice = `[data-inbox-action=open][data-appointment="${appointmentId}"][data-read="0"]`
+  await go('inbox', notice)
+  await openDialog(notice, '[data-selected-message]')
+  assert.ok(await page(`document.activeElement.matches('[data-selected-message]') &&
+    document.activeElement.textContent.includes(${quote(message)})`))
+  await checkpoint(label + '-appointment-inbox-reply')
+  await close()
+  await go('appointments', bookingMessage)
+  assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
   const conversation = `#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await go('overview', conversation)
   await click('#patient-conversations a[href="#conversations"]')
   await visible('#all-conversations')
-  await click('#all-conversations a[href="#conversations?status=unread"]')
-  const unreadList = `#all-conversations ${small ? '.activity-list' : '.table-scroll'}`
-  const markReplies = `${unreadList} [data-read-replies="${referral}"]`
-  await visible(markReplies)
-  await visible(`${unreadList} [data-unread-replies]`)
-  await click(markReplies)
-  await wait(`document.querySelector('#all-conversations [aria-current="page"]')?.hash === '#conversations?status=unread' &&
-    !document.querySelector(${quote(markReplies)})`)
-  await go('appointments', bookingMessage)
-  assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
-  await go('conversations', '#all-conversations')
   await click('#all-conversations a[href="#conversations?status=replied"]')
   const filtered = `#all-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await visible(filtered)

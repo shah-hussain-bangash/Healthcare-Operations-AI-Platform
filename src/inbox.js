@@ -49,9 +49,18 @@ export function inbox(db, user, query) {
   const settings = preferences(db, user)
   const scope = activityScope(user, settings, Date.now())
   const unread = db.prepare(activity + 'SELECT COUNT(*) AS count FROM inbox WHERE hasRead=0').get(...scope).count
-  const rows = db.prepare(activity + `SELECT id,referral,service,kind,created,starts,hasRead FROM inbox ${filter === 'unread' ? 'WHERE hasRead=0' : ''}
-    ORDER BY (starts IS NULL),starts ASC,created DESC,id DESC LIMIT 13 OFFSET ?`).all(...scope, (page - 1) * 12)
-  return { rows: rows.slice(0, 12), unread, hasNext: rows.length > 12, ...settings }
+  const rows = db.prepare(activity + `SELECT inbox.id,inbox.referral,inbox.service,kind,inbox.created,inbox.starts,hasRead,
+      context.appointment,context.message,slot.starts AS appointmentStarts
+    FROM inbox LEFT JOIN referral_message_appointments context
+      ON kind='referral_message_sent' AND context.audit_event=inbox.auditId
+    LEFT JOIN appointments booked ON booked.id=context.appointment AND booked.referral=inbox.referral
+    LEFT JOIN appointment_slots slot ON slot.id=booked.slot
+    ${filter === 'unread' ? 'WHERE hasRead=0' : ''}
+    ORDER BY (inbox.starts IS NULL),inbox.starts ASC,inbox.created DESC,inbox.id DESC LIMIT 13 OFFSET ?`)
+    .all(...scope, (page - 1) * 12)
+  const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, ...row }) =>
+    appointmentStarts ? { ...row, bookingReply: { appointment, message, starts: appointmentStarts } } : row)
+  return { rows: entries, unread, hasNext: rows.length > 12, ...settings }
 }
 
 function patientConversationRows(db, user, status, limit, offset = 0) {

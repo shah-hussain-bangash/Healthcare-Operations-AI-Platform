@@ -975,9 +975,26 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const conversations = (await call('/api/conversations?status=unread', patient)).json.rows
   assert.equal(conversations.find(row => row.id === first).unreadReplies, 2)
   const rescheduled = await bookingSummary(move.id)
-  await post('/api/inbox', patient, { action: 'read', id: 'audit:' + rescheduled.unreadThrough })
+  const inboxEntries = (await call('/api/inbox?filter=unread', patient)).json.rows
+  const rescheduledNotice = inboxEntries.find(row => row.id === 'audit:' + rescheduled.unreadThrough)
+  assert.equal(rescheduledNotice.bookingReply.appointment, move.id)
+  assert.equal(rescheduledNotice.bookingReply.starts, (await bookingSummary(move.id)).starts)
+  assert.equal(Object.hasOwn(rescheduledNotice, 'text'), false)
+  const target = '/api/referrals/' + first + '/messages?appointment=' + move.id + '&message=' + rescheduledNotice.bookingReply.message
+  const opened = (await call(target, patient)).json
+  assert.equal(opened.page, 1)
+  assert.equal(opened.rows[0].id, rescheduledNotice.bookingReply.message)
+  await call(target, { ...other, expected: 404 })
+  await call(messages + selected + '&message=' + rescheduledNotice.bookingReply.message, { ...patient, expected: 404 })
+  await post('/api/inbox', patient, { action: 'read', id: rescheduledNotice.id })
   assert.equal((await bookingSummary(move.id)).unreadReplies, undefined)
   assert.equal((await bookingSummary(appointment.id)).unreadReplies, 1)
+  for (let index = 0; index < 20; index++) {
+    await post(messages, reviewer, { id: randomUUID(), text: 'Later booking message ' + index, appointment: move.id }, 201)
+  }
+  const olderReply = (await call(target, patient)).json
+  assert.equal(olderReply.page, 2)
+  assert.equal(olderReply.rows[0].id, rescheduledNotice.bookingReply.message)
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {

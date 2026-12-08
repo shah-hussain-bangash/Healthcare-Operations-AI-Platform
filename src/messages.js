@@ -13,6 +13,21 @@ export function messageList(db, user, id, query) {
     const referral = findReferral(db, user, id)
     const appointmentId = query.get('appointment')
     const selected = appointmentId === null ? null : findReferralAppointment(db, user, appointmentId, id)
+    const message = query.get('message')
+    let messagePage = page
+    if (message !== null) {
+      if (!selected || !referralId.test(message)) throw new HttpError(400, 'invalid_filter')
+      const target = db.prepare(`SELECT m.created,m.rowid AS position
+        FROM referral_messages m JOIN referral_message_appointments context ON context.message=m.id
+        WHERE m.id=? AND m.referral=? AND context.appointment=? AND m.author<>?`)
+        .get(message, id, selected.id, referral.patient)
+      if (!target) throw new HttpError(404, 'not_found')
+      const { newer } = db.prepare(`SELECT COUNT(*) AS newer FROM referral_messages m
+        JOIN referral_message_appointments context ON context.message=m.id
+        WHERE m.referral=? AND context.appointment=? AND (m.created,m.rowid)>(?,?)`)
+        .get(id, selected.id, target.created, target.position)
+      messagePage = Math.floor(newer / limit) + 1
+    }
     const appointmentFilter = selected ? ' AND context.appointment=?' : ''
     const scope = selected ? [id, selected.id] : [id]
     const rows = db.prepare(`SELECT m.id,m.text,m.created,context.appointment,slot.starts,
@@ -22,8 +37,8 @@ export function messageList(db, user, id, query) {
       LEFT JOIN appointments booked ON booked.id=context.appointment
       LEFT JOIN appointment_slots slot ON slot.id=booked.slot
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT ? OFFSET ?`)
-      .all(...scope, limit + 1, (page - 1) * limit)
-    const latest = page === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN m.author=? THEN 'patient' ELSE 'careTeam' END AS sender
+      .all(...scope, limit + 1, (messagePage - 1) * limit)
+    const latest = messagePage === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN m.author=? THEN 'patient' ELSE 'careTeam' END AS sender
       FROM referral_messages m LEFT JOIN referral_message_appointments context ON context.message=m.id
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(referral.patient, ...scope)?.sender
     const pendingAppointment = !selected && page === 1 && user.role !== 'patient' && latest === 'patient'
@@ -42,6 +57,7 @@ export function messageList(db, user, id, query) {
       rows: rows.slice(0, limit).map(({ appointment, starts, ...row }) =>
         appointment ? { ...row, appointment: { id: appointment, starts } } : row),
       hasNext: rows.length > limit, latestSender: latest ?? null,
+      ...(message !== null ? { page: messagePage } : {}),
       ...(pendingAppointment ? { pendingAppointment } : {}),
       ...(selected ? { appointment: { id: selected.id, starts: selected.starts } } : {})
     }
