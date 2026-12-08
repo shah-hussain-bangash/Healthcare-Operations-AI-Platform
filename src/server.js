@@ -36,6 +36,7 @@ const publicAssets = new Map([
   ['/corrective-actions.js', ['corrective-actions.js', 'text/javascript']],
   ['/audit-samples.js', ['audit-samples.js', 'text/javascript']],
   ['/quality-measures.js', ['quality-measures.js', 'text/javascript']],
+  ['/reply-performance.js', ['reply-performance.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/images/clinical-team.webp', ['images/clinical-team.webp', 'image/webp']],

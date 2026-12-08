@@ -9,6 +9,7 @@ import { clinicalAuditSamples } from './audit-samples.js'
 import { safetyQualityMeasures } from './quality-measures.js'
 import { patientInbox } from './inbox.js'
 import { scheduling } from './scheduling.js'
+import { replyPerformanceCsv } from './reply-performance.js'
 
 const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
@@ -498,8 +499,12 @@ function replyPerformancePanel(performance, replyDays, referralDates) {
     ${replyPeriods.map(period => `<a href="#${escape(overviewHash({ ...referralDates, replyDays: period === '30' ? '' : period }))}"
       ${Number(period) === days ? 'aria-current="page"' : ''}>${label(Number(period))}</a>`).join('')}
     </nav>`
+  const download = performance
+    ? `<a class="button secondary" data-reply-csv download="careops-reply-performance-${days}d.csv"
+      href="data:text/csv;charset=utf-8,${encodeURIComponent(replyPerformanceCsv(performance))}">${t('replyPerformanceDownload')}</a>`
+    : ''
   const title = `<div class="card-head"><div><h2 id="reply-performance-title">${t('replyPerformance')}</h2>
-    <p class="muted">${t('replyPerformanceWindow').replace('{days}', number(days))}</p></div></div>${navigation}`
+    <p class="muted">${t('replyPerformanceWindow').replace('{days}', number(days))}</p></div>${download}</div>${navigation}`
   if (!performance) return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <p class="empty">${t('replyPerformanceUnavailable')}</p></section>`
   const { answered, withinTarget, medianSeconds, responseHours, previous, byService } = performance

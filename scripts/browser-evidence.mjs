@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const [origin, output, mode = 'journey'] = process.argv.slice(2)
@@ -360,6 +362,34 @@ async function journey(lang, width, height) {
     await wait(`${query(selector)}?.getAttribute('aria-current') === 'page' &&
       document.querySelector('#aging-filters input[name=receivedFrom]')?.value === ${quote(referralDate)}`)
     await visible(`[aria-labelledby=reply-service-title] ${serviceLayout}`)
+    const exportLink = await page(`(() => {
+      const link = document.querySelector('[data-reply-csv]')
+      return { filename: link.download, csv: decodeURIComponent(link.href.split(',')[1]) }
+    })()`)
+    assert.equal(exportLink.filename, `careops-reply-performance-${days}d.csv`)
+    assert.ok(exportLink.csv.includes(`current,facility,,${days},`))
+    assert.ok(exportLink.csv.includes(`previous,facility,,${days},`))
+    assert.ok(exportLink.csv.includes(`current,service,cardiology,${days},`))
+    if (lang === 'en' && width === 1440 && days === 7) {
+      const directory = await mkdtemp(join(tmpdir(), 'careops-browser-csv-'))
+      await command('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: directory })
+      try {
+        await click('[data-reply-csv]')
+        const filename = join(directory, exportLink.filename)
+        let downloaded
+        for (let attempt = 0; attempt < 50 && downloaded === undefined; attempt++) {
+          try { downloaded = await readFile(filename, 'utf8') }
+          catch (error) {
+            if (error.code !== 'ENOENT') throw error
+            await delay(50)
+          }
+        }
+        assert.equal(downloaded, exportLink.csv)
+      } finally {
+        await command('Page.setDownloadBehavior', { behavior: 'default' })
+        await rm(directory, { recursive: true, force: true })
+      }
+    }
   }
   await visible('[data-previous-replies]')
   const previousLabel = lang === 'ar' ? 'الفترة السابقة' : 'Previous period'

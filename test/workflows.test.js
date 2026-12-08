@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { capabilityAreaGroups, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, selectCapabilities } from '../public/catalog.js'
+import { replyPerformanceCsv } from '../public/reply-performance.js'
 import { openDatabase } from '../src/database.js'
 import { buildServer } from '../src/server.js'
 
@@ -972,7 +973,21 @@ test('reply performance counts first staff replies by UTC reply date and applies
   const endpoint = '/api/referrals/reply-performance'
   const noReplies = { answered: 0, withinTarget: 0, medianSeconds: null }
   const empty = { ...noReplies, responseHours: 2, periodDays: 30, previous: noReplies, byService: [] }
-  assert.deepEqual((await call(endpoint, reviewer)).json, empty)
+  function reportTotals(report) {
+    const { fromUtc, throughUtc, previous, ...metrics } = report
+    const { fromUtc: previousStart, throughUtc: previousEnd, ...previousTotals } = previous
+    const offset = report.periodDays * 86_400_000
+    assert.equal(Date.parse(fromUtc) - Date.parse(previousStart), offset)
+    assert.equal(Date.parse(throughUtc) - Date.parse(previousEnd), offset)
+    assert.equal(fromUtc.slice(10), 'T00:00:00.000Z')
+    assert.ok(fromUtc <= throughUtc)
+    return { ...metrics, previous: previousTotals }
+  }
+  const emptyReport = (await call(endpoint, reviewer)).json
+  assert.deepEqual(reportTotals(emptyReport), empty)
+  const emptyCsv = replyPerformanceCsv(emptyReport).trimEnd().split('\r\n')
+  assert.equal(emptyCsv.length, 3)
+  assert.equal(emptyCsv[1].endsWith(',2,0,,0,0,'), true)
   await call(endpoint, { ...patient, expected: 403 })
   await call(endpoint, { ...auditor, expected: 403 })
   for (const days of ['', '0', '31', '07']) {
@@ -1026,20 +1041,28 @@ test('reply performance counts first staff replies by UTC reply date and applies
     byService: [{ service: 'neurology', answered: 2, withinTarget: 1, medianSeconds: 9000 },
       { service: 'cardiology', answered: 3, withinTarget: 2, medianSeconds: 7200 }]
   }
-  assert.deepEqual((await call(endpoint, reviewer)).json, baseline)
-  assert.deepEqual((await call(endpoint + '?days=30', reviewer)).json, baseline)
-  assert.deepEqual((await call(endpoint + '?days=7', reviewer)).json, {
+  const report = (await call(endpoint, reviewer)).json
+  assert.deepEqual(reportTotals(report), baseline)
+  assert.deepEqual(reportTotals((await call(endpoint + '?days=30', reviewer)).json), baseline)
+  assert.deepEqual(replyPerformanceCsv(report).trimEnd().split('\r\n'), [
+    'period,scope,service,window_days,from_utc,through_utc,target_hours,replies_measured,median_reply_seconds,within_target,missed_target,within_target_percent',
+    `current,facility,,30,${report.fromUtc},${report.throughUtc},2,5,7200,3,2,60.0`,
+    `previous,facility,,30,${report.previous.fromUtc},${report.previous.throughUtc},2,1,3600,1,0,100.0`,
+    `current,service,neurology,30,${report.fromUtc},${report.throughUtc},2,2,9000,1,1,50.0`,
+    `current,service,cardiology,30,${report.fromUtc},${report.throughUtc},2,3,7200,2,1,66.7`
+  ])
+  assert.deepEqual(reportTotals((await call(endpoint + '?days=7', reviewer)).json), {
     answered: 3, withinTarget: 2, medianSeconds: 3600, responseHours: 2, periodDays: 7,
     previous: { answered: 1, withinTarget: 0, medianSeconds: 14400 },
     byService: [{ service: 'cardiology', answered: 2, withinTarget: 1, medianSeconds: 5400 }, neurology]
   })
-  assert.deepEqual((await call(endpoint + '?days=90', reviewer)).json, {
+  assert.deepEqual(reportTotals((await call(endpoint + '?days=90', reviewer)).json), {
     answered: 6, withinTarget: 4, medianSeconds: 5400, responseHours: 2, periodDays: 90,
     previous: noReplies,
     byService: [{ service: 'neurology', answered: 2, withinTarget: 1, medianSeconds: 9000 },
       { service: 'cardiology', answered: 4, withinTarget: 3, medianSeconds: 5400 }]
   })
-  assert.deepEqual((await call(endpoint, outside)).json, {
+  assert.deepEqual(reportTotals((await call(endpoint, outside)).json), {
     answered: 1, withinTarget: 1, medianSeconds: 3600, responseHours: 2, periodDays: 30,
     previous: noReplies,
     byService: [{ ...neurology, service: 'cardiology' }]

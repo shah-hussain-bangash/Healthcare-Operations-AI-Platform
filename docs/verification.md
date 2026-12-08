@@ -188,3 +188,9 @@ The application test compares the same synthetic replies across all three window
 The facility-wide cards display the prior period's reply count, median time, and share within target alongside the current values. For a selected window, the previous period starts that many UTC calendar days earlier and ends at the same UTC time of day. Both periods therefore cover equal elapsed time, including the same portion of their final day. The same configured reply target applies to both. When a period has no measured replies, its median and target rate show that no samples are available.
 
 The application test checks distinct previous-period totals for the 7-day and 30-day views, an empty 90-day comparison, and facility isolation. The browser journey checks that the comparison appears in both languages on desktop and mobile.
+
+### Downloading reply performance
+
+**Download CSV** exports the report currently on the staff dashboard. It includes the current and previous facility totals and the current service breakdown. Each row carries its UTC bounds, period length, reply target in hours, measured replies, median seconds, within-target count and percentage, and missed-target count. A period with zero measured replies leaves the median and rate blank. The file uses stable English column names and service codes.
+
+The application test checks the actual CSV rows against a populated report and an empty period. The browser journey checks that switching among 7, 30, and 90 days updates the download, and verifies the downloaded file against the report shown on screen.

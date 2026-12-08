@@ -163,7 +163,11 @@ export function replyPerformance(db, user, responseHours, query) {
   }
   const byService = metrics.filter(row => row.service !== null)
     .map(({ service, answered, withinTarget, medianSeconds }) => ({ service, answered, withinTarget, medianSeconds }))
-  return { ...totals(1), responseHours, periodDays, previous: totals(0), byService }
+  return {
+    ...totals(1), responseHours, periodDays, fromUtc: start.toISOString(), throughUtc: now.toISOString(),
+    previous: { ...totals(0), fromUtc: previousStart.toISOString(), throughUtc: previousThrough.toISOString() },
+    byService
+  }
 }
 
 function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {
