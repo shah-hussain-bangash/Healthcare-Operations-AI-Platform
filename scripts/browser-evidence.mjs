@@ -395,6 +395,9 @@ async function journey(lang, width, height) {
   const previousLabel = lang === 'ar' ? 'الفترة السابقة' : 'Previous period'
   assert.ok(await page(`document.querySelector('[data-previous-replies]').textContent.includes(${quote(previousLabel)})`))
   await checkpoint(label + '-reply-performance')
+  await click(`[aria-labelledby=reply-service-title] ${serviceLayout} a[data-service-overdue][href*="service=cardiology"]`)
+  await wait("location.hash === '#queue?service=cardiology&attention=overdue&sort=oldest' && document.querySelector('#view[aria-busy=false] .queue-results .empty') !== null")
+  assert.equal(await page("document.querySelector('#queue-filters [name=service]').value"), 'cardiology')
   await go(staffDetail, '[data-referral-exchange]')
   await openDialog('[data-referral-exchange]', '#exchange-form')
   await click('#exchange-form input')

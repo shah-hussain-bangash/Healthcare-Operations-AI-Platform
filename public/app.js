@@ -492,7 +492,7 @@ function agingPanel(result, filters, replyDays) {
 
 const replyPeriods = ['7', '30', '90']
 
-function replyPerformancePanel(performance, replyDays, referralDates) {
+function replyPerformancePanel(performance, replyDays, referralDates, liveOverdue) {
   const days = performance?.periodDays ?? Number(replyDays)
   const label = value => t('replyPerformanceDays').replace('{days}', number(value))
   const navigation = `<nav class="queue-tabs" aria-label="${t('replyPerformancePeriod')}">
@@ -512,10 +512,25 @@ function replyPerformancePanel(performance, replyDays, referralDates) {
   const rate = answered ? percent.format(withinTarget / answered) : t('noTimingSamples')
   const priorRate = previous.answered ? percent.format(previous.withinTarget / previous.answered) : t('noTimingSamples')
   const comparison = value => t('replyPerformancePreviousValue').replace('{value}', value)
-  const serviceRows = byService.map(row => [
-    escape(t(row.service)), number(row.answered), formatDuration(row.medianSeconds),
-    percent.format(row.withinTarget / row.answered), number(row.answered - row.withinTarget)
-  ])
+  const hasLiveCounts = Array.isArray(liveOverdue)
+  const overdue = new Map((liveOverdue ?? []).map(row => [row.service, row.count]))
+  const reportingServices = new Set(byService.map(row => row.service))
+  const servicesToShow = [...byService, ...(liveOverdue ?? []).filter(row => !reportingServices.has(row.service))
+    .map(({ service }) => ({ service, answered: 0, withinTarget: 0, medianSeconds: null }))]
+  const serviceHeadings = ['service', 'replyPerformanceAnswered', 'replyPerformanceMedian',
+    'replyPerformanceTarget', 'replyPerformanceMissed', ...(hasLiveCounts ? ['replyPerformanceOverdueNow'] : [])]
+  const serviceRows = servicesToShow.map(row => {
+    const service = escape(t(row.service))
+    const count = number(overdue.get(row.service) ?? 0)
+    const target = queueHash({ service: row.service, attention: 'overdue', sort: 'oldest' })
+    return [
+      service, number(row.answered), formatDuration(row.medianSeconds),
+      row.answered ? percent.format(row.withinTarget / row.answered) : t('noTimingSamples'),
+      number(row.answered - row.withinTarget),
+      ...(hasLiveCounts ? [`<a class="button text" data-service-overdue href="#${escape(target)}"
+        aria-label="${t('replyPerformanceOverdueNow')} · ${service} · ${count}">${count}</a>`] : [])
+    ]
+  })
   return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <div class="timing-metrics">
       <dl>
@@ -532,9 +547,9 @@ function replyPerformancePanel(performance, replyDays, referralDates) {
     </div>
     ${serviceRows.length ? `<section aria-labelledby="reply-service-title">
       <div class="card-head"><div><h3 id="reply-service-title">${t('replyPerformanceByService')}</h3>
-        <p class="muted">${t('replyPerformanceServiceOrder')}</p></div></div>
-      ${activityRecords(['service', 'replyPerformanceAnswered', 'replyPerformanceMedian',
-        'replyPerformanceTarget', 'replyPerformanceMissed'], serviceRows, 0, 'noTimingSamples')}
+        <p class="muted">${t('replyPerformanceServiceOrder')}</p>
+        ${hasLiveCounts ? `<p class="muted">${t('replyPerformanceOverdueNote')}</p>` : ''}</div></div>
+      ${activityRecords(serviceHeadings, serviceRows, 0, 'noTimingSamples')}
     </section>` : ''}
   </section>`
 }
@@ -570,7 +585,7 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats, replyDays, filters) : ''}
+    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats, replyDays, filters, operations?.overdueByService) : ''}
     ${aging ? agingPanel(aging, filters, replyDaysFilter) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}

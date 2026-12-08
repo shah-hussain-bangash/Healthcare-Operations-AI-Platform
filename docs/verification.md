@@ -194,3 +194,9 @@ The application test checks distinct previous-period totals for the 7-day and 30
 **Download CSV** exports the report currently on the staff dashboard. It includes the current and previous facility totals and the current service breakdown. Each row carries its UTC bounds, period length, reply target in hours, measured replies, median seconds, within-target count and percentage, and missed-target count. A period with zero measured replies leaves the median and rate blank. The file uses stable English column names and service codes.
 
 The application test checks the actual CSV rows against a populated report and an empty period. The browser journey checks that switching among 7, 30, and 90 days updates the download, and verifies the downloaded file against the report shown on screen.
+
+### Open overdue replies by service
+
+The **Overdue now** column links to the corresponding service's live queue, ordered by earliest deadline. Counts use the same facility, reply status, and deadline criteria as the queue. A service appears when it has a measured reply in the report or currently has overdue work. Changing the historical reporting period does not affect the live counts. The report CSV contains the historical figures.
+
+The application test checks the counts against filtered queues in different services and facilities. The browser journey follows the Cardiology link in both languages on desktop and mobile.

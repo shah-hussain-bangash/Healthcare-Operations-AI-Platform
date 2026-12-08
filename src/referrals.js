@@ -94,11 +94,21 @@ export function referralOwnershipCounts(db, user) {
 export function replyQueueCounts(db, user, responseHours) {
   allow(user, ...careStaff)
   const cutoff = responseCutoff(responseHours)
-  return db.prepare(`SELECT COUNT(*) AS waitingForReply,
+  const services = db.prepare(`SELECT r.service,COUNT(*) AS waitingForReply,
     COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies,
     COUNT(CASE WHEN first_pending.created<=? AND ${ownershipFilter.mine} THEN 1 END) AS myOverdueReplies
     FROM referrals r ${ownershipJoin} ${latestMessageJoin} ${unansweredMessageJoin}
-    WHERE r.facility=? AND latest.author=r.patient`).get(cutoff, cutoff, user.id, user.facility)
+    WHERE r.facility=? AND latest.author=r.patient
+    GROUP BY r.service ORDER BY overdueReplies DESC,r.service`).all(cutoff, cutoff, user.id, user.facility)
+
+  const summary = { waitingForReply: 0, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] }
+  for (const row of services) {
+    summary.waitingForReply += row.waitingForReply
+    summary.overdueReplies += row.overdueReplies
+    summary.myOverdueReplies += row.myOverdueReplies
+    if (row.overdueReplies) summary.overdueByService.push({ service: row.service, count: row.overdueReplies })
+  }
+  return summary
 }
 
 export function replyPerformance(db, user, responseHours, query) {

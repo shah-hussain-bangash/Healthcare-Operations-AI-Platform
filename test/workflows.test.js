@@ -1080,9 +1080,9 @@ test('reply deadlines use the first unanswered message and stay within the facil
 
   const start = Date.now()
   const timestamp = minutes => new Date(start - minutes * 60_000).toISOString()
-  const create = async () => {
+  const create = async service => {
     const id = randomUUID()
-    await call('/api/referrals', { ...patient, data: { id, service: 'cardiology', reason: 'Synthetic intake' }, expected: 201 })
+    await call('/api/referrals', { ...patient, data: { id, service, reason: 'Synthetic intake' }, expected: 201 })
     return id
   }
   const send = async (id, actor, minutes) => {
@@ -1092,8 +1092,8 @@ test('reply deadlines use the first unanswered message and stay within the facil
     try { db.prepare('UPDATE referral_messages SET created=? WHERE id=?').run(timestamp(minutes), message.id) }
     finally { db.close() }
   }
-  const overdue = await create()
-  const onTime = await create()
+  const overdue = await create('cardiology')
+  const onTime = await create('neurology')
   await send(overdue, patient, 240)
   await send(overdue, reviewer, 200)
   await send(overdue, patient, 160)
@@ -1111,12 +1111,16 @@ test('reply deadlines use the first unanswered message and stay within the facil
   assert.deepEqual((await call(query + 'overdue', reviewer)).json.rows.map(row => row.id), [overdue])
   assert.deepEqual((await call(query + 'overdue&ownership=mine', reviewer)).json.rows, [])
   const counts = async actor => {
-    const { waitingForReply, overdueReplies, myOverdueReplies } = (await call('/api/operations', actor)).json
-    return { waitingForReply, overdueReplies, myOverdueReplies }
+    const { waitingForReply, overdueReplies, myOverdueReplies, overdueByService } = (await call('/api/operations', actor)).json
+    return { waitingForReply, overdueReplies, myOverdueReplies, overdueByService }
   }
-  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 1, myOverdueReplies: 0 })
-  assert.deepEqual(await counts(outside), { waitingForReply: 0, overdueReplies: 0, myOverdueReplies: 0 })
+  assert.deepEqual(await counts(reviewer), {
+    waitingForReply: 2, overdueReplies: 1, myOverdueReplies: 0, overdueByService: [{ service: 'cardiology', count: 1 }]
+  })
+  assert.deepEqual(await counts(outside), { waitingForReply: 0, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] })
   assert.deepEqual((await call(query + 'overdue', outside)).json.rows, [])
+  assert.deepEqual((await call(query + 'overdue&service=cardiology', reviewer)).json.rows.map(row => row.id), [overdue])
+  assert.deepEqual((await call(query + 'overdue&service=neurology', reviewer)).json.rows, [])
   await call(query + 'overdue', { ...patient, expected: 403 })
   await call(query + 'overdue', { ...auditor, expected: 403 })
   await call('/api/referrals/' + overdue + '/ownership', { ...reviewer, data: { action: 'claim', version: 0 } })
@@ -1135,14 +1139,19 @@ test('reply deadlines use the first unanswered message and stay within the facil
   assert.equal((await counts(coordinator)).myOverdueReplies, 1)
   assert.deepEqual((await call(myOverdue, coordinator)).json.rows.map(row => row.id), [overdue])
   await send(overdue, reviewer, 10)
-  assert.deepEqual(await counts(reviewer), { waitingForReply: 1, overdueReplies: 0, myOverdueReplies: 0 })
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 1, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] })
   assert.equal((await counts(coordinator)).myOverdueReplies, 0)
   assert.deepEqual((await call(myOverdue, coordinator)).json.rows, [])
   await send(overdue, patient, 10)
-  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 0, myOverdueReplies: 0 })
+  assert.deepEqual(await counts(reviewer), { waitingForReply: 2, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] })
   const restarted = (await call(query + 'reply&q=' + overdue, reviewer)).json.rows[0]
   assert.equal(restarted.waitingSince, timestamp(10))
   assert.equal(restarted.replyDueAt, timestamp(-110))
+  await send(onTime, patient, 200)
+  assert.deepEqual((await counts(reviewer)).overdueByService, [{ service: 'neurology', count: 1 }])
+  assert.deepEqual((await call(query + 'overdue&service=neurology', reviewer)).json.rows.map(row => row.id), [onTime])
+  assert.deepEqual((await call(query + 'overdue&service=cardiology', reviewer)).json.rows, [])
+
   await assert.rejects(buildServer({ APP_MODE: 'demo', PATIENT_REPLY_TARGET_HOURS: '169' }), /PATIENT_REPLY_TARGET_HOURS/)
 })
 
