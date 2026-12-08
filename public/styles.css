@@ -555,4 +555,14 @@ dialog h2:focus { outline: none; }
 .timing-metrics dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; margin: .25rem 0 0; }
 .timing-metrics dd strong { font-size: 1.2rem; color: var(--accent); }
 .timing-metrics dd > span { font-size: .875rem; }
+.reply-trend { border-block-start: 1px solid var(--line); }
+.reply-trend table { table-layout: fixed; width: 100%; min-width: 0; }
+.reply-trend :is(th, td) { min-width: 0; padding: .5rem var(--panel-pad); overflow-wrap: anywhere; }
+.reply-trend tbody th { text-align: start; background: transparent; }
+.reply-trend-value { display: flex; align-items: center; gap: .4rem; }
+.reply-trend-value progress { width: 100%; min-width: 0; height: .42rem; }
+.reply-trend-met::-webkit-progress-value { background: var(--accent); }
+.reply-trend-met::-moz-progress-bar { background: var(--accent); }
+.reply-trend-missed::-webkit-progress-value { background: #a85117; }
+.reply-trend-missed::-moz-progress-bar { background: #a85117; }
 .reply-comparison { flex-basis: 100%; }

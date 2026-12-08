@@ -974,13 +974,22 @@ test('reply performance counts first staff replies by UTC reply date and applies
   const noReplies = { answered: 0, withinTarget: 0, medianSeconds: null }
   const empty = { ...noReplies, responseHours: 2, periodDays: 30, previous: noReplies, byService: [] }
   function reportTotals(report) {
-    const { fromUtc, throughUtc, previous, ...metrics } = report
+    const { fromUtc, throughUtc, previous, trend, ...metrics } = report
     const { fromUtc: previousStart, throughUtc: previousEnd, ...previousTotals } = previous
     const offset = report.periodDays * 86_400_000
     assert.equal(Date.parse(fromUtc) - Date.parse(previousStart), offset)
     assert.equal(Date.parse(throughUtc) - Date.parse(previousEnd), offset)
     assert.equal(fromUtc.slice(10), 'T00:00:00.000Z')
     assert.ok(fromUtc <= throughUtc)
+    const step = report.periodDays === 7 ? 1 : 7
+    const dateAt = day => new Date(Date.parse(fromUtc) + day * 86_400_000).toISOString().slice(0, 10)
+    assert.equal(trend.length, Math.ceil(report.periodDays / step))
+    for (const [index, bucket] of trend.entries()) {
+      assert.equal(bucket.from, dateAt(index * step))
+      assert.equal(bucket.through, dateAt(Math.min(report.periodDays, (index + 1) * step) - 1))
+    }
+    assert.equal(trend.reduce((sum, bucket) => sum + bucket.withinTarget, 0), report.withinTarget)
+    assert.equal(trend.reduce((sum, bucket) => sum + bucket.missedTarget, 0), report.answered - report.withinTarget)
     return { ...metrics, previous: previousTotals }
   }
   const emptyReport = (await call(endpoint, reviewer)).json
@@ -1051,11 +1060,16 @@ test('reply performance counts first staff replies by UTC reply date and applies
     `current,service,neurology,30,${report.fromUtc},${report.throughUtc},2,2,9000,1,1,50.0`,
     `current,service,cardiology,30,${report.fromUtc},${report.throughUtc},2,3,7200,2,1,66.7`
   ])
-  assert.deepEqual(reportTotals((await call(endpoint + '?days=7', reviewer)).json), {
+  const week = (await call(endpoint + '?days=7', reviewer)).json
+  assert.deepEqual(reportTotals(week), {
     answered: 3, withinTarget: 2, medianSeconds: 3600, responseHours: 2, periodDays: 7,
     previous: { answered: 1, withinTarget: 0, medianSeconds: 14400 },
     byService: [{ service: 'cardiology', answered: 2, withinTarget: 1, medianSeconds: 5400 }, neurology]
   })
+  const dayOf = hours => new Date(now - hours * hour).toISOString().slice(0, 10)
+  assert.deepEqual(week.trend.map(({ from, withinTarget, missedTarget }) => [withinTarget, missedTarget]),
+    week.trend.map(({ from }) => [Number(from === dayOf(10)) + Number(from === dayOf(2)), Number(from === dayOf(5))]))
+
   assert.deepEqual(reportTotals((await call(endpoint + '?days=90', reviewer)).json), {
     answered: 6, withinTarget: 4, medianSeconds: 5400, responseHours: 2, periodDays: 90,
     previous: noReplies,

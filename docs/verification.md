@@ -200,3 +200,9 @@ The application test checks the actual CSV rows against a populated report and a
 The **Overdue now** column links to the corresponding service's live queue, ordered by earliest deadline. Counts use the same facility, reply status, and deadline criteria as the queue. A service appears when it has a measured reply in the report or currently has overdue work. Changing the historical reporting period does not affect the live counts. The report CSV contains the historical figures.
 
 The application test checks the counts against filtered queues in different services and facilities. The browser journey follows the Cardiology link in both languages on desktop and mobile.
+
+### Reply target trend
+
+The trend counts replies that met or missed the configured target by the date of the first staff reply (UTC). The 7-day view shows one row per day. The 30- and 90-day views use seven-day blocks starting on the first day of the selected period. The final block can be shorter. Zero-activity intervals remain visible in a populated report.
+
+The application test verifies interval boundaries, daily target results, and reconciliation with the report totals. The browser journey switches reporting periods and checks the interval counts and visible totals in English and Arabic.

@@ -492,6 +492,29 @@ function agingPanel(result, filters, replyDays) {
 
 const replyPeriods = ['7', '30', '90']
 
+function replyTargetTrend(trend, periodDays) {
+  const formatter = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const day = value => new Date(value + 'T00:00:00.000Z')
+  const maxCount = Math.max(1, ...trend.flatMap(row => [row.withinTarget, row.missedTarget]))
+  const bar = (value, tone) => `<div class="reply-trend-value">
+    <strong>${number(value)}</strong><progress class="${tone}" max="${maxCount}" value="${value}" aria-hidden="true"></progress>
+  </div>`
+  return `<section class="reply-trend" aria-labelledby="reply-trend-title">
+    <div class="card-head"><div><h3 id="reply-trend-title">${t('replyTargetTrend')}</h3>
+      <p class="muted">${t(periodDays === 7 ? 'replyTrendDaily' : 'replyTrendWeekly')}</p></div></div>
+    <table>
+      <thead><tr><th scope="col">${t('replyTrendDate')}</th><th scope="col">${t('replyPerformanceTarget')}</th>
+        <th scope="col">${t('replyPerformanceMissed')}</th></tr></thead>
+      <tbody>${trend.map(row => `<tr>
+        <th scope="row">${escape(row.from === row.through ? formatter.format(day(row.from)) :
+          formatter.formatRange(day(row.from), day(row.through)))}</th>
+        <td>${bar(row.withinTarget, 'reply-trend-met')}</td>
+        <td>${bar(row.missedTarget, 'reply-trend-missed')}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  </section>`
+}
+
 function replyPerformancePanel(performance, replyDays, referralDates, liveOverdue) {
   const days = performance?.periodDays ?? Number(replyDays)
   const label = value => t('replyPerformanceDays').replace('{days}', number(value))
@@ -507,7 +530,7 @@ function replyPerformancePanel(performance, replyDays, referralDates, liveOverdu
     <p class="muted">${t('replyPerformanceWindow').replace('{days}', number(days))}</p></div>${download}</div>${navigation}`
   if (!performance) return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <p class="empty">${t('replyPerformanceUnavailable')}</p></section>`
-  const { answered, withinTarget, medianSeconds, responseHours, previous, byService } = performance
+  const { answered, withinTarget, medianSeconds, responseHours, previous, byService, trend } = performance
   const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
   const rate = answered ? percent.format(withinTarget / answered) : t('noTimingSamples')
   const priorRate = previous.answered ? percent.format(previous.withinTarget / previous.answered) : t('noTimingSamples')
@@ -545,6 +568,7 @@ function replyPerformancePanel(performance, replyDays, referralDates, liveOverdu
       <p class="muted">${t('replyPerformancePreviousBasis')}</p>
       <p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
     </div>
+    ${answered ? replyTargetTrend(trend, days) : ''}
     ${serviceRows.length ? `<section aria-labelledby="reply-service-title">
       <div class="card-head"><div><h3 id="reply-service-title">${t('replyPerformanceByService')}</h3>
         <p class="muted">${t('replyPerformanceServiceOrder')}</p>

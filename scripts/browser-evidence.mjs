@@ -370,6 +370,11 @@ async function journey(lang, width, height) {
     assert.ok(exportLink.csv.includes(`current,facility,,${days},`))
     assert.ok(exportLink.csv.includes(`previous,facility,,${days},`))
     assert.ok(exportLink.csv.includes(`current,service,cardiology,${days},`))
+    await visible('.reply-trend table')
+    assert.equal(await page("document.querySelectorAll('.reply-trend tbody tr').length"), days === 7 ? 7 : Math.ceil(days / 7))
+    const answered = await page("Array.from(document.querySelectorAll('.reply-trend progress')).reduce((total, bar) => total + bar.value, 0)")
+    assert.equal(await page("document.querySelector('[data-replies-answered]').textContent"),
+      new Intl.NumberFormat(lang).format(answered))
     if (lang === 'en' && width === 1440 && days === 7) {
       const directory = await mkdtemp(join(tmpdir(), 'careops-browser-csv-'))
       await command('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: directory })

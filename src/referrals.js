@@ -120,7 +120,8 @@ export function replyPerformance(db, user, responseHours, query) {
   const start = new Date(now)
   start.setUTCHours(0, 0, 0, 0)
   start.setUTCDate(start.getUTCDate() - periodDays + 1)
-  const windowOffset = periodDays * 24 * hour
+  const dayMilliseconds = 24 * hour
+  const windowOffset = periodDays * dayMilliseconds
   const previousStart = new Date(start.valueOf() - windowOffset)
   const previousThrough = new Date(now.valueOf() - windowOffset)
 
@@ -137,7 +138,7 @@ export function replyPerformance(db, user, responseHours, query) {
           ORDER BY p.created DESC,p.rowid DESC LIMIT 1
         )
     ), elapsed AS (
-      SELECT m.currentPeriod,m.service,ROUND(unixepoch(m.created,'subsec')*1000)-ROUND(unixepoch(first_pending.created,'subsec')*1000) AS milliseconds
+      SELECT m.currentPeriod,m.service,substr(m.created,1,10) AS replyDay,ROUND(unixepoch(m.created,'subsec')*1000)-ROUND(unixepoch(first_pending.created,'subsec')*1000) AS milliseconds
       FROM replies m
       LEFT JOIN referral_messages previous_reply ON previous_reply.rowid=(
         SELECT p.rowid FROM referral_messages p WHERE p.referral=m.referral AND p.author<>m.patient
@@ -159,24 +160,44 @@ export function replyPerformance(db, user, responseHours, query) {
         ROW_NUMBER() OVER (PARTITION BY currentPeriod,service ORDER BY milliseconds) AS position,
         COUNT(*) OVER (PARTITION BY currentPeriod,service) AS samples
       FROM cohorts
+    ), metrics AS (
+      SELECT currentPeriod,service,NULL AS replyDay,COUNT(*) AS answered,
+        COUNT(CASE WHEN milliseconds<=? THEN 1 END) AS withinTarget,
+        AVG(CASE WHEN position IN ((samples+1)/2,(samples+2)/2) THEN milliseconds END)/1000 AS medianSeconds
+      FROM ranked GROUP BY currentPeriod,service
+      UNION ALL
+      SELECT 1,NULL,replyDay,COUNT(*),COUNT(CASE WHEN milliseconds<=? THEN 1 END),NULL
+      FROM elapsed WHERE currentPeriod=1 GROUP BY replyDay
     )
-    SELECT currentPeriod,service,COUNT(*) AS answered,COUNT(CASE WHEN milliseconds<=? THEN 1 END) AS withinTarget,
-      AVG(CASE WHEN position IN ((samples+1)/2,(samples+2)/2) THEN milliseconds END)/1000 AS medianSeconds
-    FROM ranked GROUP BY currentPeriod,service
-    ORDER BY (answered-withinTarget) DESC,medianSeconds DESC,service`)
+    SELECT * FROM metrics ORDER BY (answered-withinTarget) DESC,medianSeconds DESC,service`)
     .all(start.toISOString(), user.facility, previousStart.toISOString(), now.toISOString(),
-      previousThrough.toISOString(), start.toISOString(), responseHours * hour)
+      previousThrough.toISOString(), start.toISOString(), responseHours * hour, responseHours * hour)
 
   const totals = currentPeriod => {
-    const row = metrics.find(item => item.service === null && item.currentPeriod === currentPeriod)
+    const row = metrics.find(item => item.service === null && item.replyDay === null && item.currentPeriod === currentPeriod)
     return { answered: row?.answered ?? 0, withinTarget: row?.withinTarget ?? 0, medianSeconds: row?.medianSeconds ?? null }
   }
   const byService = metrics.filter(row => row.service !== null)
     .map(({ service, answered, withinTarget, medianSeconds }) => ({ service, answered, withinTarget, medianSeconds }))
+  const byDay = new Map(metrics.filter(row => row.replyDay).map(row => [row.replyDay, row]))
+  const dateAt = offset => new Date(start.valueOf() + offset * dayMilliseconds).toISOString().slice(0, 10)
+  const bucketDays = periodDays === 7 ? 1 : 7
+  const trend = []
+  for (let offset = 0; offset < periodDays; offset += bucketDays) {
+    const end = Math.min(periodDays, offset + bucketDays)
+    const bucket = { from: dateAt(offset), through: dateAt(end - 1), withinTarget: 0, missedTarget: 0 }
+    for (let day = offset; day < end; day++) {
+      const row = byDay.get(dateAt(day))
+      if (!row) continue
+      bucket.withinTarget += row.withinTarget
+      bucket.missedTarget += row.answered - row.withinTarget
+    }
+    trend.push(bucket)
+  }
   return {
     ...totals(1), responseHours, periodDays, fromUtc: start.toISOString(), throughUtc: now.toISOString(),
     previous: { ...totals(0), fromUtc: previousStart.toISOString(), throughUtc: previousThrough.toISOString() },
-    byService
+    byService, trend
   }
 }
 
