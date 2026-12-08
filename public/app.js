@@ -502,9 +502,11 @@ function replyPerformancePanel(performance, replyDays, referralDates) {
     <p class="muted">${t('replyPerformanceWindow').replace('{days}', number(days))}</p></div></div>${navigation}`
   if (!performance) return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <p class="empty">${t('replyPerformanceUnavailable')}</p></section>`
-  const { answered, withinTarget, medianSeconds, responseHours, byService } = performance
+  const { answered, withinTarget, medianSeconds, responseHours, previous, byService } = performance
   const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
   const rate = answered ? percent.format(withinTarget / answered) : t('noTimingSamples')
+  const priorRate = previous.answered ? percent.format(previous.withinTarget / previous.answered) : t('noTimingSamples')
+  const comparison = value => t('replyPerformancePreviousValue').replace('{value}', value)
   const serviceRows = byService.map(row => [
     escape(t(row.service)), number(row.answered), formatDuration(row.medianSeconds),
     percent.format(row.withinTarget / row.answered), number(row.answered - row.withinTarget)
@@ -512,11 +514,15 @@ function replyPerformancePanel(performance, replyDays, referralDates) {
   return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <div class="timing-metrics">
       <dl>
-        <div><dt>${t('replyPerformanceAnswered')}</dt><dd><strong data-replies-answered>${number(answered)}</strong></dd></div>
-        <div><dt>${t('replyPerformanceMedian')}</dt><dd><strong>${formatDuration(medianSeconds)}</strong></dd></div>
+        <div><dt>${t('replyPerformanceAnswered')}</dt><dd><strong data-replies-answered>${number(answered)}</strong>
+          <span class="muted reply-comparison" data-previous-replies>${comparison(number(previous.answered))}</span></dd></div>
+        <div><dt>${t('replyPerformanceMedian')}</dt><dd><strong>${formatDuration(medianSeconds)}</strong>
+          <span class="muted reply-comparison">${comparison(formatDuration(previous.medianSeconds))}</span></dd></div>
         <div><dt>${t('replyPerformanceTarget')}</dt><dd><strong>${rate}</strong>
+          <span class="muted reply-comparison">${comparison(priorRate)}</span>
           ${answered ? `<span class="muted">${t('replyPerformanceRatio').replace('{within}', number(withinTarget)).replace('{total}', number(answered))}</span>` : ''}</dd></div>
       </dl>
+      <p class="muted">${t('replyPerformancePreviousBasis')}</p>
       <p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
     </div>
     ${serviceRows.length ? `<section aria-labelledby="reply-service-title">

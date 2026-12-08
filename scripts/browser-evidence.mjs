@@ -361,6 +361,9 @@ async function journey(lang, width, height) {
       document.querySelector('#aging-filters input[name=receivedFrom]')?.value === ${quote(referralDate)}`)
     await visible(`[aria-labelledby=reply-service-title] ${serviceLayout}`)
   }
+  await visible('[data-previous-replies]')
+  const previousLabel = lang === 'ar' ? 'الفترة السابقة' : 'Previous period'
+  assert.ok(await page(`document.querySelector('[data-previous-replies]').textContent.includes(${quote(previousLabel)})`))
   await checkpoint(label + '-reply-performance')
   await go(staffDetail, '[data-referral-exchange]')
   await openDialog('[data-referral-exchange]', '#exchange-form')

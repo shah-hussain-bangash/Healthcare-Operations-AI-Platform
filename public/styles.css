@@ -555,3 +555,4 @@ dialog h2:focus { outline: none; }
 .timing-metrics dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; margin: .25rem 0 0; }
 .timing-metrics dd strong { font-size: 1.2rem; color: var(--accent); }
 .timing-metrics dd > span { font-size: .875rem; }
+.reply-comparison { flex-basis: 100%; }

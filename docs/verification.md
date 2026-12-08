@@ -182,3 +182,9 @@ The application test checks separate service medians and target rates, the facil
 Select **7 days**, **30 days**, or **90 days** in the reply performance panel. The facility totals and service breakdown use the same reply-date window. The selected period is saved in the dashboard URL. It can be changed independently of the referral aging dates.
 
 The application test compares the same synthetic replies across all three windows. The browser journey switches windows in English and Arabic and checks that the referral aging date stays selected.
+
+### Previous-period reply comparison
+
+The facility-wide cards display the prior period's reply count, median time, and share within target alongside the current values. For a selected window, the previous period starts that many UTC calendar days earlier and ends at the same UTC time of day. Both periods therefore cover equal elapsed time, including the same portion of their final day. The same configured reply target applies to both. When a period has no measured replies, its median and target rate show that no samples are available.
+
+The application test checks distinct previous-period totals for the 7-day and 30-day views, an empty 90-day comparison, and facility isolation. The browser journey checks that the comparison appears in both languages on desktop and mobile.
