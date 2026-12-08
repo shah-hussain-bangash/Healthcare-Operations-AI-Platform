@@ -347,6 +347,10 @@ async function journey(lang, width, height) {
   await go('overview', '[data-replies-answered]')
   assert.ok(await page(`document.querySelector('[data-replies-answered]').textContent !==
     new Intl.NumberFormat(document.documentElement.lang).format(0)`))
+  const serviceLayout = small ? '.activity-list' : '.table-scroll'
+  await visible(`[aria-labelledby=reply-service-title] ${serviceLayout}`)
+  const serviceName = lang === 'ar' ? 'أمراض القلب' : 'Cardiology'
+  assert.ok(await page(`${query(`[aria-labelledby=reply-service-title] ${serviceLayout}`)}.textContent.includes(${quote(serviceName)})`))
   await checkpoint(label + '-reply-performance')
   await go(staffDetail, '[data-referral-exchange]')
   await openDialog('[data-referral-exchange]', '#exchange-form')

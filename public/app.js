@@ -489,9 +489,13 @@ function replyPerformancePanel(performance) {
     <p class="muted">${t('replyPerformanceWindow')}</p></div></div>`
   if (!performance) return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <p class="empty">${t('replyPerformanceUnavailable')}</p></section>`
-  const { answered, withinTarget, medianSeconds, responseHours } = performance
-  const rate = answered ? new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(withinTarget / answered)
-    : t('noTimingSamples')
+  const { answered, withinTarget, medianSeconds, responseHours, byService } = performance
+  const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
+  const rate = answered ? percent.format(withinTarget / answered) : t('noTimingSamples')
+  const serviceRows = byService.map(row => [
+    escape(t(row.service)), number(row.answered), formatDuration(row.medianSeconds),
+    percent.format(row.withinTarget / row.answered), number(row.answered - row.withinTarget)
+  ])
   return `<section class="card" aria-labelledby="reply-performance-title">${title}
     <div class="timing-metrics">
       <dl>
@@ -502,6 +506,12 @@ function replyPerformancePanel(performance) {
       </dl>
       <p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
     </div>
+    ${serviceRows.length ? `<section aria-labelledby="reply-service-title">
+      <div class="card-head"><div><h3 id="reply-service-title">${t('replyPerformanceByService')}</h3>
+        <p class="muted">${t('replyPerformanceServiceOrder')}</p></div></div>
+      ${activityRecords(['service', 'replyPerformanceAnswered', 'replyPerformanceMedian',
+        'replyPerformanceTarget', 'replyPerformanceMissed'], serviceRows, 0, 'noTimingSamples')}
+    </section>` : ''}
   </section>`
 }
 

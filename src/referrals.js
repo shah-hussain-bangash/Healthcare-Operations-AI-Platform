@@ -109,9 +109,9 @@ export function replyPerformance(db, user, responseHours) {
   start.setUTCDate(start.getUTCDate() - 29)
 
   // The first team message after a run of patient messages closes one response episode.
-  const summary = db.prepare(`
+  const metrics = db.prepare(`
     WITH replies AS MATERIALIZED (
-      SELECT m.referral,r.patient,m.created,m.rowid AS replyRow
+      SELECT m.referral,r.patient,r.service,m.created,m.rowid AS replyRow
       FROM referrals r JOIN referral_messages m ON m.referral=r.id
       WHERE r.facility=? AND m.author<>r.patient AND m.created BETWEEN ? AND ?
         AND r.patient=(
@@ -120,7 +120,7 @@ export function replyPerformance(db, user, responseHours) {
           ORDER BY p.created DESC,p.rowid DESC LIMIT 1
         )
     ), elapsed AS (
-      SELECT ROUND(unixepoch(m.created,'subsec')*1000)-ROUND(unixepoch(first_pending.created,'subsec')*1000) AS milliseconds
+      SELECT m.service,ROUND(unixepoch(m.created,'subsec')*1000)-ROUND(unixepoch(first_pending.created,'subsec')*1000) AS milliseconds
       FROM replies m
       LEFT JOIN referral_messages previous_reply ON previous_reply.rowid=(
         SELECT p.rowid FROM referral_messages p WHERE p.referral=m.referral AND p.author<>m.patient
@@ -133,15 +133,25 @@ export function replyPerformance(db, user, responseHours) {
           AND (previous_reply.rowid IS NULL OR (p.created,p.rowid)>(previous_reply.created,previous_reply.rowid))
         ORDER BY p.created,p.rowid LIMIT 1
       )
+    ), cohorts AS (
+      SELECT NULL AS service,milliseconds FROM elapsed
+      UNION ALL
+      SELECT service,milliseconds FROM elapsed
     ), ranked AS (
-      SELECT milliseconds,ROW_NUMBER() OVER (ORDER BY milliseconds) AS position,COUNT(*) OVER () AS samples
-      FROM elapsed
+      SELECT service,milliseconds,
+        ROW_NUMBER() OVER (PARTITION BY service ORDER BY milliseconds) AS position,
+        COUNT(*) OVER (PARTITION BY service) AS samples
+      FROM cohorts
     )
-    SELECT COUNT(*) AS answered,COUNT(CASE WHEN milliseconds<=? THEN 1 END) AS withinTarget,
+    SELECT service,COUNT(*) AS answered,COUNT(CASE WHEN milliseconds<=? THEN 1 END) AS withinTarget,
       AVG(CASE WHEN position IN ((samples+1)/2,(samples+2)/2) THEN milliseconds END)/1000 AS medianSeconds
-    FROM ranked`).get(user.facility, start.toISOString(), now.toISOString(), responseHours * hour)
+    FROM ranked GROUP BY service
+    ORDER BY (answered-withinTarget) DESC,medianSeconds DESC,service`)
+    .all(user.facility, start.toISOString(), now.toISOString(), responseHours * hour)
 
-  return { ...summary, responseHours }
+  const { answered, withinTarget, medianSeconds } = metrics.find(row => row.service === null)
+    ?? { answered: 0, withinTarget: 0, medianSeconds: null }
+  return { answered, withinTarget, medianSeconds, responseHours, byService: metrics.filter(row => row.service !== null) }
 }
 
 function receivedRange(query, fromKey = 'receivedFrom', throughKey = 'receivedThrough') {
