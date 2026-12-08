@@ -1,5 +1,5 @@
 import { transaction } from './database.js'
-import { allow, HttpError } from './referrals.js'
+import { allow, findReferral, HttpError, latestMessageJoin, referralId } from './referrals.js'
 
 const day = 86400000
 const activity = `
@@ -8,7 +8,7 @@ const activity = `
     SELECT r.id,r.service,p.* FROM referrals r JOIN current_patient p
       ON r.facility=p.facility AND r.patient=p.patient
   ), events AS (
-    SELECT 'audit:' || a.id AS id, r.id AS referral,r.service,a.action AS kind,a.occurred AS created,NULL AS starts
+    SELECT 'audit:' || a.id AS id, r.id AS referral,r.service,a.action AS kind,a.occurred AS created,NULL AS starts,a.id AS auditId
     FROM patient_referrals r JOIN audit a ON a.referral=r.id AND a.facility=r.facility
     WHERE a.occurred>=r.since AND (
       a.action IN ('information_requested','referral_approved','fhir_dispatch_delivered',
@@ -16,7 +16,7 @@ const activity = `
       OR (a.action='referral_message_sent' AND a.actor<>r.patient)
     )
     UNION ALL
-    SELECT 'appointment:' || a.id, r.id,r.service,'appointment_reminder',r.now,s.starts
+    SELECT 'appointment:' || a.id, r.id,r.service,'appointment_reminder',r.now,s.starts,NULL
     FROM patient_referrals r JOIN appointments a ON a.referral=r.id
       JOIN appointment_slots s ON s.id=a.slot AND s.facility=r.facility
     WHERE r.reminders=1 AND a.status='scheduled' AND s.starts>=r.now AND s.starts<=r.soon
@@ -49,9 +49,42 @@ export function inbox(db, user, query) {
   const settings = preferences(db, user)
   const scope = activityScope(user, settings, Date.now())
   const unread = db.prepare(activity + 'SELECT COUNT(*) AS count FROM inbox WHERE hasRead=0').get(...scope).count
-  const rows = db.prepare(activity + `SELECT * FROM inbox ${filter === 'unread' ? 'WHERE hasRead=0' : ''}
+  const rows = db.prepare(activity + `SELECT id,referral,service,kind,created,starts,hasRead FROM inbox ${filter === 'unread' ? 'WHERE hasRead=0' : ''}
     ORDER BY (starts IS NULL),starts ASC,created DESC,id DESC LIMIT 13 OFFSET ?`).all(...scope, (page - 1) * 12)
   return { rows: rows.slice(0, 12), unread, hasNext: rows.length > 12, ...settings }
+}
+
+function patientConversationRows(db, user, status, limit, offset = 0) {
+  const senderFilter = status === 'waiting' ? ' AND latest.author=r.patient'
+    : status === 'replied' ? ' AND latest.author<>r.patient' : ''
+  const settings = { appointmentReminders: false }
+  return db.prepare(activity + `, unread_replies AS (
+      SELECT referral, COUNT(*) AS unreadReplies, MAX(auditId) AS unreadThrough
+      FROM inbox WHERE kind='referral_message_sent' AND hasRead=0 GROUP BY referral
+    )
+    SELECT r.id,r.service,latest.created,COALESCE(u.unreadReplies,0) AS unreadReplies,u.unreadThrough,
+      CASE WHEN latest.author=r.patient THEN 'patient' ELSE 'careTeam' END AS sender
+    FROM referrals r ${latestMessageJoin} LEFT JOIN unread_replies u ON u.referral=r.id
+    WHERE r.facility=? AND r.patient=?${senderFilter}${status === 'unread' ? ' AND u.unreadReplies>0' : ''}
+    ORDER BY latest.created DESC,latest.rowid DESC LIMIT ? OFFSET ?`)
+    .all(...activityScope(user, settings, Date.now()), user.facility, user.id, limit, offset)
+}
+
+export function patientRecentConversations(db, user) {
+  allow(user, 'patient')
+  return patientConversationRows(db, user, '', 3)
+}
+
+export function patientConversations(db, user, query) {
+  allow(user, 'patient')
+  const status = query.get('status') ?? ''
+  const page = Number(query.get('page') ?? 1)
+  if (!['', 'waiting', 'replied', 'unread'].includes(status) || !Number.isInteger(page) || page < 1 || page > 10000) {
+    throw new HttpError(400, 'invalid_filter')
+  }
+  const size = 12
+  const rows = patientConversationRows(db, user, status, size + 1, (page - 1) * size)
+  return { rows: rows.slice(0, size), page, status, hasNext: rows.length > size && page < 10000 }
 }
 
 export function updateInbox(db, user, input) {
@@ -63,8 +96,11 @@ export function updateInbox(db, user, input) {
       .run(user.id, Number(input.appointmentReminders))
     return preferences(db, user)
   }
-  if (!['read', 'read_all'].includes(input.action) ||
-      (input.action === 'read' && (typeof input.id !== 'string' || input.id.length > 60))) {
+  if (!['read', 'read_all', 'read_replies'].includes(input.action) ||
+      (input.action === 'read' && (typeof input.id !== 'string' || input.id.length > 60)) ||
+      (input.action === 'read_replies' && (
+        typeof input.referral !== 'string' || !referralId.test(input.referral) ||
+        !Number.isSafeInteger(input.through) || input.through < 1))) {
     throw new HttpError(400, 'invalid_input')
   }
 
@@ -76,6 +112,12 @@ export function updateInbox(db, user, input) {
       const found = db.prepare(activity + 'SELECT id FROM inbox WHERE id=?').get(...scope, input.id)
       if (!found) throw new HttpError(404, 'not_found')
       db.prepare('INSERT OR IGNORE INTO patient_inbox_reads VALUES(?,?,?)').run(user.id, found.id, readAt)
+    } else if (input.action === 'read_replies') {
+      findReferral(db, user, input.referral)
+      // Use the latest event shown in the list so arrivals after rendering stay unread.
+      db.prepare(activity + `INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox
+        WHERE hasRead=0 AND referral=? AND kind='referral_message_sent' AND auditId<=?`)
+        .run(...scope, user.id, readAt, input.referral, input.through)
     } else {
       db.prepare(activity + 'INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox WHERE hasRead=0')
         .run(...scope, user.id, readAt)

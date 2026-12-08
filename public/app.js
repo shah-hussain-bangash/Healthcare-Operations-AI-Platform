@@ -735,8 +735,12 @@ function conversationRecords(rows, emptyMessage = 'messageEmpty') {
     const reference = '#' + escape(row.id.slice(0, 8).toUpperCase())
     return [escape(t(row.service)), `<bdi class="ref">${reference}</bdi>`,
       `<time datetime="${escape(row.created)}">${date(row.created)}</time>`,
-      conversationStatus(row.sender),
-      button('openConversation', 'secondary', `data-referral-messages="${id}" aria-label="${t('openConversation')} ${reference}"`)]
+      `<div class="conversation-status">${conversationStatus(row.sender)}
+        ${row.unreadReplies ? `<span class="badge submitted" data-unread-replies>${number(row.unreadReplies)} · ${t('unreadReplies')}</span>` : ''}</div>`,
+      `<div class="conversation-actions">
+        ${button('openConversation', 'secondary', `data-referral-messages="${id}" aria-label="${t('openConversation')} ${reference}"`)}
+        ${row.unreadThrough ? button('markRepliesRead', 'text', `data-read-replies="${id}" data-through="${row.unreadThrough}" aria-label="${t('markRepliesRead')} ${reference}"`) : ''}
+      </div>`]
   }), 0, emptyMessage)
 }
 
@@ -762,11 +766,11 @@ async function conversationResults(hash) {
     ? `<a class="button secondary" href="${escape(conversationsURL(status, destination))}">${t(label)}</a>`
     : button(label, 'secondary', 'disabled')
   return `<nav class="queue-tabs" aria-label="${t('conversationFilter')}">${[
-    ['', 'allConversations'], ['waiting', 'waitingForCareTeamReply'], ['replied', 'latestMessageFromCareTeam']
+    ['', 'allConversations'], ['unread', 'unreadReplies'], ['waiting', 'waitingForCareTeamReply'], ['replied', 'latestMessageFromCareTeam']
   ].map(([value, label]) =>
     `<a href="${escape(conversationsURL(value))}"${value === status ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}</nav>
     <section class="card">
-      ${conversationRecords(rows, 'noMatchingConversations')}
+      ${conversationRecords(rows, status === 'unread' ? 'noUnreadReplies' : 'noMatchingConversations')}
       ${page > 1 || hasNext ? `<div class="pager">
         ${pageLink('previous', page - 1, page > 1)}
         <span>${t('page')} ${number(page)}</span>
@@ -1693,6 +1697,24 @@ app.addEventListener('click', async event => {
       await openMissedReplyDetails({ days, service, through })
     } else if (control.dataset.claimReferral) {
       await claimReferral(control)
+    } else if (control.dataset.readReplies) {
+      const frame = renderId
+      const { readReplies: referral, through } = control.dataset
+      control.disabled = true
+      try {
+        await request('/api/inbox', { action: 'read_replies', referral, through: Number(through) })
+        if (renderId === frame) {
+          await render()
+          if (renderId === frame + 1) {
+            const buttons = document.querySelectorAll(`[data-referral-messages="${CSS.escape(referral)}"]`)
+            const nextFocus = Array.from(buttons).find(button => button.getClientRects().length) ?? document.querySelector('#main')
+            nextFocus?.focus({ preventScroll: true })
+          }
+        }
+        notify(t('repliesMarkedRead'))
+      } finally {
+        control.disabled = false
+      }
     } else if (control.dataset.referralMessages) {
       await openMessages(control.dataset.referralMessages)
     } else if (control.dataset.open) {

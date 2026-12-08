@@ -33,7 +33,7 @@ const ownershipJoin = `LEFT JOIN referral_ownership o ON o.referral=r.id
   LEFT JOIN users owner ON owner.id=o.assignee AND owner.facility=r.facility
     AND owner.active=1 AND owner.role IN ('coordinator','reviewer')`
 // Match the thread's chronological ordering, including writes in the same millisecond.
-const latestMessageJoin = `JOIN referral_messages latest ON latest.rowid=(
+export const latestMessageJoin = `JOIN referral_messages latest ON latest.rowid=(
   SELECT m.rowid FROM referral_messages m WHERE m.referral=r.id
   ORDER BY m.created DESC,m.rowid DESC LIMIT 1
 )`
@@ -75,32 +75,6 @@ export function overview(db, user) {
   const days = db.prepare(`SELECT substr(created,1,10) AS day, COUNT(*) AS count FROM referrals
     WHERE ${where} AND created >= date('now','-6 days') GROUP BY day ORDER BY day`).all(...parameters)
   return { counts, byService, days }
-}
-
-function patientConversationRows(db, user, status, limit, offset = 0) {
-  const senderFilter = status === 'waiting' ? ' AND latest.author=r.patient'
-    : status === 'replied' ? ' AND latest.author<>r.patient' : ''
-  return db.prepare(`SELECT r.id,r.service,latest.created,
-      CASE WHEN latest.author=r.patient THEN 'patient' ELSE 'careTeam' END AS sender
-    FROM referrals r ${latestMessageJoin} WHERE r.facility=? AND r.patient=?${senderFilter}
-    ORDER BY latest.created DESC,latest.rowid DESC LIMIT ? OFFSET ?`).all(user.facility, user.id, limit, offset)
-}
-
-export function patientRecentConversations(db, user) {
-  allow(user, 'patient')
-  return patientConversationRows(db, user, '', 3)
-}
-
-export function patientConversations(db, user, query) {
-  allow(user, 'patient')
-  const status = query.get('status') ?? ''
-  const page = Number(query.get('page') ?? 1)
-  if (!['', 'waiting', 'replied'].includes(status) || !Number.isInteger(page) || page < 1 || page > 10000) {
-    throw new HttpError(400, 'invalid_filter')
-  }
-  const size = 12
-  const rows = patientConversationRows(db, user, status, size + 1, (page - 1) * size)
-  return { rows: rows.slice(0, size), page, status, hasNext: rows.length > size && page < 10000 }
 }
 
 export function oldestPendingReferrals(db, user) {

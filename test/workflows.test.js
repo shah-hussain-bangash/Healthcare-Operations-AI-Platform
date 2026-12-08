@@ -974,7 +974,8 @@ test('referral threads persist messages and restrict access to the patient and f
   assert.deepEqual((await listConversations(patient, '?status=waiting')).rows, [])
   const replied = await listConversations(patient, '?status=replied')
   assert.deepEqual(replied.rows.map(row => row.id), [referral])
-  assert.deepEqual(Object.keys(replied.rows[0]).sort(), ['created', 'id', 'sender', 'service'])
+  assert.deepEqual(Object.keys(replied.rows[0]).sort(), ['created', 'id', 'sender', 'service', 'unreadReplies', 'unreadThrough'])
+  assert.equal(replied.rows[0].unreadReplies, 1)
   assert.deepEqual(thread.rows.map(({ text, sender }) => [text, sender]), [[answer.text, 'careTeam'], [question.text, 'patient']])
   assert.deepEqual((await call(path, coordinator)).json.rows, thread.rows)
   const events = (await call('/api/audit', auditor)).json.rows.filter(event => event.referral === referral)
@@ -1014,6 +1015,26 @@ test('referral threads persist messages and restrict access to the patient and f
   assert.deepEqual(secondPage.rows.map(row => row.id), [...byRecency.slice(12), referral])
   assert.deepEqual((await listConversations(outsidePatient)).rows, [])
   assert.deepEqual((await listConversations(patient, '?status=replied')).rows, [])
+
+  const unread = (await listConversations(patient, '?status=unread')).rows[0]
+  assert.equal(unread.sender, 'patient')
+  assert.equal(unread.unreadReplies, 1)
+  const markReplies = { action: 'read_replies', referral, through: unread.unreadThrough }
+  await call('/api/inbox', { ...outsidePatient, data: markReplies, expected: 404 })
+  await call('/api/inbox', { ...clinician, data: markReplies, expected: 403 })
+  await call(path, { ...clinician, data: { id: randomUUID(), text: 'Yes, the entrance has a ramp.' }, expected: 201 })
+  await call('/api/inbox', { ...patient, data: markReplies })
+  await call('/api/inbox', { ...patient, data: markReplies })
+  const remaining = (await listConversations(patient, '?status=unread')).rows
+  assert.equal(remaining.length, 1)
+  assert.equal(remaining[0].unreadReplies, 1)
+  assert.ok(remaining[0].unreadThrough > unread.unreadThrough)
+  const notifications = (await call('/api/inbox?filter=unread', patient)).json.rows
+  const messageEvents = notifications.filter(row => row.referral === referral && row.kind === 'referral_message_sent')
+  assert.equal(messageEvents.length, 1)
+  assert.equal(messageEvents[0].id, 'audit:' + remaining[0].unreadThrough)
+  await call('/api/inbox', { ...patient, data: { action: 'read', id: messageEvents[0].id } })
+  assert.deepEqual((await listConversations(patient, '?status=unread')).rows, [])
 
 })
 

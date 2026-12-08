@@ -518,6 +518,7 @@ dialog h2:focus { outline: none; }
 @media (width < 800px) { .sidebar .brand { flex-basis: auto; } }
 .schedule-tabs { padding-inline: 0; margin-block-end: .8rem; }
 
+.conversation-status, .conversation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .activity-title, .activity-list dd { overflow-wrap: anywhere; }
 .activity-list .button { min-height: 2.65rem; }
 .filters.exchange-filters { grid-template-columns: minmax(0, 19rem) auto; justify-content: start; }

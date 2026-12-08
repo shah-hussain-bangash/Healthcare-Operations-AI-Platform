@@ -307,6 +307,13 @@ async function journey(lang, width, height) {
   await go('overview', conversation)
   await click('#patient-conversations a[href="#conversations"]')
   await visible('#all-conversations')
+  await click('#all-conversations a[href="#conversations?status=unread"]')
+  const unreadList = `#all-conversations ${small ? '.activity-list' : '.table-scroll'}`
+  const markReplies = `${unreadList} [data-read-replies="${referral}"]`
+  await visible(markReplies)
+  await visible(`${unreadList} [data-unread-replies]`)
+  await click(markReplies)
+  await visible('#all-conversations .empty')
   await click('#all-conversations a[href="#conversations?status=replied"]')
   const filtered = `#all-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await visible(filtered)
