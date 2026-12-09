@@ -156,6 +156,17 @@ function matchesCoverage(entry, coverage) {
   return coverage === 'remaining' ? status === 'partial' || status === 'planned' : status === coverage
 }
 
+export function capabilityCatalogCsv(entries, areaLabel) {
+  const textCell = value => {
+    const text = /^[\t\r\n]|^\s*[=+@-]/u.test(value) ? "'" + value : value
+    return '"' + text.replaceAll('"', '""') + '"'
+  }
+  const rows = entries.map(({ id, title, page }) => [
+    id, textCell(title), textCell(areaLabel(capabilityArea(id))), capabilityCoverage(id).status, page
+  ].join(','))
+  return ['requirement_id,title,area,coverage,source_page', ...rows].join('\r\n') + '\r\n'
+}
+
 const pageSizes = ['all', '24', '48']
 
 export function catalogFilters(params) {

@@ -284,6 +284,8 @@ textarea { resize: vertical; line-height: 1.5; }
 .catalog-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .catalog-stats strong { font-size: 1.4rem; }
 .catalog-note { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .45rem; color: var(--muted); padding: 0 1.15rem .75rem; font-size: .86rem; }
+.catalog-result-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem 1rem; padding: 0 1.15rem .75rem; }
+.catalog-result-header .catalog-note { justify-content: flex-start; gap: .45rem 1rem; padding: 0; }
 dialog { width: min(39rem, calc(100vw - 1.5rem)); max-height: 88dvh; padding: 0; border: 1px solid var(--line); border-radius: 1rem; color: var(--ink); box-shadow: 0 24px 70px #0e1d4160; }
 dialog::backdrop { background: #101d3a80; }
 .dialog-head { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: .55rem; padding: .85rem 1.15rem; border-bottom: 1px solid var(--line); background: #fff; z-index: 1; }

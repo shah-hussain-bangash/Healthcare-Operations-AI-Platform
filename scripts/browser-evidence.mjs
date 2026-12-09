@@ -1061,8 +1061,21 @@ async function catalogRemaining() {
   await wait("location.hash.includes('area=patientAccess') && document.querySelector('#view[aria-busy=false] .capability-results tbody')")
   assert.equal(await page(`${query(remainingTile + ' strong')}.textContent`), '50')
   assert.equal(await page(`document.querySelectorAll(${quote(resultRows)}).length`), 24)
+  const catalogExport = '[data-catalog-csv]'
+  const catalogFile = () => page(`(() => {
+    const link = ${query(catalogExport)}
+    return { filename: link.download, csv: decodeURIComponent(link.href.split(',')[1]) }
+  })()`)
+  const exported = await catalogFile()
+  assert.equal(exported.filename, 'careops-capabilities-patientAccess-remaining.csv')
+  const [header, ...rows] = exported.csv.trimEnd().split('\r\n')
+  assert.equal(header, 'requirement_id,title,area,coverage,source_page')
+  assert.equal(rows.length, 50)
+  assert.ok(rows.every(row => /,(partial|planned),\d+$/.test(row)))
   await click('.capability-results [data-page=next]')
   await wait("location.hash.includes('page=2') && document.querySelector('#view[aria-busy=false]')")
+  assert.deepEqual(await catalogFile(), exported)
+  await verifyCsvDownload(catalogExport, exported)
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
   await click('[data-language]')
   await visible(remainingTile + '[aria-current=page]')

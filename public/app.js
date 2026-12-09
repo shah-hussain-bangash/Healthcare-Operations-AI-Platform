@@ -1,6 +1,6 @@
 import { icon } from './icons.js'
 import { ar, en } from './copy.js'
-import { capabilityArea, capabilityAreas, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageFilters, selectCapabilities } from './catalog.js'
+import { capabilityArea, capabilityAreas, capabilityCatalogCsv, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageFilters, selectCapabilities } from './catalog.js'
 import { facilityDirectory } from './directory.js'
 import { patientComplaints } from './complaints.js'
 import { safetyIncidents } from './incidents.js'
@@ -1174,6 +1174,7 @@ async function catalogView() {
   const filters = currentCatalogFilters()
   const found = selectCapabilities(entries, filters)
   const remainingCounts = filters.coverage === 'remaining' ? coverageCounts(found) : null
+  const csvName = ['careops-capabilities', filters.area, filters.coverage].filter(Boolean).join('-') + '.csv'
   const size = filters.size === 'all' ? Math.max(1, found.length) : Number(filters.size)
   const page = Math.min(filters.page, Math.max(1, Math.ceil(found.length / size)))
   const offset = (page - 1) * size
@@ -1195,12 +1196,16 @@ async function catalogView() {
         <div class="catalog-actions"><button class="button primary" type="submit">${t('search')}</button>
           <a class="button text" href="${catalogURL()}">${t('resetFilters')}</a></div>
       </form>
-      <div class="catalog-note" role="status"><strong>${number(found.length)} ${t('entries')}</strong>
-        ${remainingCounts ? `<span data-catalog-remaining-breakdown>
-          ${t('partial')} ${number(remainingCounts.partial)} · ${t('planned')} ${number(remainingCounts.planned)}
-        </span>` : ''}
-        ${found.length > size ? `<span>${t('catalogRows')} ${number(offset + 1)}–${number(offset + visible.length)}</span>` : ''}
-        ${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
+      <div class="catalog-result-header">
+        <div class="catalog-note" role="status"><strong>${number(found.length)} ${t('entries')}</strong>
+          ${remainingCounts ? `<span data-catalog-remaining-breakdown>
+            ${t('partial')} ${number(remainingCounts.partial)} · ${t('planned')} ${number(remainingCounts.planned)}
+          </span>` : ''}
+          ${found.length > size ? `<span>${t('catalogRows')} ${number(offset + 1)}–${number(offset + visible.length)}</span>` : ''}
+          ${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
+        ${found.length ? `<a class="button secondary" download="${escape(csvName)}" data-catalog-csv
+          href="data:text/csv;charset=utf-8,${encodeURIComponent(capabilityCatalogCsv(found, t))}">${t('downloadCatalogCsv')}</a>` : ''}
+      </div>
       ${visible.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">${t('title')}</th>
         <th scope="col">${t('coverage')}</th><th scope="col">${t('action')}</th></tr></thead>
         <tbody>${visible.map(({ id, title }) => `<tr>

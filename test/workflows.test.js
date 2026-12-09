@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { capabilityAreaGroups, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, selectCapabilities } from '../public/catalog.js'
+import { capabilityAreaGroups, capabilityCatalogCsv, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, selectCapabilities } from '../public/catalog.js'
 import { replyPerformanceCsv } from '../public/reply-performance.js'
 import { openDatabase } from '../src/database.js'
 import { buildServer } from '../src/server.js'
@@ -1769,6 +1769,11 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.deepEqual(search('coverage=remaining&area=patientAccess'),
     areas.get('patientAccess').filter(entry => capabilityCoverage(entry.id).status !== 'supported'))
   assert.deepEqual(search('coverage=remaining&source=10&q=%23490').map(entry => entry.id), [490])
+  const report = capabilityCatalogCsv(search('coverage=remaining&source=10&q=%23490'), area => area)
+  assert.equal(report, 'requirement_id,title,area,coverage,source_page\r\n' +
+    '490,"AI Evaluation Coverage Mapping Against Clinical Eligibility Criteria","aiGovernance",planned,10\r\n')
+  assert.equal(capabilityCatalogCsv([{ id: 490, title: '="Name, with a comma"', page: 10 }], () => 'حوكمة الذكاء الاصطناعي')
+    .split('\r\n')[1], `490,"'=""Name, with a comma""","حوكمة الذكاء الاصطناعي",planned,10`)
   assert.deepEqual(search('coverage=remaining&q=%2327'), [])
   assert.equal(catalogURL({ coverage: 'remaining', size: '24', page: 2 }), '#capabilities?coverage=remaining&size=24&page=2')
   assert.equal(search('source=10&coverage=planned').length, 49)
