@@ -361,7 +361,10 @@ function table(rows, filters = null, selected = null) {
         ${appointmentOnly ? `<span data-pending-bookings>${number(row.pendingBookings)}</span> · ${t('bookingsAwaitingReply')}` : t('appointmentQuestion')}
       </span>` : ''}
       ${row.replyOverdue ? `<span class="escalation-tag" data-reply-overdue>${t('overdueReplyBadge')}</span>` : ''}
-      <small class="muted">${t('lastPatientMessage')} · <time datetime="${escape(row.lastPatientMessage)}">${date(row.lastPatientMessage)}</time></small>
+      <small class="muted">${t('waitingForReplySince')} · <time data-reply-waiting-since datetime="${escape(row.waitingSince)}">${date(row.waitingSince)}</time></small>
+      ${row.lastPatientMessage !== row.waitingSince
+        ? `<small class="muted">${t('lastPatientMessage')} · <time datetime="${escape(row.lastPatientMessage)}">${date(row.lastPatientMessage)}</time></small>`
+        : ''}
     </div>`
     const value = showReceived ? row.created : row.updated
     const display = showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)

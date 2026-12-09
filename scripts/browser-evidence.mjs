@@ -471,6 +471,14 @@ async function journey(lang, width, height) {
   assert.equal(await page("document.querySelector('#queue-filters [name=service]').value"), 'cardiology')
   await visible(`${appointmentLayout} [data-appointment-question]`)
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment')
+  assert.equal(await page("document.querySelector('#queue-filters [name=sort]').value"), 'oldest')
+  const waitingSince = `${appointmentLayout} [data-reply-waiting-since]`
+  await visible(waitingSince)
+  const [dueAt, waitingFrom, latestMessage] = await page(`Array.from(
+    ${query(waitingSince)}.closest('.reply-deadline').querySelectorAll('time'), time => Date.parse(time.dateTime)
+  )`)
+  assert.equal(dueAt - waitingFrom, 3600_000 * Number(hours))
+  assert.ok(latestMessage > waitingFrom)
   await openDialog(appointmentReply, appointmentContext)
   assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(appointmentQuestion)})`))
   await checkpoint(label + '-staff-appointment-question')
