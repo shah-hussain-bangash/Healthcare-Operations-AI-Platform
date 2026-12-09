@@ -1875,7 +1875,11 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
             if (priority) label.push(t(priority))
             return option(booking.id, label.join(' · '), selectedBooking)
           }).join('')}
-        </select></label><div data-selected-booking-details aria-live="polite">
+        </select></label>
+        ${replyBookings.length > 1 ? `<div class="schedule-actions">
+          ${button('selectEarliestBooking', 'secondary', 'data-select-earliest-booking')}
+        </div>` : ''}
+        <div data-selected-booking-details aria-live="polite">
           ${bookingReplyDetails(replyBookings.find(booking => booking.id === selectedBooking))}</div>`
         : context ? messageAppointment(context) + bookingReplyDetails(replyBookings[0]) : ''}
       ${recovery ? `<p role="status" data-reply-refreshed>${t(reselectBooking ? 'replyDraftChooseBooking' : 'replyDraftRefreshed')}</p>` : ''}
@@ -1905,6 +1909,11 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
   bookingPicker?.addEventListener('change', () => {
     const selected = replyBookings.find(booking => booking.id === bookingPicker.value)
     dialog.querySelector('[data-selected-booking-details]').innerHTML = bookingReplyDetails(selected)
+  })
+  form?.querySelector('[data-select-earliest-booking]')?.addEventListener('click', () => {
+    bookingPicker.value = replyBookings[0].id
+    bookingPicker.dispatchEvent(new Event('change'))
+    bookingPicker.focus()
   })
   const messageId = crypto.randomUUID()
   form?.addEventListener('submit', event => {

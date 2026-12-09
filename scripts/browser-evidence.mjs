@@ -549,11 +549,13 @@ async function journey(lang, width, height) {
   const firstQuestion = `[data-booking-question="${appointmentId}"] blockquote`
   const secondQuestion = `[data-booking-question="${newAppointment}"] blockquote`
   assert.equal(await page(`document.querySelector(${quote(secondQuestion)}).textContent`), newBookingQuestion)
-  await fill(replyAppointment, appointmentId)
-  await page(`document.querySelector(${quote(replyAppointment)}).dispatchEvent(new Event('change', { bubbles: true }))`)
-  await visible(firstDeadline)
-  assert.equal(await page(`document.querySelector(${quote(firstQuestion)}).textContent`), appointmentQuestion)
   await fill('#message-form textarea', message)
+  await click('#message-form [data-select-earliest-booking]')
+  await visible(firstDeadline)
+  assert.equal(await page(`${query(replyAppointment)}.value`), appointmentId)
+  assert.ok(await page(`document.activeElement === ${query(replyAppointment)}`))
+  assert.equal(await page(`document.querySelector(${quote(firstQuestion)}).textContent`), appointmentQuestion)
+  assert.equal(await page("document.querySelector('#message-form textarea').value"), message)
   const refreshReply = '#message-form [data-refresh-reply]'
   assert.equal(await page(`${query(refreshReply)}.checkVisibility()`), false)
   if (lang === 'en' && !small) {
@@ -581,6 +583,7 @@ async function journey(lang, width, height) {
   await wait(`document.querySelector('#notice.visible')?.textContent.includes(${quote(remainingConfirmation)})`)
   assert.ok(await page(`document.activeElement.matches(${quote(appointmentReply)})`))
   await openDialog(appointmentReply, `#message-form [data-message-appointment="${newAppointment}"]`)
+  assert.equal(await page("Boolean(document.querySelector('[data-select-earliest-booking]'))"), false)
   await visible(secondDeadline)
   assert.equal(await page(`document.querySelector(${quote(secondQuestion)}).textContent`), newBookingQuestion)
   await fill('#message-form textarea', lang === 'ar' ? 'المدخل الجديد بجانب الاستقبال.' : 'The new entrance is beside reception.')
