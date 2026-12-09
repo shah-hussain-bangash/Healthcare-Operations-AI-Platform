@@ -649,23 +649,38 @@ async function overviewView() {
 
 
 
+const appointmentScopes = {
+  facility: {
+    label: 'appointmentScopeFacility', rows: 'appointmentQuestionsByService', empty: 'noAppointmentQuestionsByService',
+    ownership: '', csvTotal: 'facility', csvService: 'service', fileSuffix: ''
+  },
+  mine: {
+    label: 'appointmentScopeMine', rows: 'assignedAppointmentQuestionsByService', empty: 'noAssignedAppointmentQuestions',
+    ownership: 'mine', csvTotal: 'assigned_to_me', csvService: 'assigned_service', fileSuffix: '-assigned-to-me'
+  },
+  unassigned: {
+    label: 'ownerUnassigned', rows: 'unassignedAppointmentQuestionsByService', empty: 'noUnassignedAppointmentQuestions',
+    ownership: 'unassigned', csvTotal: 'unassigned', csvService: 'unassigned_service', fileSuffix: '-unassigned'
+  }
+}
+
 function appointmentQuestionsByService(operations, scope = 'facility') {
   const { appointmentQuestionsAsOf, responseHours } = operations
-  const mine = scope === 'mine'
-  const rows = mine ? operations.assignedAppointmentQuestionsByService : operations.appointmentQuestionsByService
+  const settings = appointmentScopes[scope]
+  const rows = operations[settings.rows]
   const snapshot = [appointmentQuestionsAsOf, responseHours]
   const values = row => [row.pending, row.overdue, row.pendingBookings, row.overdueBookings]
   const totals = rows.reduce((result, row) => values(row).map((value, index) => result[index] + value), [0, 0, 0, 0])
   const csv = [
     ['as_of_utc', 'reply_target_hours', 'scope', 'service', 'referrals_awaiting_reply', 'overdue_referrals',
       'bookings_awaiting_reply', 'overdue_bookings'],
-    [...snapshot, mine ? 'assigned_to_me' : 'facility', '', ...totals],
-    ...rows.map(row => [...snapshot, mine ? 'assigned_service' : 'service', row.service, ...values(row)])
+    [...snapshot, settings.csvTotal, '', ...totals],
+    ...rows.map(row => [...snapshot, settings.csvService, row.service, ...values(row)])
   ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
     const display = number(value)
     if (!value) return display
-    const href = queueHash({ service, attention, sort: 'oldest', ownership: mine ? 'mine' : '' })
+    const href = queueHash({ service, attention, sort: 'oldest', ownership: settings.ownership })
     return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service))} · ${display} ${t(label)}">${display}</a>`
   }
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title" data-appointment-report-scope="${scope}">
@@ -677,14 +692,14 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       </div>
       <div class="schedule-actions">
         ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-appointment-snapshot')}
-        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${mine ? '-assigned-to-me' : ''}.csv"
+        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${settings.fileSuffix}.csv"
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
       </div>
     </div>
     <div class="inbox-toolbar">
       <div class="inbox-filters" role="group" aria-label="${t('appointmentQuestionScope')}">
-        ${[['facility', 'appointmentScopeFacility'], ['mine', 'appointmentScopeMine']].map(([value, label]) =>
-          button(label, 'secondary', `data-appointment-scope="${value}" aria-pressed="${scope === value}"`)).join('')}
+        ${Object.entries(appointmentScopes).map(([value, settings]) =>
+          button(settings.label, 'secondary', `data-appointment-scope="${value}" aria-pressed="${scope === value}"`)).join('')}
       </div>
     </div>
     ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue',
@@ -692,7 +707,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       escape(t(row.service)), count(row.service, 'appointment', row.pending, 'appointmentReferralsAwaitingReply'),
       count(row.service, 'appointment-overdue', row.overdue, 'appointmentReferralsOverdue'),
       number(row.pendingBookings), number(row.overdueBookings)
-    ]), 0, mine ? 'noAssignedAppointmentQuestions' : 'noAppointmentQuestionsByService')}
+    ]), 0, settings.empty)}
   </section>`
 }
 

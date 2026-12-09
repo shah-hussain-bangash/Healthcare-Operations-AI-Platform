@@ -974,6 +974,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
     [{ service: 'cardiology', pending: 1, overdue: 1, pendingBookings: 2, overdueBookings: 1 }])
   assert.equal(appointmentSnapshot.pendingAppointmentBookings, 2)
   assert.deepEqual(appointmentSnapshot.assignedAppointmentQuestionsByService, [])
+  assert.deepEqual(appointmentSnapshot.unassignedAppointmentQuestionsByService, appointmentSnapshot.appointmentQuestionsByService)
+  assert.deepEqual((await call(overdueAppointments + '&ownership=unassigned', reviewer)).json.rows.map(row => row.id), [first])
+
 
   assert.equal(appointmentSnapshot.overdueAppointmentBookings, 1)
   assert.equal(appointmentSnapshot.responseHours, 2)
@@ -1054,6 +1057,19 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.deepEqual(assigned.assignedAppointmentQuestionsByService,
     [{ service: 'cardiology', pending: 1, overdue: 0, pendingBookings: 1, overdueBookings: 0 }])
   assert.deepEqual(assigned.appointmentQuestionsByService, assigned.assignedAppointmentQuestionsByService)
+  assert.deepEqual(assigned.unassignedAppointmentQuestionsByService, [])
+  assert.deepEqual((await call(appointmentQueue + '&ownership=unassigned', coordinator)).json.rows, [])
+  const ownershipDb = openDatabase(file, 'demo')
+  try {
+    ownershipDb.prepare('UPDATE users SET active=0 WHERE id=?').run('meridian-reviewer')
+    const inactiveOwner = await operations(coordinator)
+    assert.deepEqual(inactiveOwner.unassignedAppointmentQuestionsByService, assigned.assignedAppointmentQuestionsByService)
+    assert.deepEqual((await call(appointmentQueue + '&ownership=unassigned', coordinator)).json.rows.map(row => row.id), [first])
+  } finally {
+    ownershipDb.prepare('UPDATE users SET active=1 WHERE id=?').run('meridian-reviewer')
+    ownershipDb.close()
+  }
+
   assert.deepEqual((await call(appointmentQueue + '&ownership=mine&service=cardiology', reviewer)).json.rows.map(row => row.id), [first])
   assert.deepEqual((await operations(coordinator)).assignedAppointmentQuestionsByService, [])
   assert.deepEqual((await operations(other)).assignedAppointmentQuestionsByService, [])

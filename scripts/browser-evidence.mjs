@@ -393,7 +393,20 @@ async function journey(lang, width, height) {
   await click(refreshSnapshot)
   await wait(`${query(refreshSnapshot)}?.getAttribute('aria-disabled') === null`)
   await visible(assignedScope + '[aria-pressed=true]')
-  await click(facilityScope)
+  const unassignedScope = '[data-appointment-scope=unassigned]'
+  await click(unassignedScope)
+  await visible(unassignedScope + '[aria-pressed=true]')
+  const unassignedQueue = `${serviceSummary} ${appointmentServiceLayout} a[href="#queue?service=cardiology&ownership=unassigned&attention=appointment&sort=oldest"]`
+  await visible(unassignedQueue)
+  assert.equal(await page(`${query(exportAppointmentCsv)}.download`), 'careops-appointment-questions-unassigned.csv')
+  const unassignedCsv = await page(`decodeURIComponent(${query(exportAppointmentCsv)}.href.split(',')[1])`)
+  assert.ok(unassignedCsv.includes(',unassigned,,1,0,2,0'))
+  assert.ok(unassignedCsv.includes(',unassigned_service,cardiology,1,0,2,0'))
+  await click(unassignedQueue)
+  await visible(`${appointmentLayout} [data-claim-referral="${referral}"]`)
+  assert.equal(await page("document.querySelector('#queue-filters [name=ownership]').value"), 'unassigned')
+  await go('overview', staffAppointmentQueue)
+  await visible(facilityScope + '[aria-pressed=true]')
   await visible(facilityScope + '[aria-pressed=true]')
   await visible(staffAppointmentQueue)
 
