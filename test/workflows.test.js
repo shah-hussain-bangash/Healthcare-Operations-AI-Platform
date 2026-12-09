@@ -814,7 +814,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const directory = mkdtempSync(join(tmpdir(), 'careops-appointment-deadlines-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const file = join(directory, 'demo.sqlite')
-  const { call, login } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2', PATIENT_REPLY_DUE_SOON_HOURS: '1' })
+  const { call, login, base } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2', PATIENT_REPLY_DUE_SOON_HOURS: '1' })
   const patient = { cookie: await login('patient') }
   const reviewer = { cookie: await login('reviewer') }
   const coordinator = { cookie: await login('coordinator') }
@@ -859,6 +859,22 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await post(appointments, coordinator, appointment, 409)).json.error, 'waitlist_required')
   await post(appointments, patient, appointment)
   await post(appointments, patient, appointment)
+  const calendarPath = id => appointments + '/' + id + '/calendar'
+  const calendar = await fetch(base + calendarPath(appointment.id), { headers: { Cookie: patient.cookie } })
+  assert.equal(calendar.status, 200)
+  assert.equal(calendar.headers.get('content-type'), 'text/calendar; charset=utf-8')
+  assert.equal(calendar.headers.get('content-disposition'), 'attachment; filename="careops-appointment.ics"')
+  const calendarLines = (await calendar.text()).split('\r\n')
+  const calendarStamp = date => date.toISOString().replace(/[-:]/g, '').replace('.000Z', 'Z')
+  assert.ok(calendarLines.includes('DTSTART:' + calendarStamp(start)))
+  assert.ok(calendarLines.includes('DTEND:' + calendarStamp(later)))
+  assert.ok(calendarLines.includes('SEQUENCE:0'))
+  assert.ok(calendarLines.includes('CLASS:PRIVATE'))
+  assert.equal(calendarLines.join('').includes(first), false)
+  assert.equal(calendarLines.join('').includes(appointment.id), false)
+  await call(calendarPath(appointment.id), { expected: 401 })
+  await call(calendarPath(appointment.id), { ...reviewer, expected: 403 })
+  await call(calendarPath(appointment.id), { cookie: await login('patient', 'harbor'), expected: 404 })
   assert.equal((await post(appointments, patient, competing, 409)).json.error, 'slot_unavailable')
   assert.equal((await post(appointments, patient, {
     id: randomUUID(), action: 'book', referral: third, slot: wrongService
@@ -881,9 +897,18 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(slots, coordinator, { action: 'reopen', id: laterSlot })
   await post(appointments, patient, move)
   await post(appointments, patient, move)
+  await call(calendarPath(appointment.id), { ...patient, expected: 409 })
+  const revisedCalendar = await fetch(base + calendarPath(move.id) + '?lang=ar', { headers: { Cookie: patient.cookie } })
+  assert.equal(revisedCalendar.status, 200)
+  const revisedLines = (await revisedCalendar.text()).split('\r\n')
+  assert.ok(revisedLines.includes(calendarLines.find(line => line.startsWith('UID:'))))
+  assert.ok(revisedLines.includes('SEQUENCE:1'))
+  assert.ok(revisedLines.includes('DTSTART:' + calendarStamp(later)))
+  assert.ok(revisedLines.includes('SUMMARY:موعد في CareOps'))
   await post(appointments, patient, { action: 'cancel', referral: first, id: appointment.id }, 409)
   await post(appointments, other, { action: 'cancel', referral: first, id: move.id }, 404)
   await post(appointments, patient, { action: 'cancel', referral: first, id: move.id })
+  await call(calendarPath(move.id), { ...patient, expected: 409 })
 
   await post(waitlist, patient, { action: 'join', referral: second })
   await post(waitlist, patient, { action: 'join', referral: second })

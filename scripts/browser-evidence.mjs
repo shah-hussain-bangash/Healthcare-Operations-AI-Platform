@@ -61,8 +61,8 @@ const openDialog = async (button, content) => {
   await visible('#dialog[open] ' + content)
 }
 
-async function verifyCsvDownload(selector, { filename, csv }) {
-  const directory = await mkdtemp(join(tmpdir(), 'careops-browser-csv-'))
+async function verifyDownload(selector, filename, expected) {
+  const directory = await mkdtemp(join(tmpdir(), 'careops-browser-download-'))
   await command('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: directory })
   try {
     await click(selector)
@@ -74,7 +74,7 @@ async function verifyCsvDownload(selector, { filename, csv }) {
         await delay(50)
       }
     }
-    assert.equal(downloaded, csv)
+    assert.equal(downloaded, expected)
   } finally {
     await command('Page.setDownloadBehavior', { behavior: 'default' })
     await rm(directory, { recursive: true, force: true })
@@ -327,6 +327,13 @@ async function journey(lang, width, height) {
   await checkpoint(label + '-appointment-message')
   await close()
   await visible(awaitingFirst)
+  const calendarLink = `${bookingLayout} [data-appointment-calendar="${appointmentId}"]`
+  await visible(calendarLink)
+  if (lang === 'en' && !small) {
+    const calendar = await page(`fetch(${query(calendarLink)}.href).then(response => response.text())`)
+    assert.ok(calendar.startsWith('BEGIN:VCALENDAR\r\n'))
+    await verifyDownload(calendarLink, 'careops-appointment.ics', calendar)
+  }
   await openDialog(`${bookingLayout} [data-schedule-action=reschedule][data-previous="${appointmentId}"]`,
     '.schedule-form select[name=slot]')
   const newSlot = await page("document.querySelector('#dialog select[name=slot]').options[1].value")
@@ -343,6 +350,8 @@ async function journey(lang, width, height) {
   await close()
   const awaitingNew = `${bookingLayout} [data-appointment-awaiting-reply="${newAppointment}"]`
   await visible(awaitingNew)
+  await visible(`${bookingLayout} [data-appointment-calendar="${newAppointment}"]`)
+  assert.equal(await page(`Boolean(${query(calendarLink)})`), false)
   const waitingAppointments = 'a[href="#appointments?reply=waiting"]'
   await click(waitingAppointments)
   await visible(waitingAppointments + '[aria-current="page"]')
@@ -356,6 +365,7 @@ async function journey(lang, width, height) {
     const nextBooking = `.next-appointment [data-appointment-awaiting-reply="${newAppointment}"]`
     await go('overview', nextBooking)
     await visible(nextBooking)
+    await visible(`.next-appointment [data-appointment-calendar="${newAppointment}"]`)
   }
   await signOut()
 
@@ -513,7 +523,7 @@ async function journey(lang, width, height) {
   assert.ok(Date.parse(earliestDue) > Date.parse(snapshot))
   assert.equal(facilityRow, `${snapshot},${hours},facility,,1,0,2,0,${earliestDue}`)
   assert.equal(serviceRow, `${snapshot},${hours},service,cardiology,1,0,2,0,${earliestDue}`)
-  if (lang === 'en' && !small) await verifyCsvDownload(exportAppointmentCsv, appointmentCsv)
+  if (lang === 'en' && !small) await verifyDownload(exportAppointmentCsv, appointmentCsv.filename, appointmentCsv.csv)
   assert.equal(await page(`${query(staffAppointmentQueue)}.textContent`),
     await page("new Intl.NumberFormat(document.documentElement.lang).format(1)"))
   const serviceDeadline = `${serviceSummary} ${appointmentServiceLayout} a:has([data-backlog-reply-due])[href*="service=cardiology"]`
@@ -782,7 +792,7 @@ async function journey(lang, width, height) {
     const answered = await page("Array.from(document.querySelectorAll('.reply-trend progress')).reduce((total, bar) => total + bar.value, 0)")
     assert.equal(await page("document.querySelector('[data-replies-answered]').textContent"),
       new Intl.NumberFormat(lang).format(answered))
-    if (lang === 'en' && width === 1440 && days === 7) await verifyCsvDownload('[data-reply-csv]', exportLink)
+    if (lang === 'en' && width === 1440 && days === 7) await verifyDownload('[data-reply-csv]', exportLink.filename, exportLink.csv)
   }
   await visible('[data-previous-replies]')
   const previousLabel = lang === 'ar' ? 'الفترة السابقة' : 'Previous period'
@@ -1094,7 +1104,7 @@ async function catalogRemaining() {
   await click('.capability-results [data-page=next]')
   await wait("location.hash.includes('page=2') && document.querySelector('#view[aria-busy=false]')")
   assert.deepEqual(await catalogFile(), exported)
-  await verifyCsvDownload(catalogExport, exported)
+  await verifyDownload(catalogExport, exported.filename, exported.csv)
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
   await click('[data-language]')
   await visible(remainingTile + '[aria-current=page]')

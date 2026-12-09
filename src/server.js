@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
 import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralAging, referralId, referralOwnershipCounts, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
-import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
+import { appointmentCalendar, changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
 import { readDirectory, updateServiceProfile } from './directory.js'
@@ -328,6 +328,12 @@ export async function buildServer(env = process.env) {
       }
 
       const [, api, entity, id, operation, extra] = route.split('/')
+      if (api === 'api' && entity === 'appointments' && operation === 'calendar' && extra === undefined && req.method === 'GET') {
+        const calendar = appointmentCalendar(db, user, id, url.searchParams.get('lang'))
+        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="careops-appointment.ics"' })
+        return res.end(calendar)
+      }
       if (api === 'api' && entity === 'audit-samples' && id && referralId.test(id) && extra === undefined) {
         if (req.method === 'GET' && operation === undefined) return reply(res, 200, readAuditSample(db, user, id))
         if (req.method === 'POST' && operation && referralId.test(operation)) {

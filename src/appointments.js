@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { audit, services, transaction } from './database.js'
 import { appointmentUnreadQuery } from './inbox.js'
 import { allow, HttpError, pendingBookingMessages, referralId } from './referrals.js'
@@ -64,6 +64,35 @@ export function listAppointments(db, user, query) {
       unreadReplies ? { ...row, unreadReplies, unreadThrough } : row)
   }
   return list
+}
+
+export function appointmentCalendar(db, user, id, language) {
+  allow(user, 'patient')
+  const booking = db.prepare(`WITH RECURSIVE booking AS (
+      SELECT a.id,a.previous,a.referral,a.status,a.created,s.starts
+      FROM appointments a JOIN referrals r ON r.id=a.referral
+      JOIN appointment_slots s ON s.id=a.slot AND s.facility=r.facility
+      WHERE a.id=? AND r.facility=? AND r.patient=?
+    ), history(id,previous,referral,revision) AS (
+      SELECT id,previous,referral,0 FROM booking
+      UNION ALL
+      SELECT a.id,a.previous,a.referral,h.revision+1
+      FROM appointments a JOIN history h ON a.id=h.previous AND a.referral=h.referral
+    )
+    SELECT booking.status,booking.created,booking.starts,history.id AS original,history.revision
+    FROM booking CROSS JOIN history ORDER BY history.revision DESC LIMIT 1`).get(checkedId(id), user.facility, user.id)
+  if (!booking) throw new HttpError(404, 'not_found')
+  if (booking.status !== 'scheduled' || booking.starts <= now()) throw new HttpError(409, 'appointment_changed')
+
+  const calendarTime = date => new Date(date).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+  const uid = createHash('sha256').update(booking.original).digest('base64url')
+  const title = language === 'ar' ? 'موعد في CareOps' : 'CareOps appointment'
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CareOps//Appointments//EN', 'BEGIN:VEVENT',
+    'UID:' + uid + '@careops.local', 'SEQUENCE:' + booking.revision, 'DTSTAMP:' + calendarTime(booking.created),
+    'DTSTART:' + calendarTime(booking.starts), 'DTEND:' + calendarTime(Date.parse(booking.starts) + duration),
+    'SUMMARY:' + title, 'CLASS:PRIVATE', 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR', ''
+  ].join('\r\n')
 }
 
 export function schedulingSnapshot(db, user) {

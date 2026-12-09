@@ -1005,6 +1005,11 @@ function appointmentReplyStatus(row) {
     <span class="badge needs_info">${t('waitingForCareTeamReply')}</span></span>`
 }
 
+function appointmentCalendarLink(row) {
+  return `<a class="button secondary" href="/api/appointments/${encodeURIComponent(row.id)}/calendar?lang=${lang}"
+    download="careops-appointment.ics" data-appointment-calendar="${escape(row.id)}">${t('downloadAppointmentCalendar')}</a>`
+}
+
 function appointmentUnread(row) {
   if (!row?.unreadReplies) return ''
   return `<span class="badge submitted" data-appointment-unread="${escape(row.id)}">${number(row.unreadReplies)} · ${t('unreadReplies')}</span>
@@ -1022,6 +1027,7 @@ function nextAppointmentCard(next, schedule) {
         : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
       <div class="schedule-actions">
         <a class="button secondary" href="#appointments">${t('appointments')}</a>
+        ${next ? appointmentCalendarLink(next) : ''}
         ${next ? button('appointmentMessages', 'secondary', `data-referral-messages="${escape(next.referral)}" data-appointment="${escape(next.id)}"`) : ''}
         ${next ? appointmentReplyStatus(next) : ''}
         ${appointmentUnread(next)}
@@ -1331,7 +1337,8 @@ async function auditView() {
   </section>`
 }
 
-const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, number, button, option, request, modal, commit, notify, render,
+const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, appointmentCalendarLink,
+  number, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
   request, modal, commit, notify, render, patient,
