@@ -175,9 +175,11 @@ function signIn() {
               <p class="form-help">${t('demoDataExplanation')}</p>
             </form>` : `
             <form id="organization-signin" method="post" action="/auth/start" class="stack sign-form">
+              <p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>
               <button class="button primary" type="submit">${t('continue')}</button>
               <p class="form-help">${t('organizationAccessHelp')}</p>
-            </form>`}
+            </form>
+            <p class="form-help" role="status" data-signin-progress></p>`}
         </div>
       </main>
       <aside class="sign-brand" aria-labelledby="welcome-title">
@@ -189,17 +191,35 @@ function signIn() {
       </aside>
     </div>`
   const demoForm = document.querySelector('#demo-form')
-  document.querySelector('#organization-signin')?.addEventListener('submit', event => {
+  document.querySelector('#organization-signin')?.addEventListener('submit', async event => {
     event.preventDefault()
     const form = event.currentTarget
-    commit(form, async () => {
+    if (form.getAttribute('aria-busy') === 'true') return
+    const submit = form.querySelector('[type=submit]')
+    const alert = form.querySelector('.form-error')
+    const progress = document.querySelector('[data-signin-progress]')
+    form.setAttribute('aria-busy', 'true')
+    submit.disabled = true
+    alert.hidden = true
+    progress.textContent = t('signInConnecting')
+    try {
       const response = await fetch('/auth/start', { method: 'POST', headers: { Accept: 'application/json' } })
       if (!response.ok) throw new Error('signInFailed')
       const { authorizationUrl } = await response.json()
       if (!form.isConnected) return
-      sessionStorage.setItem('careops-backlog-return', appointmentBacklogReturn(location.hash))
+      const pending = signin ? sessionStorage.getItem('careops-backlog-return') ?? '' : ''
+      const backlog = appointmentBacklogReturn(location.hash) || appointmentBacklogReturn(pending)
+      sessionStorage.setItem('careops-backlog-return', backlog)
       location.assign(authorizationUrl)
-    })
+    } catch {
+      if (!form.isConnected) return
+      form.removeAttribute('aria-busy')
+      submit.disabled = false
+      progress.textContent = ''
+      alert.textContent = t('signInFailed')
+      alert.hidden = false
+      alert.focus()
+    }
   })
   demoForm?.addEventListener('change', event => {
     if (event.target.name !== 'audience') return
@@ -2127,6 +2147,9 @@ document.querySelector('#skip').addEventListener('click', event => {
 window.addEventListener('hashchange', () => {
   render()
   document.querySelector('#main')?.focus()
+})
+window.addEventListener('pageshow', event => {
+  if (event.persisted && document.querySelector('#organization-signin[aria-busy="true"]')) render()
 })
 try {
   Object.assign(session, await request('/api/session'))
