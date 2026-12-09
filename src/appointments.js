@@ -186,6 +186,11 @@ export function changeSlot(db, user, input) {
   })
 }
 
+function recordAppointmentChange(db, user, action, referral, appointment) {
+  const event = audit(db, user, action, referral)
+  db.prepare('INSERT INTO appointment_audit_events(audit_event,appointment) VALUES(?,?)').run(event, appointment)
+}
+
 export function changeAppointment(db, user, input) {
   allow(user, ...staff, 'patient')
   return transaction(db, () => {
@@ -195,7 +200,7 @@ export function changeAppointment(db, user, input) {
       if (old.status === 'cancelled') return { id: old.id }
       if (old.status !== 'scheduled' || old.starts <= now()) throw new HttpError(409, 'appointment_changed')
       db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(old.id)
-      audit(db, user, 'appointment_cancelled', referral.id)
+      recordAppointmentChange(db, user, 'appointment_cancelled', referral.id, old.id)
       return { id: old.id }
     }
 
@@ -233,7 +238,7 @@ export function changeAppointment(db, user, input) {
     if (overlap) throw new HttpError(409, 'appointment_overlap')
     db.prepare("INSERT INTO appointments VALUES(?,?,?,?,'scheduled',?)").run(id, slot, referral.id, previous, now())
     db.prepare('DELETE FROM appointment_waitlist WHERE referral=?').run(referral.id)
-    audit(db, user, previous ? 'appointment_rescheduled' : 'appointment_booked', referral.id)
+    recordAppointmentChange(db, user, previous ? 'appointment_rescheduled' : 'appointment_booked', referral.id, id)
     return { id }
   })
 }

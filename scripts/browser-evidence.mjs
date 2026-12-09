@@ -348,8 +348,11 @@ async function journey(lang, width, height) {
     assert.equal(await page(`Boolean(${query(reminder)})`), false)
     await go('inbox', reminder)
     assert.equal(await page(`${query(reminder)}.dataset.read`), '1')
-    await click(reminder)
+    const confirmation = `[data-inbox-action=open][data-kind=appointment_booked][data-appointment="${appointmentId}"]`
+    await visible(confirmation)
+    await click(confirmation)
     await visible('#selected-appointment-title')
+    assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')"), appointmentId)
     await click('.schedule-card .card-head a[href="#appointments"]')
     await visible('[data-appointment-period=all][aria-current=page]')
   }

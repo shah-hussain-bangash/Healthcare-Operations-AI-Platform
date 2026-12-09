@@ -1706,7 +1706,11 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   try {
     seedDemo(legacy)
     legacy.exec(`ALTER TABLE patient_inbox_preferences DROP COLUMN appointment_reminder_hours;
-      INSERT INTO patient_inbox_preferences VALUES('meridian-patient', 0);`)
+      DROP TABLE appointment_audit_events;
+      INSERT INTO patient_inbox_preferences VALUES('meridian-patient', 0);
+      INSERT INTO audit(facility,actor,action,referral,occurred)
+        SELECT facility,patient,'appointment_booked',id,created
+        FROM referrals WHERE patient='meridian-patient' AND status='approved' LIMIT 1;`)
   } finally { legacy.close() }
   const { call, login } = await demoClient(t, file)
   const patient = { cookie: await login('patient') }
@@ -1720,6 +1724,9 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   assert.equal(migrated.appointmentReminders, false)
   assert.equal(migrated.appointmentReminderHours, 48)
   assert.deepEqual(migrated.appointmentReminderWindows, [2, 24, 48])
+  const earlierBooking = migrated.rows.find(row => row.kind === 'appointment_booked')
+  assert.ok(earlierBooking)
+  assert.equal(earlierBooking.appointmentChange, undefined)
   await call(path, { ...staff, expected: 403 })
   await call(path, { ...staff, data: { action: 'preferences', appointmentReminderHours: 24 }, expected: 403 })
   await call('/api/referrals', { ...patient, data: { id, service: 'general', reason: 'Synthetic inbox test' }, expected: 201 })
@@ -1750,6 +1757,7 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   assert.equal(state.rows[0].kind, 'appointment_reminder')
   assert.equal(state.rows[0].starts, start)
   assert.equal(state.rows[0].reminderAppointment, appointment)
+  assert.deepEqual(state.rows.find(row => row.kind === 'appointment_booked').appointmentChange, { id: appointment, starts: start })
   const appointmentDetails = '/api/appointments?appointment=' + appointment
   assert.deepEqual((await call(appointmentDetails, patient)).json.rows.map(row => [row.id, row.starts]), [[appointment, start]])
   await call(appointmentDetails, { ...outside, expected: 404 })
@@ -1774,10 +1782,23 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   await call(path, { ...patient, data: { action: 'preferences', appointmentReminders: true } })
   assert.equal((await get()).rows[0].kind, 'appointment_reminder')
   assert.equal((await get()).appointmentReminderHours, 24)
-  await call('/api/appointments', { ...patient, data: { action: 'cancel', id: appointment, referral: id } })
-  assert.equal((await call(appointmentDetails, patient)).json.rows[0].status, 'cancelled')
-  assert.equal((await get()).rows.some(row => row.kind === 'appointment_reminder'), false)
-  assert.equal((await get()).rows.some(row => row.kind === 'appointment_cancelled'), true)
+  const revisedStart = new Date(Date.parse(start) + 3600000).toISOString()
+  const revisedSlot = (await call('/api/appointment-slots', {
+    ...staff, data: { action: 'create', service: 'general', starts: revisedStart }
+  })).json.id
+  const revised = randomUUID()
+  await call('/api/appointments', { ...patient, data: { action: 'reschedule', id: revised, previous: appointment, referral: id, slot: revisedSlot } })
+  assert.equal((await call(appointmentDetails, patient)).json.rows[0].status, 'rescheduled')
+  await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
+  await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
+  assert.equal((await call('/api/appointments?appointment=' + revised, patient)).json.rows[0].status, 'cancelled')
+  const updates = (await get()).rows
+  assert.equal(updates.some(row => row.kind === 'appointment_reminder'), false)
+  assert.deepEqual(updates.find(row => row.kind === 'appointment_booked').appointmentChange, { id: appointment, starts: start })
+  assert.deepEqual(updates.find(row => row.kind === 'appointment_rescheduled').appointmentChange, { id: revised, starts: revisedStart })
+  assert.deepEqual(updates.filter(row => row.kind === 'appointment_cancelled').map(row => row.appointmentChange),
+    [{ id: revised, starts: revisedStart }])
+  assert.equal((await get(outside)).rows.some(row => row.referral === id), false)
 })
 
 test('legacy audit rows remain readable after the service directory migration', () => {

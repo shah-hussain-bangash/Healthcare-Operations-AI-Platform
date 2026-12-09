@@ -71,15 +71,21 @@ export function inbox(db, user, query) {
   if (filter === 'unread' || filter === 'appointment-unread') conditions.push('hasRead=0')
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
   const rows = db.prepare(activity + `SELECT inbox.id,inbox.referral,inbox.service,kind,inbox.created,inbox.starts,hasRead,
-      context.appointment,context.message,slot.starts AS appointmentStarts
+      context.appointment,context.message,slot.starts AS appointmentStarts,
+      changed.id AS changedAppointment,changed_slot.starts AS changedStarts
     FROM inbox ${bookingReplyJoins}
+    LEFT JOIN appointment_audit_events change ON change.audit_event=inbox.auditId
+    LEFT JOIN appointments changed ON changed.id=change.appointment AND changed.referral=inbox.referral
+    LEFT JOIN appointment_slots changed_slot ON changed_slot.id=changed.slot
+      AND changed_slot.facility=(SELECT facility FROM current_patient)
     ${where}
     ORDER BY (inbox.starts IS NULL),inbox.starts ASC,inbox.created DESC,
       ${bookingFilter ? 'inbox.auditId DESC,' : ''}inbox.id DESC LIMIT 13 OFFSET ?`)
     .all(...scope, (page - 1) * 12)
-  const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, ...row }) => {
+  const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, changedAppointment, changedStarts, ...row }) => {
     if (appointmentStarts) return { ...row, bookingReply: { appointment, message, starts: appointmentStarts } }
     if (row.kind === 'appointment_reminder') return { ...row, reminderAppointment: row.id.slice('appointment:'.length) }
+    if (changedStarts) return { ...row, appointmentChange: { id: changedAppointment, starts: changedStarts } }
     return row
   })
   return { rows: entries, ...counts, hasNext: rows.length > 12, ...settings, appointmentReminderWindows: reminderWindows }

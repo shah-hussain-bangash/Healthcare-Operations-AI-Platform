@@ -188,6 +188,10 @@ export function openDatabase(path, mode) {
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
         CREATE INDEX IF NOT EXISTS facility_audit_action ON audit(facility,action);
         CREATE INDEX IF NOT EXISTS facility_audit_date ON audit(facility,occurred);
+        CREATE TABLE IF NOT EXISTS appointment_audit_events (
+          audit_event INTEGER PRIMARY KEY REFERENCES audit(id),
+          appointment TEXT NOT NULL REFERENCES appointments(id)
+        );
         CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
         BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
         CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
