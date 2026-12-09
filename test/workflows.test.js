@@ -967,6 +967,14 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(overdueBooking.waitingSince, earlierQuestion)
   assert.equal(overdueBooking.replyDueAt, new Date(Date.parse(earlierQuestion) + 2 * 3600_000).toISOString())
   assert.equal(overdueBooking.replyOverdue, true)
+  const bookingDeadlines = new Map(staffThread.pendingAppointments.map(booking => [booking.id, booking]))
+  assert.equal(bookingDeadlines.get(appointment.id).waitingSince, overdueBooking.waitingSince)
+  assert.equal(bookingDeadlines.get(appointment.id).replyDueAt, overdueBooking.replyDueAt)
+  assert.equal(bookingDeadlines.get(appointment.id).replyOverdue, true)
+  assert.equal(bookingDeadlines.get(move.id).replyOverdue, false)
+  assert.equal(bookingDeadlines.get(move.id).replyDueAt,
+    new Date(Date.parse(bookingDeadlines.get(move.id).waitingSince) + 2 * 3600_000).toISOString())
+
 
   const replyStatus = async actor => Object.fromEntries((await call(appointments, actor)).json.rows
     .map(row => [row.id, row.awaitingReply]))
@@ -1017,6 +1025,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
 
   const remaining = (await call(messages, reviewer)).json.pendingAppointments
   assert.deepEqual(remaining.map(row => row.id), [move.id])
+  assert.equal(remaining[0].replyDueAt, bookingDeadlines.get(move.id).replyDueAt)
   await post(messages, reviewer, { id: randomUUID(), text: 'Check in at the new desk.', appointment: move.id, inReplyTo: generalAnswer.id }, 201)
   assert.equal((await operations(reviewer)).appointmentQuestions, 0)
   assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])

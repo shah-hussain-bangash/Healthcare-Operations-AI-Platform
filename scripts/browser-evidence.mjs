@@ -360,13 +360,22 @@ async function journey(lang, width, height) {
   assert.equal(await page(`document.querySelector(${quote(replyAppointment)}).value`), '')
   await visible(appointmentContext)
   assert.ok(await page(`Array.from(document.querySelector(${quote(replyAppointment)}).options).some(option => option.value === ${quote(newAppointment)})`))
+  assert.equal(await page(`document.querySelector(${quote(replyAppointment)}).options[1].value`), appointmentId)
+  const firstDeadline = `[data-booking-reply-deadline="${appointmentId}"] time`
+  const secondDeadline = `[data-booking-reply-deadline="${newAppointment}"] time`
+  await fill(replyAppointment, newAppointment)
+  await page(`document.querySelector(${quote(replyAppointment)}).dispatchEvent(new Event('change', { bubbles: true }))`)
+  await visible(secondDeadline)
   await fill(replyAppointment, appointmentId)
+  await page(`document.querySelector(${quote(replyAppointment)}).dispatchEvent(new Event('change', { bubbles: true }))`)
+  await visible(firstDeadline)
   await fill('#message-form textarea', message)
   await submit('#message-form')
   const pendingBookings = `${appointmentLayout} [data-pending-bookings]`
   await wait(`document.querySelector(${quote(pendingBookings)})?.textContent ===
     new Intl.NumberFormat(document.documentElement.lang).format(1) && !document.querySelector('#dialog').open`)
   await openDialog(appointmentReply, `#message-form [data-message-appointment="${newAppointment}"]`)
+  await visible(secondDeadline)
   await fill('#message-form textarea', lang === 'ar' ? 'المدخل الجديد بجانب الاستقبال.' : 'The new entrance is beside reception.')
   await submit('#message-form')
   await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&

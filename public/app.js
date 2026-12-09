@@ -1497,6 +1497,13 @@ function messageAppointment(appointment) {
   </p>`
 }
 
+function bookingReplyDeadline(booking) {
+  if (!booking?.replyDueAt) return ''
+  return `<p class="muted" data-booking-reply-deadline="${escape(booking.id)}">
+    ${t('replyDeadline')} · <time datetime="${escape(booking.replyDueAt)}">${date(booking.replyDueAt)}</time>
+    ${booking.replyOverdue ? `<span class="escalation-tag">${t('overdueReplyBadge')}</span>` : ''}</p>`
+}
+
 async function openMessages(id, page = 1, appointment, focusMessage) {
   const frame = renderId
   const title = appointment ? 'appointmentMessages' : 'referralMessages'
@@ -1527,7 +1534,7 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
   const replyTo = fromReplyQueue && threadPage === 1 && (!fromAppointmentQueue || pendingBookings.length)
     ? thread.rows[0]?.id : undefined
   const context = thread.appointment ?? (replyTo ? thread.pendingAppointment : null)
-  const replyBookings = replyTo ? pendingBookings : []
+  const replyBookings = replyTo ? [...pendingBookings].sort((left, right) => left.replyDueAt.localeCompare(right.replyDueAt)) : []
   const chooseBooking = replyBookings.length > 1
   modal(title, `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
@@ -1548,14 +1555,20 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
       ${chooseBooking ? `<label>${t('replyAppointment')} <bdi>(${escape(timeZone())})</bdi>
         <select name="replyAppointment" required>
           ${option('', t('chooseReplyAppointment'), '')}
-          ${replyBookings.map(booking => option(booking.id, `${date(booking.starts)} · ${t(booking.status)}`)).join('')}
-        </select></label>` : context ? messageAppointment(context) : ''}
+          ${replyBookings.map(booking => option(booking.id, `${date(booking.starts)} · ${t(booking.status)}${booking.replyOverdue ? ' · ' + t('overdueReplyBadge') : ''}`)).join('')}
+        </select></label><div data-selected-booking-deadline aria-live="polite"></div>`
+        : context ? messageAppointment(context) + bookingReplyDeadline(replyBookings[0]) : ''}
       <label>${t('messageText')}<textarea name="text" required maxlength="1500" rows="4" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('sendMessage')}</button>
     </form>` : ''}
     ${button('details', 'text', `data-open="${escape(id)}"`)}`)
   dialog.querySelector('[data-selected-message]')?.focus()
   if (patient()) refreshConversationsOnClose(dialog)
+  const bookingPicker = dialog.querySelector('select[name=replyAppointment]')
+  bookingPicker?.addEventListener('change', () => {
+    const selected = replyBookings.find(booking => booking.id === bookingPicker.value)
+    dialog.querySelector('[data-selected-booking-deadline]').innerHTML = bookingReplyDeadline(selected)
+  })
   const messageId = crypto.randomUUID()
   dialog.querySelector('#message-form')?.addEventListener('submit', event => {
     event.preventDefault()

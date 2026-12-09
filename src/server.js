@@ -356,7 +356,7 @@ export async function buildServer(env = process.env) {
           return reply(res, 200, changeConsent(db, user, id, exchange, input))
         }
         if (operation === 'messages') {
-          if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams))
+          if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams, responseHours))
           return reply(res, 201, sendMessage(db, user, id, await body(req)))
         }
         if (req.method === 'POST' && operation === 'transition') {

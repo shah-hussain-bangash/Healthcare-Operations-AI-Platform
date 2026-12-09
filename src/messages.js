@@ -1,11 +1,11 @@
 import { findReferralAppointment } from './appointments.js'
 import { audit, transaction } from './database.js'
-import { allow, findReferral, HttpError, pendingBookingMessages, referralId } from './referrals.js'
+import { allow, findReferral, HttpError, pendingBookingMessages, referralId, replyDeadline } from './referrals.js'
 
 const roles = ['patient', 'coordinator', 'reviewer']
 const limit = 20
 
-export function messageList(db, user, id, query) {
+export function messageList(db, user, id, query, responseHours) {
   allow(user, ...roles)
   const page = Number(query.get('page') ?? 1)
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
@@ -42,12 +42,15 @@ export function messageList(db, user, id, query) {
       FROM referral_messages m LEFT JOIN referral_message_appointments context ON context.message=m.id
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(referral.patient, ...scope)?.sender
     const pendingAppointments = !selected && page === 1 && user.role !== 'patient'
-      ? db.prepare(`SELECT a.id,s.starts,a.status FROM appointments a
+      ? db.prepare(`SELECT a.id,s.starts,a.status,
+          (SELECT MIN(m.created) ${pendingBookingMessages} AND context.appointment=a.id) AS waitingSince
+          FROM appointments a
           JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
           JOIN referral_messages latest_question ON latest_question.rowid=(
             SELECT m.rowid ${pendingBookingMessages} AND context.appointment=a.id
             ORDER BY m.created DESC,m.rowid DESC LIMIT 1)
           WHERE r.id=? ORDER BY latest_question.created DESC,latest_question.rowid DESC`).all(id)
+        .map(row => ({ ...row, ...replyDeadline(row.waitingSince, responseHours) }))
       : []
     const latestBooking = pendingAppointments[0]
     audit(db, user, 'referral_messages_viewed', id)

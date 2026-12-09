@@ -71,6 +71,13 @@ function responseCutoff(hours, now = Date.now()) {
   return new Date(now - hours * hour).toISOString()
 }
 
+export function replyDeadline(waitingSince, responseHours, cutoff = responseCutoff(responseHours)) {
+  return {
+    replyDueAt: new Date(Date.parse(waitingSince) + responseHours * hour).toISOString(),
+    replyOverdue: waitingSince <= cutoff
+  }
+}
+
 const ownershipFilter = { mine: 'owner.id=?', unassigned: 'owner.id IS NULL', escalated: 'o.escalated=1' }
 
 function scope(user, prefix = '') {
@@ -388,8 +395,7 @@ export function queue(db, user, query, responseHours) {
   const pageRows = rows.slice(0, 12)
   if (awaitingReply) {
     for (const row of pageRows) {
-      row.replyDueAt = new Date(Date.parse(row.waitingSince) + responseHours * hour).toISOString()
-      row.replyOverdue = row.waitingSince <= cutoff
+      Object.assign(row, replyDeadline(row.waitingSince, responseHours, cutoff))
     }
   }
   return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}) }
