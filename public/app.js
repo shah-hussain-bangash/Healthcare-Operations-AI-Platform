@@ -700,7 +700,8 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     number(pendingBookings), number(overdueBookings)
   ]
   const records = rows.length ? [serviceRecord('', totals), ...rows.map(row => serviceRecord(row.service, values(row)))] : []
-  return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title" data-appointment-report-scope="${scope}">
+  return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title"
+    aria-describedby="appointment-service-target appointment-service-counts" data-appointment-report-scope="${scope}">
     <div class="card-head">
       <div><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3>
         <p class="muted">${t('appointmentSnapshotTime')} ·
@@ -712,6 +713,10 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
         <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${settings.fileSuffix}.csv"
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
       </div>
+    </div>
+    <div class="appointment-service-guide muted">
+      <p id="appointment-service-target">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
+      <p id="appointment-service-counts">${t('appointmentBacklogCountGuide')}</p>
     </div>
     <div class="inbox-toolbar">
       <div class="inbox-filters" role="group" aria-label="${t('appointmentQuestionScope')}">

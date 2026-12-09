@@ -438,6 +438,12 @@ async function journey(lang, width, height) {
   assert.equal(snapshot, await page(`${query(snapshotTime)}.dateTime`))
 
   assert.ok(Number.isInteger(Number(hours)) && Number(hours) > 0)
+  await visible('#appointment-service-counts')
+  await visible('#appointment-service-target')
+  const localizedHours = await page(`new Intl.NumberFormat(document.documentElement.lang).format(${Number(hours)})`)
+  const targetText = await page("document.querySelector('#appointment-service-target').textContent")
+  assert.ok(targetText.includes(localizedHours))
+  assert.ok(targetText.includes(lang === 'ar' ? 'أول رسالة' : 'first unanswered message'))
   assert.equal(facilityRow, `${snapshot},${hours},facility,,1,0,2,0`)
   assert.equal(serviceRow, `${snapshot},${hours},service,cardiology,1,0,2,0`)
   if (lang === 'en' && !small) await verifyCsvDownload(exportAppointmentCsv, appointmentCsv)
