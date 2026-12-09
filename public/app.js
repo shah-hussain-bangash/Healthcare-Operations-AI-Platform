@@ -129,11 +129,28 @@ function signInPhoto(patientWorkspace) {
       title: t('signPhotoHeading'), description: t('signPhotoText') }
 }
 
+function sharedBacklogContext(backlog, hidden) {
+  if (!backlog) return ''
+  const params = new URLSearchParams(backlog.split('?')[1])
+  const labels = [
+    params.get('appointmentService') || 'allServices',
+    appointmentScopes[appointmentReportScope(params)].label,
+    params.get('appointmentStatus') === 'overdue' ? 'appointmentBacklogOverdue' : 'appointmentBacklogAll',
+    params.get('appointmentOrder') === 'deadline' ? 'appointmentEarliestReplyDue' : 'appointmentBacklogVolume'
+  ]
+  return `<section class="sign-backlog-context" aria-labelledby="sign-backlog-title" data-sign-backlog-context${hidden ? ' hidden' : ''}>
+    <h2 id="sign-backlog-title">${t('sharedAppointmentBacklog')}</h2>
+    <ul role="list">${labels.map(label => `<li>${t(label)}</li>`).join('')}</ul>
+  </section>`
+}
+
 function signIn() {
   const errors = { failed: 'signInFailed', expired: 'signInExpired', access: 'signInAccess' }
   const params = new URLSearchParams(location.search)
   const problem = params.get('signin')
   const signin = Object.hasOwn(errors, problem) ? errors[problem] : null
+  const pending = !session.demo && signin ? sessionStorage.getItem('careops-backlog-return') ?? '' : ''
+  const backlog = appointmentBacklogReturn(location.hash) || appointmentBacklogReturn(pending)
   const previous = document.querySelector('#demo-form')
   const demoWorkspace = previous?.elements.audience.value || params.get('workspace')
   const patientDemo = demoWorkspace === 'patient'
@@ -150,6 +167,7 @@ function signIn() {
           <h1>${t('workspaceSignIn')}</h1>
           <p>${t(session.demo ? 'signInIntro' : 'organizationAccount')}</p>
           ${signin ? `<p class="inline-error" role="alert">${t(signin)}</p>` : ''}
+          ${sharedBacklogContext(backlog, session.demo && patientDemo)}
           ${session.demo ? `
             <form id="demo-form" class="stack sign-form">
               <fieldset class="workspace-picker">
@@ -207,8 +225,6 @@ function signIn() {
       if (!response.ok) throw new Error('signInFailed')
       const { authorizationUrl } = await response.json()
       if (!form.isConnected) return
-      const pending = signin ? sessionStorage.getItem('careops-backlog-return') ?? '' : ''
-      const backlog = appointmentBacklogReturn(location.hash) || appointmentBacklogReturn(pending)
       sessionStorage.setItem('careops-backlog-return', backlog)
       location.assign(authorizationUrl)
     } catch {
@@ -224,6 +240,8 @@ function signIn() {
   demoForm?.addEventListener('change', event => {
     if (event.target.name !== 'audience') return
     const patientWorkspace = event.target.value === 'patient'
+    const backlogContext = document.querySelector('[data-sign-backlog-context]')
+    if (backlogContext) backlogContext.hidden = patientWorkspace
     const staffProfile = demoForm.querySelector('[data-staff-profile]')
     staffProfile.hidden = patientWorkspace
     staffProfile.querySelector('select').disabled = patientWorkspace
@@ -241,7 +259,7 @@ function signIn() {
     commit(form, async () => {
       await request('/auth/demo', { facility, role: audience === 'patient' ? 'patient' : role })
       Object.assign(session, await request('/api/session'))
-      const destination = operationsStaff() ? appointmentBacklogReturn(location.hash) : ''
+      const destination = operationsStaff() ? backlog : ''
       history.replaceState(null, '', '/' + destination)
       render()
       document.querySelector('#main').focus()

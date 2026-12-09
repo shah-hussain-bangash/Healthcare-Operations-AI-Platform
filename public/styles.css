@@ -325,6 +325,9 @@ details .stack { margin-top: .65rem; }
 .sign-copy h1 { font-size: clamp(2.1rem, 4.2vw, 3.5rem); line-height: 1.1; margin-block: 0 .75rem; }
 .sign-copy > p { color: var(--muted); line-height: 1.6; margin-block: 0 1.4rem; }
 .sign-copy > .inline-error { color: #842a21; }
+.sign-backlog-context { margin-block-end: 1rem; padding: .75rem .9rem; background: var(--soft); border: 1px solid var(--line); border-radius: var(--panel-radius); }
+.sign-backlog-context h2 { font-size: 1rem; }
+.sign-backlog-context ul { display: flex; flex-wrap: wrap; gap: .35rem .75rem; margin: .35rem 0 0; padding: 0; list-style: none; color: var(--muted); font-size: .9rem; }
 .sign-demo { display: inline-flex; align-items: center; margin-block-end: .8rem; }
 .sign-form { gap: .95rem; }
 .sign-form > .button { width: 100%; min-height: 3rem; }
