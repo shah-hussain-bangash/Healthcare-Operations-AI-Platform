@@ -157,7 +157,7 @@ export async function buildServer(env = process.env) {
     return user
   }
 
-  async function startOidc(res) {
+  async function startOidc(req, res) {
     const token = randomToken()
     const state = oidc.randomState()
     const nonce = oidc.randomNonce()
@@ -168,6 +168,7 @@ export async function buildServer(env = process.env) {
     })
     db.prepare('INSERT INTO oidc_flows VALUES(?,?,?,?,?)').run(digest(token), state, verifier, nonce, Date.now() + FLOW_TTL)
     res.setHeader('Set-Cookie', cookie(flowName, token, FLOW_TTL / 1000))
+    if (req.headers.accept === 'application/json') return reply(res, 200, { authorizationUrl: url.href })
     redirect(res, url)
   }
 
@@ -217,7 +218,7 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, { status: 'ok' })
       }
       if (req.method === 'GET' && route === '/api/session') return reply(res, 200, { user: getUser(req), demo, handoverAvailable: Boolean(handover) })
-      if (!demo && req.method === 'POST' && route === '/auth/start') return await startOidc(res)
+      if (!demo && req.method === 'POST' && route === '/auth/start') return await startOidc(req, res)
       if (!demo && req.method === 'GET' && route === '/auth/callback') return await finishOidc(req, res, url)
       if (demo && req.method === 'POST' && route === '/auth/demo') {
         const { role, facility } = await body(req)

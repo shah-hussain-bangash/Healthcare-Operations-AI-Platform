@@ -189,8 +189,17 @@ function signIn() {
       </aside>
     </div>`
   const demoForm = document.querySelector('#demo-form')
-  document.querySelector('#organization-signin')?.addEventListener('submit', () => {
-    sessionStorage.setItem('careops-backlog-return', appointmentBacklogReturn(location.hash))
+  document.querySelector('#organization-signin')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    commit(form, async () => {
+      const response = await fetch('/auth/start', { method: 'POST', headers: { Accept: 'application/json' } })
+      if (!response.ok) throw new Error('signInFailed')
+      const { authorizationUrl } = await response.json()
+      if (!form.isConnected) return
+      sessionStorage.setItem('careops-backlog-return', appointmentBacklogReturn(location.hash))
+      location.assign(authorizationUrl)
+    })
   })
   demoForm?.addEventListener('change', event => {
     if (event.target.name !== 'audience') return

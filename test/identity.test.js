@@ -149,11 +149,12 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   const server = await buildServer(env)
   let base = 'http://127.0.0.1:' + await listen(server, t)
 
-  async function begin(code, subject, brokenSignature = false) {
-    const start = await fetch(base + '/auth/start', { method: 'POST', headers: { Origin: appOrigin }, redirect: 'manual' })
-    assert.equal(start.status, 303)
+  async function begin(code, subject, brokenSignature = false, accept = 'text/html') {
+    const start = await fetch(base + '/auth/start', { method: 'POST', headers: { Origin: appOrigin, Accept: accept }, redirect: 'manual' })
+    const expectsJson = accept === 'application/json'
+    assert.equal(start.status, expectsJson ? 200 : 303)
     assert.match(start.headers.get('set-cookie'), /^__Host-health_oidc=.*HttpOnly; SameSite=Lax; Max-Age=300; Secure/)
-    const target = new URL(start.headers.get('location'))
+    const target = new URL(expectsJson ? (await start.json()).authorizationUrl : start.headers.get('location'))
     assert.equal(target.origin, issuer)
     assert.equal(target.searchParams.get('code_challenge_method'), 'S256')
     const state = target.searchParams.get('state')
@@ -174,7 +175,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   assert.equal((await invalidSignature()).headers.get('location'), '/signin?signin=failed')
   const unknown = await begin('unknown-user', 'unprovisioned-subject')
   assert.equal((await unknown()).headers.get('location'), '/signin?signin=access')
-  const finish = await begin('success', 'staff-subject')
+  const finish = await begin('success', 'staff-subject', false, 'application/json')
   const completed = await finish()
   assert.equal(completed.headers.get('location'), '/')
   const session = completed.headers.getSetCookie().find(value => value.startsWith('__Host-health_session='))
