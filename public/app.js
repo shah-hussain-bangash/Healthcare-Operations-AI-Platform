@@ -692,8 +692,14 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     const display = number(value)
     if (!value) return display
     const href = queueHash({ service, attention, sort: 'oldest', ownership: settings.ownership })
-    return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service))} · ${display} ${t(label)}">${display}</a>`
+    return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service || 'allServices'))} · ${display} ${t(label)}">${display}</a>`
   }
+  const serviceRecord = (service, [pending, overdue, pendingBookings, overdueBookings]) => [
+    escape(t(service || 'allServices')), count(service, 'appointment', pending, 'appointmentReferralsAwaitingReply'),
+    count(service, 'appointment-overdue', overdue, 'appointmentReferralsOverdue'),
+    number(pendingBookings), number(overdueBookings)
+  ]
+  const records = rows.length ? [serviceRecord('', totals), ...rows.map(row => serviceRecord(row.service, values(row)))] : []
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title" data-appointment-report-scope="${scope}">
     <div class="card-head">
       <div><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3>
@@ -715,11 +721,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       </div>
     </div>
     ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue',
-      'bookingsAwaitingReply', 'overdueBookings'], rows.map(row => [
-      escape(t(row.service)), count(row.service, 'appointment', row.pending, 'appointmentReferralsAwaitingReply'),
-      count(row.service, 'appointment-overdue', row.overdue, 'appointmentReferralsOverdue'),
-      number(row.pendingBookings), number(row.overdueBookings)
-    ]), 0, settings.empty)}
+      'bookingsAwaitingReply', 'overdueBookings'], records, 0, settings.empty)}
   </section>`
 }
 

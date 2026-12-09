@@ -404,14 +404,19 @@ async function journey(lang, width, height) {
   await click(unassignedScope)
   await visible(unassignedScope + '[aria-current=page]')
   const unassignedQueue = `${serviceSummary} ${appointmentServiceLayout} a[href="#queue?service=cardiology&ownership=unassigned&attention=appointment&sort=oldest"]`
+  const allUnassignedQueue = `${serviceSummary} ${appointmentServiceLayout} a[href="#queue?ownership=unassigned&attention=appointment&sort=oldest"]`
   await visible(unassignedQueue)
+  await visible(allUnassignedQueue)
+  assert.equal(await page(`${query(allUnassignedQueue)}.textContent`),
+    await page("new Intl.NumberFormat(document.documentElement.lang).format(1)"))
   assert.equal(await page(`${query(exportAppointmentCsv)}.download`), 'careops-appointment-questions-unassigned.csv')
   const unassignedCsv = await page(`decodeURIComponent(${query(exportAppointmentCsv)}.href.split(',')[1])`)
   assert.ok(unassignedCsv.includes(',unassigned,,1,0,2,0'))
   assert.ok(unassignedCsv.includes(',unassigned_service,cardiology,1,0,2,0'))
-  await click(unassignedQueue)
+  await click(allUnassignedQueue)
   await visible(`${appointmentLayout} [data-claim-referral="${referral}"]`)
   assert.equal(await page("document.querySelector('#queue-filters [name=ownership]').value"), 'unassigned')
+  assert.equal(await page("document.querySelector('#queue-filters [name=service]').value"), '')
   await page('history.back()')
   await visible(unassignedScope + '[aria-current=page]')
   assert.equal(await page('location.hash'), '#overview?replyDays=90&appointmentScope=unassigned')
