@@ -526,6 +526,7 @@ async function journey(lang, width, height) {
     new Intl.NumberFormat(document.documentElement.lang).format(1) && !document.querySelector('#dialog').open`)
   const remainingConfirmation = lang === 'ar' ? 'موعد واحد' : 'One booking on this referral still needs a reply.'
   await wait(`document.querySelector('#notice.visible')?.textContent.includes(${quote(remainingConfirmation)})`)
+  assert.ok(await page(`document.activeElement.matches(${quote(appointmentReply)})`))
   await openDialog(appointmentReply, `#message-form [data-message-appointment="${newAppointment}"]`)
   await visible(secondDeadline)
   assert.equal(await page(`document.querySelector(${quote(secondQuestion)}).textContent`), newBookingQuestion)
@@ -832,11 +833,46 @@ async function journey(lang, width, height) {
   }
 }
 
+async function replyQueuePagination() {
+  await start('en', 1440, 1000)
+  await signIn('patient')
+  const fixturePrefix = await page(`(async () => {
+    const post = async (url, payload) => {
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload) })
+      if (response.status !== 201) throw new Error('Synthetic reply queue setup failed: ' + response.status)
+    }
+    const prefix = crypto.randomUUID().slice(0, 8)
+    for (let index = 0; index < 14; index++) {
+      const id = prefix + crypto.randomUUID().slice(8)
+      await post('/api/referrals', { id, service: 'cardiology', reason: 'Synthetic pagination referral' })
+      await post('/api/referrals/' + id + '/messages', { id: crypto.randomUUID(), text: 'Synthetic pagination question' })
+    }
+    return prefix
+  })()`)
+  await signOut()
+  await signIn('reviewer')
+  const queue = 'queue?q=' + fixturePrefix + '&service=cardiology&attention=reply&sort=oldest'
+  const queueReply = '.referrals-table [data-referral-messages]'
+  await go(queue + '&page=2', '#view[aria-busy=false] ' + queueReply)
+  const waitForPage = (hash, count) => wait(`location.hash === ${quote('#' + hash)} &&
+    document.querySelector('#view[aria-busy=false]') && !document.querySelector('#dialog').open &&
+    document.querySelectorAll(${quote(queueReply)}).length === ${count} && document.activeElement.id === 'main'`)
+  for (const [hash, count] of [[queue + '&page=2', 1], [queue, 12]]) {
+    await openDialog(queueReply, '#message-form')
+    await fill('#message-form textarea', 'Synthetic pagination reply')
+    await submit('#message-form')
+    await waitForPage(hash, count)
+  }
+  await checkpoint('reply-queue-pagination')
+}
+
 try {
   await command('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Dubai' })
   const scenarios = [['en', 1440, 1000], ['ar', 390, 844], ['ar', 1440, 1000], ['en', 390, 844]]
   if (mode === 'walkthrough') await journey('en', 1440, 900)
   else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
+  if (mode === 'journey') await replyQueuePagination()
 } finally {
   socket.close()
 }

@@ -939,10 +939,25 @@ async function conversationsView() {
 }
 
 async function queueView() {
+  const frame = renderId
+  const hash = location.hash
   const filters = currentQueueFilters()
-  const selection = new URLSearchParams(location.hash.split('?')[1]).get('referral')
+  const selection = new URLSearchParams(hash.split('?')[1]).get('referral')
   const selected = operationsStaff() && /^[a-f0-9-]{36}$/.test(selection ?? '') ? selection : null
-  const { rows, hasNext, responseHours } = await request('/api/referrals?' + new URLSearchParams(filters))
+  const loadPage = () => request('/api/referrals?' + new URLSearchParams(filters))
+  let result = await loadPage()
+  if (!result.rows.length && filters.page > 1) {
+    filters.page -= 1
+    result = await loadPage()
+    if (!result.rows.length && filters.page > 1) {
+      filters.page = 1
+      result = await loadPage()
+    }
+    if (frame === renderId && hash === location.hash) {
+      history.replaceState(null, '', '#' + queueHash({ ...filters, referral: selected }))
+    }
+  }
+  const { rows, hasNext, responseHours } = result
   const overdueIntro = filters.ownership === 'mine' ? 'myOverdueReplyQueueIntro' : 'overdueReplyQueueIntro'
   const replyIntro = t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
@@ -1752,9 +1767,14 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
           const filters = currentQueueFilters()
           if (fromReplyQueue) {
             dialog.close()
-            history.replaceState(null, '', '#' + queueHash({ ...filters, page: 1 }))
+            history.replaceState(null, '', '#' + queueHash(filters))
             await render()
-            if (renderId === frame + 1) document.querySelector('#main')?.focus()
+            if (renderId === frame + 1) {
+              const controls = document.querySelectorAll(`.queue-results [data-referral-messages="${CSS.escape(id)}"]`)
+              const reply = [...controls].find(control => control.checkVisibility())
+              const target = reply ?? document.querySelector('#main')
+              target?.focus()
+            }
           } else await openMessages(id, 1, appointment)
         }
         const remaining = sent.pendingBookingCount
