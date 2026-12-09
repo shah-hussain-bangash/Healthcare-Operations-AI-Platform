@@ -49,7 +49,7 @@ export function inbox(db, user, query) {
   allow(user, 'patient')
   const page = Number(query.get('page') ?? 1)
   const filter = query.get('filter') || 'all'
-  if (!['all', 'unread', 'appointment'].includes(filter) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
+  if (!['all', 'unread', 'appointment', 'appointment-unread'].includes(filter) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
   const settings = preferences(db, user)
@@ -58,14 +58,17 @@ export function inbox(db, user, query) {
       COUNT(CASE WHEN ${hasBookingReply} THEN 1 END) AS unreadAppointmentReplies,
       MAX(CASE WHEN ${hasBookingReply} THEN auditId END) AS appointmentRepliesThrough
     FROM inbox ${bookingReplyJoins} WHERE hasRead=0`).get(...scope)
-  const where = filter === 'unread' ? 'WHERE hasRead=0'
-    : filter === 'appointment' ? 'WHERE ' + hasBookingReply : ''
+  const bookingFilter = filter === 'appointment' || filter === 'appointment-unread'
+  const conditions = []
+  if (bookingFilter) conditions.push(hasBookingReply)
+  if (filter === 'unread' || filter === 'appointment-unread') conditions.push('hasRead=0')
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
   const rows = db.prepare(activity + `SELECT inbox.id,inbox.referral,inbox.service,kind,inbox.created,inbox.starts,hasRead,
       context.appointment,context.message,slot.starts AS appointmentStarts
     FROM inbox ${bookingReplyJoins}
     ${where}
     ORDER BY (inbox.starts IS NULL),inbox.starts ASC,inbox.created DESC,
-      ${filter === 'appointment' ? 'inbox.auditId DESC,' : ''}inbox.id DESC LIMIT 13 OFFSET ?`)
+      ${bookingFilter ? 'inbox.auditId DESC,' : ''}inbox.id DESC LIMIT 13 OFFSET ?`)
     .all(...scope, (page - 1) * 12)
   const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, ...row }) =>
     appointmentStarts ? { ...row, bookingReply: { appointment, message, starts: appointmentStarts } } : row)

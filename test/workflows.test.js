@@ -1014,6 +1014,15 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(newest.unreadAppointmentReplies, 21)
   assert.equal(older.unreadAppointmentReplies, 21)
   assert.ok(newest.unread > newest.unreadAppointmentReplies)
+  const unreadAppointmentInbox = '/api/inbox?filter=appointment-unread'
+  assert.deepEqual((await call(unreadAppointmentInbox, harborPatient)).json.rows, [])
+  const unreadPage = (await call(unreadAppointmentInbox, patient)).json
+  const unreadOlder = (await call(unreadAppointmentInbox + '&page=2', patient)).json
+  const unreadRows = [...unreadPage.rows, ...unreadOlder.rows]
+  assert.equal(unreadPage.hasNext, true)
+  assert.equal(unreadOlder.hasNext, false)
+  assert.deepEqual(unreadRows.map(row => row.id), rows.filter(row => !row.hasRead).map(row => row.id))
+
   const readAllReplies = { action: 'read_appointment_replies', through: newest.appointmentRepliesThrough }
   await post('/api/inbox', reviewer, readAllReplies, 403)
   await post('/api/inbox', patient, { ...readAllReplies, through: 0 }, 400)
@@ -1025,6 +1034,11 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post('/api/inbox', patient, readAllReplies)
   const afterBulkRead = (await call(appointmentInbox, patient)).json
   assert.equal(afterBulkRead.unreadAppointmentReplies, 1)
+  const remainingNotices = (await call(unreadAppointmentInbox, patient)).json.rows
+  assert.equal(remainingNotices.length, 1)
+  assert.equal(remainingNotices[0].id, 'audit:' + afterBulkRead.appointmentRepliesThrough)
+  assert.equal(remainingNotices[0].bookingReply.appointment, move.id)
+
   assert.equal(afterBulkRead.unread, newest.unread - newest.unreadAppointmentReplies + 2)
   assert.ok(afterBulkRead.appointmentRepliesThrough > newest.appointmentRepliesThrough)
   assert.equal((await bookingSummary(move.id)).unreadReplies, 1)

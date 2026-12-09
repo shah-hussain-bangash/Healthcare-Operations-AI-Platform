@@ -6,7 +6,11 @@ const filters = [
   ['unread', 'unreadLabel'],
   ['appointment', 'appointmentRepliesFilter']
 ]
-const filterEmpty = { unread: 'noUnreadUpdates', appointment: 'noAppointmentReplies' }
+const filterEmpty = {
+  unread: 'noUnreadUpdates',
+  appointment: 'noAppointmentReplies',
+  'appointment-unread': 'noUnreadAppointmentReplies'
+}
 const kinds = {
   information_requested: ['inboxInformation', '…', 'attention'],
   referral_approved: ['inboxApproved', '✓', 'complete'],
@@ -30,7 +34,7 @@ function inboxState(hash) {
   const filter = query.get('filter')
   const page = Number(query.get('page') ?? 1)
   return {
-    filter: filters.some(([key]) => key === filter) ? filter : 'all',
+    filter: filter === 'appointment-unread' || filters.some(([key]) => key === filter) ? filter : 'all',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
@@ -71,7 +75,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       <div class="card-head"><div><h2>${t('latestUpdates')}</h2>
         <p class="muted">${data ? unreadText(data.unread) : t('updatesUnavailable')}</p></div>
         <div class="inbox-filters">
-          <a href="${inboxURL('appointment')}" class="button secondary"${unread ? ` aria-label="${appointmentReplyLabel(unread)}"` : ''}>
+          <a href="${inboxURL(unread ? 'appointment-unread' : 'appointment')}" class="button secondary"${unread ? ` aria-label="${appointmentReplyLabel(unread)}"` : ''}>
             ${t('appointmentRepliesFilter')}${unread ? ' ' + appointmentReplyBadge(unread) : ''}</a>
           <a href="${inboxURL()}" class="button secondary">${t('openInbox')}</a>
         </div>
@@ -83,7 +87,9 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
   async function view() {
     const { filter, page } = inboxState(location.hash)
     const data = await request('/api/inbox?' + new URLSearchParams({ page, filter }))
-    const bookingFilter = filter === 'appointment'
+    const unreadBookingsOnly = filter === 'appointment-unread'
+    const bookingFilter = filter === 'appointment' || unreadBookingsOnly
+    const category = bookingFilter ? 'appointment' : filter
     return `<p class="page-intro">${t('inboxIntro')}</p>
       <section class="card inbox-panel"><div class="card-head inbox-header">
         <div><h2>${t('latestUpdates')}</h2><p class="muted">${unreadText(data.unread)}</p></div>
@@ -93,14 +99,18 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       </div>
       <div class="inbox-toolbar">
         <div class="inbox-filters" role="group" aria-label="${t('inboxFilter')}">
-          ${filters.map(([key, label]) => `<button type="button" class="button secondary" aria-pressed="${filter === key}"
+          ${filters.map(([key, label]) => `<button type="button" class="button secondary" aria-pressed="${category === key}"
             data-inbox-action="filter" data-value="${key}"${key === 'appointment' && data.unreadAppointmentReplies
               ? ` aria-label="${appointmentReplyLabel(data.unreadAppointmentReplies)}"` : ''}>
             ${t(label)}${key === 'appointment' && data.unreadAppointmentReplies
               ? ' ' + appointmentReplyBadge(data.unreadAppointmentReplies) : ''}</button>`).join('')}
         </div>
-        <button type="button" aria-pressed="${data.appointmentReminders}" class="button secondary"
-          data-inbox-action="settings" data-value="${!data.appointmentReminders}">${t('appointmentReminders')}</button>
+        <div class="inbox-filters">
+          ${bookingFilter ? `<button type="button" aria-pressed="${unreadBookingsOnly}" class="button secondary"
+            data-inbox-action="filter" data-booking-unread-toggle data-value="${unreadBookingsOnly ? 'appointment' : 'appointment-unread'}">${t('unreadAppointmentRepliesOnly')}</button>` : ''}
+          <button type="button" aria-pressed="${data.appointmentReminders}" class="button secondary"
+            data-inbox-action="settings" data-value="${!data.appointmentReminders}">${t('appointmentReminders')}</button>
+        </div>
       </div>
       ${rows(data.rows, { filter })}
       ${page > 1 || data.hasNext ? `<div class="pager">
@@ -147,8 +157,9 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         history.replaceState(null, '', inboxURL(filter))
       }
       await render()
-      const focus = ['filter', 'read-appointment-replies'].includes(inboxAction)
-        ? '[data-inbox-action=filter][aria-pressed=true]' : '#main'
+      const focus = control.hasAttribute('data-booking-unread-toggle') ? '[data-booking-unread-toggle]'
+        : ['filter', 'read-appointment-replies'].includes(inboxAction)
+          ? '[data-inbox-action=filter][aria-pressed=true]:not([data-booking-unread-toggle])' : '#main'
       document.querySelector(focus)?.focus()
     } finally {
       control.disabled = false
