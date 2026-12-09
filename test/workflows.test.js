@@ -971,6 +971,12 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(bookingDeadlines.get(appointment.id).waitingSince, overdueBooking.waitingSince)
   assert.equal(bookingDeadlines.get(appointment.id).replyDueAt, overdueBooking.replyDueAt)
   assert.equal(bookingDeadlines.get(appointment.id).replyOverdue, true)
+  assert.deepEqual(bookingDeadlines.get(appointment.id).question, {
+    id: question.id, text: question.text, created: earlierQuestion
+  })
+  assert.equal(bookingDeadlines.get(move.id).question.id, secondQuestion.id)
+  assert.equal(bookingDeadlines.get(move.id).question.text, secondQuestion.text)
+
   assert.equal(bookingDeadlines.get(move.id).replyOverdue, false)
   assert.equal(bookingDeadlines.get(move.id).replyDueAt,
     new Date(Date.parse(bookingDeadlines.get(move.id).waitingSince) + 2 * 3600_000).toISOString())
@@ -1072,9 +1078,17 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post('/api/inbox', patient, { action: 'read', id: rescheduledNotice.id })
   assert.equal((await bookingSummary(move.id)).unreadReplies, undefined)
   assert.equal((await bookingSummary(appointment.id)).unreadReplies, 1)
+  const olderQuestion = { id: randomUUID(), text: 'Original booking follow-up', appointment: appointment.id }
+  await post(messages, patient, olderQuestion, 201)
   for (let index = 0; index < 20; index++) {
     await post(messages, reviewer, { id: randomUUID(), text: 'Later booking message ' + index, appointment: move.id }, 201)
   }
+  const staffPreview = (await call(messages, reviewer)).json
+  assert.ok(staffPreview.rows.every(row => row.id !== olderQuestion.id))
+  assert.deepEqual(staffPreview.pendingAppointments.map(booking => [booking.id, booking.question.id, booking.question.text]),
+    [[appointment.id, olderQuestion.id, olderQuestion.text]])
+  assert.equal((await call(messages, patient)).json.pendingAppointments, undefined)
+
   const olderReply = (await call(target, patient)).json
   assert.equal(olderReply.page, 2)
   assert.equal(olderReply.rows[0].id, rescheduledNotice.bookingReply.message)

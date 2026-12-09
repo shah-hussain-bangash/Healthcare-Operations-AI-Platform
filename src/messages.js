@@ -43,6 +43,7 @@ export function messageList(db, user, id, query, responseHours) {
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(referral.patient, ...scope)?.sender
     const pendingAppointments = !selected && page === 1 && user.role !== 'patient'
       ? db.prepare(`SELECT a.id,s.starts,a.status,
+          latest_question.id AS questionId,latest_question.text AS questionText,latest_question.created AS questionCreated,
           (SELECT MIN(m.created) ${pendingBookingMessages} AND context.appointment=a.id) AS waitingSince
           FROM appointments a
           JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
@@ -50,7 +51,10 @@ export function messageList(db, user, id, query, responseHours) {
             SELECT m.rowid ${pendingBookingMessages} AND context.appointment=a.id
             ORDER BY m.created DESC,m.rowid DESC LIMIT 1)
           WHERE r.id=? ORDER BY latest_question.created DESC,latest_question.rowid DESC`).all(id)
-        .map(row => ({ ...row, ...replyDeadline(row.waitingSince, responseHours) }))
+        .map(({ questionId, questionText, questionCreated, ...row }) => ({
+          ...row, ...replyDeadline(row.waitingSince, responseHours),
+          question: { id: questionId, text: questionText, created: questionCreated }
+        }))
       : []
     const latestBooking = pendingAppointments[0]
     audit(db, user, 'referral_messages_viewed', id)

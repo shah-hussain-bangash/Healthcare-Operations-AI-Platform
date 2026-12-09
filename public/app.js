@@ -1497,11 +1497,17 @@ function messageAppointment(appointment) {
   </p>`
 }
 
-function bookingReplyDeadline(booking) {
+function bookingReplyDetails(booking) {
   if (!booking?.replyDueAt) return ''
+  const { question } = booking
   return `<p class="muted" data-booking-reply-deadline="${escape(booking.id)}">
     ${t('replyDeadline')} · <time datetime="${escape(booking.replyDueAt)}">${date(booking.replyDueAt)}</time>
-    ${booking.replyOverdue ? `<span class="escalation-tag">${t('overdueReplyBadge')}</span>` : ''}</p>`
+    ${booking.replyOverdue ? `<span class="escalation-tag">${t('overdueReplyBadge')}</span>` : ''}</p>
+    <div class="booking-reply-question" data-booking-question="${escape(booking.id)}">
+      <div class="message-meta"><strong>${t('latestUnansweredBookingMessage')}</strong>
+        <time datetime="${escape(question.created)}">${date(question.created)}</time></div>
+      <blockquote class="entered" dir="auto">${escape(question.text)}</blockquote>
+    </div>`
 }
 
 async function openMessages(id, page = 1, appointment, focusMessage) {
@@ -1556,8 +1562,8 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
         <select name="replyAppointment" required>
           ${option('', t('chooseReplyAppointment'), '')}
           ${replyBookings.map(booking => option(booking.id, `${date(booking.starts)} · ${t(booking.status)}${booking.replyOverdue ? ' · ' + t('overdueReplyBadge') : ''}`)).join('')}
-        </select></label><div data-selected-booking-deadline aria-live="polite"></div>`
-        : context ? messageAppointment(context) + bookingReplyDeadline(replyBookings[0]) : ''}
+        </select></label><div data-selected-booking-details aria-live="polite"></div>`
+        : context ? messageAppointment(context) + bookingReplyDetails(replyBookings[0]) : ''}
       <label>${t('messageText')}<textarea name="text" required maxlength="1500" rows="4" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('sendMessage')}</button>
     </form>` : ''}
@@ -1567,7 +1573,7 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
   const bookingPicker = dialog.querySelector('select[name=replyAppointment]')
   bookingPicker?.addEventListener('change', () => {
     const selected = replyBookings.find(booking => booking.id === bookingPicker.value)
-    dialog.querySelector('[data-selected-booking-deadline]').innerHTML = bookingReplyDeadline(selected)
+    dialog.querySelector('[data-selected-booking-details]').innerHTML = bookingReplyDetails(selected)
   })
   const messageId = crypto.randomUUID()
   dialog.querySelector('#message-form')?.addEventListener('submit', event => {

@@ -316,7 +316,8 @@ async function journey(lang, width, height) {
   await visible(newBookingMessage)
   await openDialog(newBookingMessage, '#message-form [data-message-appointment]')
   const newAppointment = await page("document.querySelector('#message-form [data-message-appointment]').dataset.messageAppointment")
-  await fill('#message-form textarea', lang === 'ar' ? 'هل تغيّر المدخل؟' : 'Did the entrance change for the new booking?')
+  const newBookingQuestion = lang === 'ar' ? 'هل تغيّر المدخل؟' : 'Did the entrance change for the new booking?'
+  await fill('#message-form textarea', newBookingQuestion)
   await submit('#message-form')
   await visible(`.message-list [data-message-appointment="${newAppointment}"]`)
   await close()
@@ -366,9 +367,13 @@ async function journey(lang, width, height) {
   await fill(replyAppointment, newAppointment)
   await page(`document.querySelector(${quote(replyAppointment)}).dispatchEvent(new Event('change', { bubbles: true }))`)
   await visible(secondDeadline)
+  const firstQuestion = `[data-booking-question="${appointmentId}"] blockquote`
+  const secondQuestion = `[data-booking-question="${newAppointment}"] blockquote`
+  assert.equal(await page(`document.querySelector(${quote(secondQuestion)}).textContent`), newBookingQuestion)
   await fill(replyAppointment, appointmentId)
   await page(`document.querySelector(${quote(replyAppointment)}).dispatchEvent(new Event('change', { bubbles: true }))`)
   await visible(firstDeadline)
+  assert.equal(await page(`document.querySelector(${quote(firstQuestion)}).textContent`), appointmentQuestion)
   await fill('#message-form textarea', message)
   await submit('#message-form')
   const pendingBookings = `${appointmentLayout} [data-pending-bookings]`
@@ -376,6 +381,7 @@ async function journey(lang, width, height) {
     new Intl.NumberFormat(document.documentElement.lang).format(1) && !document.querySelector('#dialog').open`)
   await openDialog(appointmentReply, `#message-form [data-message-appointment="${newAppointment}"]`)
   await visible(secondDeadline)
+  assert.equal(await page(`document.querySelector(${quote(secondQuestion)}).textContent`), newBookingQuestion)
   await fill('#message-form textarea', lang === 'ar' ? 'المدخل الجديد بجانب الاستقبال.' : 'The new entrance is beside reception.')
   await submit('#message-form')
   await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&
