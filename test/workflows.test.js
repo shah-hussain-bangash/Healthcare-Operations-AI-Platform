@@ -1018,8 +1018,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(messages, patient, reply, 403)
   await post(messages, reviewer, { ...reply, appointment: undefined }, 400)
   assert.equal((await post(messages, reviewer, { ...reply, question: secondQuestion.id }, 409)).json.error, 'message_thread_changed')
-  await post(messages, reviewer, reply, 201)
-  await post(messages, reviewer, reply, 201)
+  const firstReplyResult = { id: reply.id, pendingBookingCount: 1 }
+  assert.deepEqual((await post(messages, reviewer, reply, 201)).json, firstReplyResult)
+  assert.deepEqual((await post(messages, reviewer, reply, 201)).json, firstReplyResult)
   assert.equal((await post(messages, reviewer, { ...reply, question: undefined }, 409)).json.error, 'message_conflict')
   const bookingThread = (await call(messages + selected, patient)).json
   assert.deepEqual(bookingThread.rows.map(row => row.id), [reply.id, question.id])
@@ -1082,7 +1083,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const remaining = (await call(messages, reviewer)).json.pendingAppointments
   assert.deepEqual(remaining.map(row => row.id), [move.id])
   assert.equal(remaining[0].replyDueAt, bookingDeadlines.get(move.id).replyDueAt)
-  await post(messages, reviewer, { id: randomUUID(), text: 'Check in at the new desk.', appointment: move.id, inReplyTo: generalAnswer.id }, 201)
+  const finalReply = { id: randomUUID(), text: 'Check in at the new desk.', appointment: move.id,
+    inReplyTo: generalAnswer.id, question: remaining[0].question.id }
+  assert.deepEqual((await post(messages, reviewer, finalReply, 201)).json, { id: finalReply.id, pendingBookingCount: 0 })
+  assert.deepEqual((await post(messages, reviewer, reply, 201)).json, { id: reply.id, pendingBookingCount: 0 })
   assert.equal((await operations(reviewer)).appointmentQuestions, 0)
   assert.deepEqual((await operations(reviewer)).appointmentQuestionsByService, [])
 

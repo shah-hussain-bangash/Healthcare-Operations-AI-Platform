@@ -524,6 +524,8 @@ async function journey(lang, width, height) {
   const pendingBookings = `${appointmentLayout} [data-pending-bookings]`
   await wait(`document.querySelector(${quote(pendingBookings)})?.textContent ===
     new Intl.NumberFormat(document.documentElement.lang).format(1) && !document.querySelector('#dialog').open`)
+  const remainingConfirmation = lang === 'ar' ? 'موعد واحد' : 'One booking on this referral still needs a reply.'
+  await wait(`document.querySelector('#notice.visible')?.textContent.includes(${quote(remainingConfirmation)})`)
   await openDialog(appointmentReply, `#message-form [data-message-appointment="${newAppointment}"]`)
   await visible(secondDeadline)
   assert.equal(await page(`document.querySelector(${quote(secondQuestion)}).textContent`), newBookingQuestion)
@@ -531,6 +533,8 @@ async function journey(lang, width, height) {
   await submit('#message-form')
   await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&
     !document.querySelector(${quote(appointmentReply)}) && !document.querySelector('#dialog').open`)
+  const completeConfirmation = lang === 'ar' ? 'تمت الإجابة عن جميع أسئلة المواعيد' : 'All booking questions on this referral have been answered.'
+  await wait(`document.querySelector('#notice.visible')?.textContent.includes(${quote(completeConfirmation)})`)
   await signOut()
 
   await signIn('patient')

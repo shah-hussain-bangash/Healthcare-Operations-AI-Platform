@@ -96,6 +96,12 @@ export function sendMessage(db, user, referral, input) {
   return transaction(db, () => {
     findReferral(db, user, referral)
     if (appointment !== undefined) findReferralAppointment(db, user, appointment, referral)
+    const result = () => ({
+      id: input.id,
+      ...(question !== undefined ? db.prepare(`SELECT (
+        SELECT COUNT(DISTINCT context.appointment) ${pendingBookingMessages}
+      ) AS pendingBookingCount FROM referrals r WHERE r.id=?`).get(referral) : {})
+    })
     const previous = db.prepare(`SELECT m.referral,m.author,m.text,context.appointment,context.reply_to_question FROM referral_messages m
       LEFT JOIN referral_message_appointments context ON context.message=m.id WHERE m.id=?`).get(input.id)
     if (previous) {
@@ -103,7 +109,7 @@ export function sendMessage(db, user, referral, input) {
           previous.appointment !== (appointment ?? null) || previous.reply_to_question !== (question ?? null)) {
         throw new HttpError(409, 'message_conflict')
       }
-      return { id: input.id }
+      return result()
     }
     if (inReplyTo !== undefined) {
       const latest = db.prepare(`SELECT id FROM referral_messages WHERE referral=?
@@ -124,6 +130,6 @@ export function sendMessage(db, user, referral, input) {
       db.prepare(`INSERT INTO referral_message_appointments(message,appointment,audit_event,reply_to_question) VALUES(?,?,?,?)`)
         .run(input.id, appointment, event, question ?? null)
     }
-    return { id: input.id }
+    return result()
   })
 }

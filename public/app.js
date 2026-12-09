@@ -1736,8 +1736,9 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
     const replyAppointment = chooseBooking ? data.get('replyAppointment') : context?.id
     const question = replyBookings.find(booking => booking.id === replyAppointment)?.question.id
     commit(form, async () => {
+      let sent
       try {
-        await request('/api/referrals/' + id + '/messages', {
+        sent = await request('/api/referrals/' + id + '/messages', {
           id: messageId, text, inReplyTo: replyTo, appointment: replyAppointment, question
         })
       } catch (error) {
@@ -1756,7 +1757,12 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
             if (renderId === frame + 1) document.querySelector('#main')?.focus()
           } else await openMessages(id, 1, appointment)
         }
-        notify(t('messageSent'))
+        const remaining = sent.pendingBookingCount
+        const confirmation = fromAppointmentQueue && Number.isInteger(remaining)
+          ? t(remaining === 0 ? 'bookingRepliesComplete' : remaining === 1 ? 'oneBookingReplyRemaining' : 'bookingRepliesRemaining')
+            .replace('{count}', number(remaining))
+          : t('messageSent')
+        notify(confirmation)
       } catch (error) {
         showError(error)
       }
