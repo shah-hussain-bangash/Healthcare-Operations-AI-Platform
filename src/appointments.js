@@ -43,21 +43,28 @@ export function listAppointments(db, user, query) {
   allow(user, ...staff, 'patient', 'auditor')
   const patient = user.role === 'patient'
   const filter = query.get('reply') ?? ''
-  if (!['', 'waiting', 'unread'].includes(filter)) throw new HttpError(400, 'invalid_filter')
-  if (filter) allow(user, 'patient')
+  const period = query.get('period') ?? ''
+  if (!['', 'waiting', 'unread'].includes(filter) || !['', 'upcoming', 'history'].includes(period)) {
+    throw new HttpError(400, 'invalid_filter')
+  }
+  if (filter || period) allow(user, 'patient')
   const offset = page(query)
   const time = Date.now()
+  const startsAfter = new Date(time).toISOString()
   const unread = patient ? appointmentUnreadQuery(user, time) : { sql: '', parameters: [] }
   const pending = `EXISTS (SELECT 1 ${pendingBookingMessages} AND context.appointment=a.id)`
+  const upcoming = "a.status='scheduled' AND s.starts>?"
   const rows = db.prepare(unread.sql + `SELECT a.id,a.referral,a.status,s.starts,s.service
     ${patient ? `,${pending} AS awaitingReply,u.unreadReplies,u.unreadThrough` : ''}
     FROM appointments a JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
     ${patient ? 'LEFT JOIN appointment_unread u ON u.appointment=a.id' : ''}
     WHERE s.facility=? ${patient ? 'AND r.patient=?' : ''}
     ${filter === 'waiting' ? 'AND ' + pending : filter === 'unread' ? 'AND u.unreadReplies>0' : ''}
-    ORDER BY CASE WHEN a.status='scheduled' AND s.starts>? THEN s.starts END ASC NULLS LAST,
+    ${period === 'upcoming' ? 'AND (' + upcoming + ')' : period === 'history' ? 'AND NOT (' + upcoming + ')' : ''}
+    ORDER BY CASE WHEN ${upcoming} THEN s.starts END ASC NULLS LAST,
       s.starts DESC, a.id LIMIT ? OFFSET ?`)
-    .all(...unread.parameters, user.facility, ...(patient ? [user.id] : []), new Date(time).toISOString(), pageSize + 1, offset)
+    .all(...unread.parameters, user.facility, ...(patient ? [user.id] : []), ...(period ? [startsAfter] : []),
+      startsAfter, pageSize + 1, offset)
   const list = result(rows)
   if (patient) {
     list.rows = list.rows.map(({ unreadReplies, unreadThrough, ...row }) =>

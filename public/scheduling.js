@@ -1,19 +1,24 @@
-const appointmentFilters = [['', 'allAppointments'], ['waiting', 'waitingForCareTeamReply'], ['unread', 'unreadReplies']]
+const appointmentFilters = [['', 'allAppointmentReplyStatuses'], ['waiting', 'waitingForCareTeamReply'], ['unread', 'unreadReplies']]
+const appointmentPeriods = [['', 'allAppointments'], ['upcoming', 'upcomingAppointmentList'], ['history', 'pastAppointmentList']]
+const periodEmpty = { upcoming: 'noUpcomingAppointments', history: 'noAppointmentHistory' }
 const appointmentEmpty = { waiting: 'noAppointmentsAwaitingReply', unread: 'noAppointmentsWithUnreadReplies' }
 
 function appointmentState() {
   const query = new URLSearchParams(location.hash.split('?')[1])
-  const filter = query.get('reply')
+  const reply = query.get('reply')
+  const period = query.get('period')
   const page = Number(query.get('page') ?? 1)
   return {
-    filter: appointmentFilters.some(([value]) => value === filter) ? filter : '',
+    reply: appointmentFilters.some(([value]) => value === reply) ? reply : '',
+    period: appointmentPeriods.some(([value]) => value === period) ? period : '',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
 
-function appointmentsURL(filter, page = 1) {
+function appointmentsURL({ reply, period, page = 1 }) {
   const query = new URLSearchParams()
-  if (filter) query.set('reply', filter)
+  if (reply) query.set('reply', reply)
+  if (period) query.set('period', period)
   if (page > 1) query.set('page', page)
   return '#appointments' + (query.size ? '?' + query : '')
 }
@@ -45,11 +50,11 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   }
 
   async function view(selected) {
-    const { filter: reply, page: appointmentPage } = patient() ? appointmentState() : { filter: '', page: pages.appointments }
+    const { reply, period, page: appointmentPage } = patient() ? appointmentState() : { reply: '', period: '', page: pages.appointments }
     const read = (kind, path, allowed = true) => allowed && selected === kind
       ? request(path + '?page=' + pages[kind]) : null
     const [appointments, slots, waitlist] = await Promise.all([
-      selected === 'appointments' ? request('/api/appointments?' + new URLSearchParams({ page: appointmentPage, reply })) : null,
+      selected === 'appointments' ? request('/api/appointments?' + new URLSearchParams({ page: appointmentPage, reply, period })) : null,
       read('slots', '/api/appointment-slots', staff()),
       read('waitlist', '/api/appointment-waitlist', staff() || patient())
     ])
@@ -75,13 +80,17 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         ${destinations.map(([target, kind, label]) => `<a href="#${target}"${selected === kind ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav>` : ''}
       ${appointments || slots || waitlist ? appointmentZone() : ''}
-      ${appointments && patient() ? `<nav class="queue-tabs" aria-label="${t('appointmentReplyFilter')}">
-        ${appointmentFilters.map(([filter, label]) => `<a href="${appointmentsURL(filter)}"
-          ${reply === filter ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+      ${appointments && patient() ? `<nav class="queue-tabs" aria-label="${t('appointmentPeriodFilter')}">
+        ${appointmentPeriods.map(([value, label]) => `<a href="${appointmentsURL({ reply, period: value })}" data-appointment-period="${value || 'all'}"
+          ${period === value ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+      </nav><nav class="queue-tabs" aria-label="${t('appointmentReplyFilter')}">
+        ${appointmentFilters.map(([value, label]) => `<a href="${appointmentsURL({ reply: value, period })}"
+          ${reply === value ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav>` : ''}
-      ${appointments ? section('appointmentHistory', rows, headings, 'appointments', appointments.hasNext,
+      ${appointments ? section(appointmentPeriods.find(([value]) => period && period === value)?.[1] ?? 'appointmentHistory',
+        rows, headings, 'appointments', appointments.hasNext,
         patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '',
-        appointmentPage, appointmentEmpty[reply]) : ''}
+        appointmentPage, appointmentEmpty[reply] ?? periodEmpty[period]) : ''}
       ${slots ? section(selected === 'slots' ? null : 'appointmentSlots', slots.rows.map(row => [
         t(row.service), date(row.starts), status(row.occupied ? 'slotOccupied' : row.is_open ? 'slotOpen' : 'slotClosed'),
         row.occupied ? '—' : action(row.is_open ? 'closeSlot' : 'openSlot', {
@@ -175,8 +184,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   async function handle(control) {
     const { scheduleAction, referral, previous, appointment, slot, schedulePage, step } = control.dataset
     if (schedulePage === 'appointments' && patient()) {
-      const { filter, page } = appointmentState()
-      location.hash = appointmentsURL(filter, page + Number(step))
+      const state = appointmentState()
+      location.hash = appointmentsURL({ ...state, page: state.page + Number(step) })
       return
     }
     if (schedulePage && Object.hasOwn(pages, schedulePage)) {

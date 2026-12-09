@@ -357,6 +357,23 @@ async function journey(lang, width, height) {
   await visible(waitingAppointments + '[aria-current="page"]')
   await visible(awaitingFirst)
   await visible(awaitingNew)
+  const upcomingPeriod = '[data-appointment-period=upcoming]'
+  const historyPeriod = '[data-appointment-period=history]'
+  const allPeriods = '[data-appointment-period=all]'
+  await click(upcomingPeriod)
+  await visible(upcomingPeriod + '[aria-current=page]')
+  assert.equal(await page('location.hash'), '#appointments?reply=waiting&period=upcoming')
+  await visible(awaitingNew)
+  assert.equal(await page(`Boolean(${query(awaitingFirst)})`), false)
+  await click(historyPeriod)
+  await visible(historyPeriod + '[aria-current=page]')
+  assert.equal(await page('location.hash'), '#appointments?reply=waiting&period=history')
+  await visible(awaitingFirst)
+  assert.equal(await page(`Boolean(${query(awaitingNew)})`), false)
+  await click(allPeriods)
+  await visible(allPeriods + '[aria-current=page]')
+  await visible(awaitingFirst)
+  await visible(awaitingNew)
   assert.ok(await page(`Array.from(document.querySelectorAll(${quote(bookingLayout + ' [data-referral-messages][data-appointment]')})).every(button => {
     const status = button.parentElement.querySelector('[data-appointment-awaiting-reply]')
     return status && !status.hidden

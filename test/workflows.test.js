@@ -859,6 +859,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await post(appointments, coordinator, appointment, 409)).json.error, 'waitlist_required')
   await post(appointments, patient, appointment)
   await post(appointments, patient, appointment)
+  assert.deepEqual((await call(appointments + '?period=upcoming', patient)).json.rows.map(row => row.id), [appointment.id])
+  assert.deepEqual((await call(appointments + '?period=history', patient)).json.rows, [])
+  await call(appointments + '?period=unknown', { ...patient, expected: 400 })
+  await call(appointments + '?period=upcoming', { ...reviewer, expected: 403 })
   const calendarPath = id => appointments + '/' + id + '/calendar'
   const calendar = await fetch(base + calendarPath(appointment.id), { headers: { Cookie: patient.cookie } })
   assert.equal(calendar.status, 200)
@@ -897,6 +901,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(slots, coordinator, { action: 'reopen', id: laterSlot })
   await post(appointments, patient, move)
   await post(appointments, patient, move)
+  assert.deepEqual((await call(appointments + '?period=upcoming', patient)).json.rows.map(row => row.id), [move.id])
+  assert.deepEqual((await call(appointments + '?period=history', patient)).json.rows.map(row => row.id), [appointment.id])
   await call(calendarPath(appointment.id), { ...patient, expected: 409 })
   const revisedCalendar = await fetch(base + calendarPath(move.id) + '?lang=ar', { headers: { Cookie: patient.cookie } })
   assert.equal(revisedCalendar.status, 200)
@@ -908,6 +914,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(appointments, patient, { action: 'cancel', referral: first, id: appointment.id }, 409)
   await post(appointments, other, { action: 'cancel', referral: first, id: move.id }, 404)
   await post(appointments, patient, { action: 'cancel', referral: first, id: move.id })
+  assert.deepEqual((await call(appointments + '?period=upcoming', patient)).json.rows, [])
+  assert.deepEqual(new Set((await call(appointments + '?period=history', patient)).json.rows.map(row => row.id)),
+    new Set([appointment.id, move.id]))
   await call(calendarPath(move.id), { ...patient, expected: 409 })
 
   await post(waitlist, patient, { action: 'join', referral: second })
@@ -1048,6 +1057,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const appointmentFilter = async (actor, filter) => (await call(appointments + '?reply=' + filter, actor)).json.rows
   const awaiting = await appointmentFilter(patient, 'waiting')
   assert.deepEqual(new Set(awaiting.map(row => row.id)), new Set([appointment.id, move.id]))
+  assert.deepEqual((await call(appointments + '?period=upcoming&reply=waiting', patient)).json.rows, [])
+  assert.deepEqual(new Set((await call(appointments + '?period=history&reply=waiting', patient)).json.rows.map(row => row.id)),
+    new Set([appointment.id, move.id]))
   assert.deepEqual(await appointmentFilter(patient, 'unread'), [])
   await call(appointments + '?reply=waiting', { ...reviewer, expected: 403 })
   await call(appointments + '?reply=unknown', { ...patient, expected: 400 })
