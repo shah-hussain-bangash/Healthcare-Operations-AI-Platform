@@ -1,3 +1,5 @@
+import { inboxReturnURL } from './inbox.js'
+
 const appointmentFilters = [['', 'allAppointmentReplyStatuses'], ['waiting', 'waitingForCareTeamReply'], ['unread', 'unreadReplies']]
 const appointmentPeriods = [['', 'allAppointments'], ['upcoming', 'upcomingAppointmentList'], ['history', 'pastAppointmentList']]
 const periodEmpty = { upcoming: 'noUpcomingAppointments', history: 'noAppointmentHistory' }
@@ -13,6 +15,7 @@ function appointmentState() {
     reply: appointmentFilters.some(([value]) => value === reply) ? reply : '',
     period: appointmentPeriods.some(([value]) => value === period) ? period : '',
     appointment: /^[a-f0-9-]{36}$/.test(appointment) ? appointment : '',
+    inbox: inboxReturnURL(query.get('returnTo')),
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
@@ -52,8 +55,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   }
 
   async function view(selected) {
-    const { appointment, reply, period, page: appointmentPage } = patient() ? appointmentState()
-      : { appointment: '', reply: '', period: '', page: pages.appointments }
+    const { appointment, inbox, reply, period, page: appointmentPage } = patient() ? appointmentState()
+      : { appointment: '', inbox: '', reply: '', period: '', page: pages.appointments }
     const appointmentQuery = new URLSearchParams(appointment ? { appointment } : { page: appointmentPage, reply, period })
     const read = (kind, path, allowed = true) => allowed && selected === kind
       ? request(path + '?page=' + pages[kind]) : null
@@ -96,7 +99,10 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       </nav>` : ''}
       ${appointments && appointment ? section(null, rows, headings, 'appointments', false,
         `<h2 id="selected-appointment-title" tabindex="-1">${t('appointmentDetails')}</h2>
-        <a class="button secondary" href="#appointments">${t('allAppointments')}</a>`, 1, 'appointmentUnavailable')
+        <div class="schedule-actions">
+          ${inbox ? `<a class="button secondary" href="${escape(inbox)}" data-return-inbox>${t('backToInbox')}</a>` : ''}
+          <a class="button secondary" href="#appointments">${t('allAppointments')}</a>
+        </div>`, 1, 'appointmentUnavailable')
         : appointments ? section(appointmentPeriods.find(([value]) => period && period === value)?.[1] ?? 'appointmentHistory',
         rows, headings, 'appointments', appointments.hasNext,
         patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '',

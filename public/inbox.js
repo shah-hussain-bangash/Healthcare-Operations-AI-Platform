@@ -39,6 +39,12 @@ function inboxState(hash) {
   }
 }
 
+export function inboxReturnURL(hash) {
+  if (hash !== '#inbox' && !hash?.startsWith('#inbox?')) return ''
+  const { filter, page } = inboxState(hash)
+  return inboxURL(filter, page)
+}
+
 export function patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages, notify }) {
   const unreadText = count => `${number(count)} ${t('unreadUpdates')}`
   const appointmentReplyLabel = count => `${t('appointmentRepliesFilter')} · ${number(count)} ${t('unreadLabel')}`
@@ -144,7 +150,10 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         }
         if (location.hash !== hash || !control.isConnected) return
         if (kind === 'appointment_reminder' && appointment) {
-          return go('appointments?' + new URLSearchParams({ appointment }))
+          const query = new URLSearchParams({ appointment })
+          const inbox = inboxReturnURL(hash)
+          if (inbox) query.set('returnTo', inbox)
+          return go('appointments?' + query)
         }
         if (appointmentEvents.has(kind)) return go('appointments')
         await render()
