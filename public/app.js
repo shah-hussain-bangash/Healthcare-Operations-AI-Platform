@@ -475,11 +475,13 @@ function timingMetrics(timing) {
 }
 
 function overviewHash(filters) {
-  const current = new URLSearchParams(location.hash.split('?')[1])
-  const currentScope = location.hash.split('?')[0] === '#overview' ? appointmentReportScope(current) : 'facility'
-  const appointmentScope = filters.appointmentScope ?? currentScope
+  const [route, query] = location.hash.split('?')
+  const current = new URLSearchParams(route === '#overview' ? query : '')
+  const appointmentScope = filters.appointmentScope ?? appointmentReportScope(current)
+  const appointmentStatus = filters.appointmentStatus ?? current.get('appointmentStatus')
   const params = new URLSearchParams(Object.entries({
-    ...filters, appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope
+    ...filters, appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope,
+    appointmentStatus: appointmentStatus === 'overdue' ? appointmentStatus : ''
   }).filter(([, value]) => value))
   return 'overview' + (params.size ? '?' + params : '')
 }
@@ -678,15 +680,18 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   const { appointmentQuestionsAsOf, responseHours } = operations
   const settings = appointmentScopes[scope]
   const overviewFilters = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1]))
-  const rows = operations[settings.rows]
+  const overdueOnly = overviewFilters.appointmentStatus === 'overdue'
+  const rows = overdueOnly ? operations[settings.rows].filter(row => row.overdue > 0) : operations[settings.rows]
   const snapshot = [appointmentQuestionsAsOf, responseHours]
+  const headings = ['appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue', 'bookingsAwaitingReply', 'overdueBookings']
+  const csvHeadings = ['referrals_awaiting_reply', 'overdue_referrals', 'bookings_awaiting_reply', 'overdue_bookings']
+  const visibleCounts = columns => overdueOnly ? [columns[1], columns[3]] : columns
   const values = row => [row.pending, row.overdue, row.pendingBookings, row.overdueBookings]
   const totals = rows.reduce((result, row) => values(row).map((value, index) => result[index] + value), [0, 0, 0, 0])
   const csv = [
-    ['as_of_utc', 'reply_target_hours', 'scope', 'service', 'referrals_awaiting_reply', 'overdue_referrals',
-      'bookings_awaiting_reply', 'overdue_bookings'],
-    [...snapshot, settings.csvTotal, '', ...totals],
-    ...rows.map(row => [...snapshot, settings.csvService, row.service, ...values(row)])
+    ['as_of_utc', 'reply_target_hours', 'scope', 'service', ...visibleCounts(csvHeadings)],
+    [...snapshot, settings.csvTotal, '', ...visibleCounts(totals)],
+    ...rows.map(row => [...snapshot, settings.csvService, row.service, ...visibleCounts(values(row))])
   ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
     const display = number(value)
@@ -695,9 +700,11 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service || 'allServices'))} · ${display} ${t(label)}">${display}</a>`
   }
   const serviceRecord = (service, [pending, overdue, pendingBookings, overdueBookings]) => [
-    escape(t(service || 'allServices')), count(service, 'appointment', pending, 'appointmentReferralsAwaitingReply'),
-    count(service, 'appointment-overdue', overdue, 'appointmentReferralsOverdue'),
-    number(pendingBookings), number(overdueBookings)
+    escape(t(service || 'allServices')), ...visibleCounts([
+      count(service, 'appointment', pending, 'appointmentReferralsAwaitingReply'),
+      count(service, 'appointment-overdue', overdue, 'appointmentReferralsOverdue'),
+      number(pendingBookings), number(overdueBookings)
+    ])
   ]
   const records = rows.length ? [serviceRecord('', totals), ...rows.map(row => serviceRecord(row.service, values(row)))] : []
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title"
@@ -710,7 +717,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       </div>
       <div class="schedule-actions">
         ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-appointment-snapshot')}
-        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${settings.fileSuffix}.csv"
+        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${settings.fileSuffix}${overdueOnly ? '-overdue' : ''}.csv"
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
       </div>
     </div>
@@ -724,9 +731,14 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
           href="#${escape(overviewHash({ ...overviewFilters, appointmentScope: value }))}"
           data-appointment-scope="${value}"${scope === value ? ' aria-current="page"' : ''}>${t(settings.label)}</a>`).join('')}
       </div>
+      <div class="inbox-filters" role="group" aria-label="${t('appointmentBacklogStatus')}">
+        ${[['', 'appointmentBacklogAll'], ['overdue', 'appointmentBacklogOverdue']].map(([value, label]) => `<a class="button secondary"
+          href="#${escape(overviewHash({ ...overviewFilters, appointmentStatus: value }))}"
+          data-appointment-status="${value || 'all'}"${overdueOnly === Boolean(value) ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+      </div>
     </div>
-    ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue',
-      'bookingsAwaitingReply', 'overdueBookings'], records, 0, settings.empty)}
+    ${activityRecords(['service', ...visibleCounts(headings)], records, 0,
+      overdueOnly ? 'overdueAppointmentQuestionsEmpty' : settings.empty)}
   </section>`
 }
 
