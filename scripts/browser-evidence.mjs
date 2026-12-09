@@ -322,6 +322,15 @@ async function journey(lang, width, height) {
   await close()
   const awaitingNew = `${bookingLayout} [data-appointment-awaiting-reply="${newAppointment}"]`
   await visible(awaitingNew)
+  const waitingAppointments = 'a[href="#appointments?reply=waiting"]'
+  await click(waitingAppointments)
+  await visible(waitingAppointments + '[aria-current="page"]')
+  await visible(awaitingFirst)
+  await visible(awaitingNew)
+  assert.ok(await page(`Array.from(document.querySelectorAll(${quote(bookingLayout + ' [data-referral-messages][data-appointment]')})).every(button => {
+    const status = button.parentElement.querySelector('[data-appointment-awaiting-reply]')
+    return status && !status.hidden
+  })`))
   if (lang === 'en' && !small) {
     const nextBooking = `.next-appointment [data-appointment-awaiting-reply="${newAppointment}"]`
     await go('overview', nextBooking)
@@ -363,6 +372,12 @@ async function journey(lang, width, height) {
   await go('appointments', bookingMessage)
   const bookingBadge = `${small ? '.schedule-list' : '.table-scroll'} [data-appointment-unread="${appointmentId}"]`
   await visible(bookingBadge)
+  const unreadAppointments = 'a[href="#appointments?reply=unread"]'
+  await click(unreadAppointments)
+  await visible(unreadAppointments + '[aria-current="page"]')
+  await visible(bookingBadge)
+  assert.ok(await page(`Array.from(document.querySelectorAll(${quote(bookingLayout + ' [data-referral-messages][data-appointment]')}))
+    .every(button => button.parentElement.querySelector('[data-appointment-unread]'))`))
   assert.equal(await page(`document.querySelector(${quote(awaitingFirst)}).hidden`), true)
   assert.equal(await page(`document.querySelector(${quote(awaitingNew)}).hidden`), true)
   await openDialog(bookingMessage, appointmentContext)
@@ -422,6 +437,9 @@ async function journey(lang, width, height) {
   await visible(markAppointmentReplies + ':disabled')
   await go('appointments', bookingMessage)
   assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
+  await click(unreadAppointments)
+  await visible(unreadAppointments + '[aria-current="page"]')
+  await visible('.schedule-card .empty')
   const conversation = `#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await go('overview', conversation)
   await visible(appointmentHistory)

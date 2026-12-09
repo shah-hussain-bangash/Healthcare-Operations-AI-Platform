@@ -1,3 +1,23 @@
+const appointmentFilters = [['', 'allAppointments'], ['waiting', 'waitingForCareTeamReply'], ['unread', 'unreadReplies']]
+const appointmentEmpty = { waiting: 'noAppointmentsAwaitingReply', unread: 'noAppointmentsWithUnreadReplies' }
+
+function appointmentState() {
+  const query = new URLSearchParams(location.hash.split('?')[1])
+  const filter = query.get('reply')
+  const page = Number(query.get('page') ?? 1)
+  return {
+    filter: appointmentFilters.some(([value]) => value === filter) ? filter : '',
+    page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
+  }
+}
+
+function appointmentsURL(filter, page = 1) {
+  const query = new URLSearchParams()
+  if (filter) query.set('reply', filter)
+  if (page > 1) query.set('page', page)
+  return '#appointments' + (query.size ? '?' + query : '')
+}
+
 export function scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
   let pages = { appointments: 1, slots: 1, waitlist: 1 }
   const staff = () => ['coordinator', 'reviewer'].includes(role())
@@ -7,28 +27,28 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   const attributes = values => Object.entries(values).map(([key, value]) => `data-${key}="${escape(value)}"`).join(' ')
   const action = (label, data) => button(label, 'secondary', attributes(data))
 
-  function section(title, rows, headings, kind, hasNext, extra = '') {
-    const index = pages[kind]
+  function section(title, rows, headings, kind, hasNext, extra = '', index = pages[kind], empty = 'scheduleEmpty') {
     return `<section class="card schedule-card">
       ${title || extra ? `<div class="card-head">${title ? `<h2>${t(title)}</h2>` : ''}${extra}</div>` : ''}
       ${rows.length ? `<div class="schedule-records"><div class="table-scroll"><table><thead><tr>${headings.map(key => `<th scope="col">${t(key)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(cells => `<tr>${cells.map(content => `<td>${content}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <ul class="schedule-list">${rows.map(cells => `<li><dl>${cells.map((content, column) =>
         `<div><dt>${t(headings[column])}</dt><dd>${content}</dd></div>`).join('')}</dl></li>`).join('')}</ul></div>`
-      : `<p class="empty">${t('scheduleEmpty')}</p>`}
+      : `<p class="empty">${t(empty)}</p>`}
       ${index > 1 || hasNext ? `<div class="pager">
         ${button('previous', 'secondary', `data-schedule-page="${kind}" data-step="-1" ${index === 1 ? 'disabled' : ''}`)}
         <span>${t('page')} ${number(index)}</span>
-        ${button('next', 'secondary', `data-schedule-page="${kind}" data-step="1" ${hasNext ? '' : 'disabled'}`)}
+        ${button('next', 'secondary', `data-schedule-page="${kind}" data-step="1" ${hasNext && index < 10000 ? '' : 'disabled'}`)}
         </div>` : ''}
       </section>`
   }
 
   async function view(selected) {
+    const { filter: reply, page: appointmentPage } = patient() ? appointmentState() : { filter: '', page: pages.appointments }
     const read = (kind, path, allowed = true) => allowed && selected === kind
       ? request(path + '?page=' + pages[kind]) : null
     const [appointments, slots, waitlist] = await Promise.all([
-      read('appointments', '/api/appointments'),
+      selected === 'appointments' ? request('/api/appointments?' + new URLSearchParams({ page: appointmentPage, reply })) : null,
       read('slots', '/api/appointment-slots', staff()),
       read('waitlist', '/api/appointment-waitlist', staff() || patient())
     ])
@@ -53,8 +73,13 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         ${destinations.map(([target, kind, label]) => `<a href="#${target}"${selected === kind ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav>` : ''}
       ${appointments || slots || waitlist ? appointmentZone() : ''}
+      ${appointments && patient() ? `<nav class="queue-tabs" aria-label="${t('appointmentReplyFilter')}">
+        ${appointmentFilters.map(([filter, label]) => `<a href="${appointmentsURL(filter)}"
+          ${reply === filter ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+      </nav>` : ''}
       ${appointments ? section('appointmentHistory', rows, headings, 'appointments', appointments.hasNext,
-        patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '') : ''}
+        patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '',
+        appointmentPage, appointmentEmpty[reply]) : ''}
       ${slots ? section(selected === 'slots' ? null : 'appointmentSlots', slots.rows.map(row => [
         t(row.service), date(row.starts), status(row.occupied ? 'slotOccupied' : row.is_open ? 'slotOpen' : 'slotClosed'),
         row.occupied ? '—' : action(row.is_open ? 'closeSlot' : 'openSlot', {
@@ -147,6 +172,11 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
 
   async function handle(control) {
     const { scheduleAction, referral, previous, appointment, slot, schedulePage, step } = control.dataset
+    if (schedulePage === 'appointments' && patient()) {
+      const { filter, page } = appointmentState()
+      location.hash = appointmentsURL(filter, page + Number(step))
+      return
+    }
     if (schedulePage && Object.hasOwn(pages, schedulePage)) {
       pages[schedulePage] += Number(step)
       return render()

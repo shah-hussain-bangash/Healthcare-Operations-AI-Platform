@@ -108,16 +108,16 @@ export function patientConversations(db, user, query) {
   return { rows: rows.slice(0, size), page, status, hasNext: rows.length > size && page < 10000 }
 }
 
-export function appointmentUnreadReplies(db, user, appointments) {
+export function appointmentUnreadQuery(user, time) {
   allow(user, 'patient')
-  if (!appointments.length) return new Map()
-  const rows = db.prepare(activity + `SELECT context.appointment,COUNT(*) AS unreadReplies,MAX(auditId) AS unreadThrough
-    FROM inbox JOIN referral_message_appointments context ON context.audit_event=inbox.auditId
-    WHERE kind='referral_message_sent' AND hasRead=0
-      AND context.appointment IN (${appointments.map(() => '?').join(',')})
-    GROUP BY context.appointment`)
-    .all(...activityScope(user, { appointmentReminders: false }, Date.now()), ...appointments)
-  return new Map(rows.map(({ appointment, ...summary }) => [appointment, summary]))
+  return {
+    sql: activity + `, appointment_unread AS (
+      SELECT context.appointment,COUNT(*) AS unreadReplies,MAX(auditId) AS unreadThrough
+      FROM inbox JOIN referral_message_appointments context ON context.audit_event=inbox.auditId
+      WHERE kind='referral_message_sent' AND hasRead=0 GROUP BY context.appointment
+    )`,
+    parameters: activityScope(user, { appointmentReminders: false }, time)
+  }
 }
 
 export function updateInbox(db, user, input) {

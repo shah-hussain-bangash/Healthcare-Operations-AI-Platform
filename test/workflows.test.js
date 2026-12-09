@@ -953,6 +953,13 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await replyStatus(patient))[move.id], 1)
   assert.equal((await replyStatus(patient))[competing.id], 0)
   assert.equal((await replyStatus(reviewer))[appointment.id], undefined)
+  const appointmentFilter = async (actor, filter) => (await call(appointments + '?reply=' + filter, actor)).json.rows
+  const awaiting = await appointmentFilter(patient, 'waiting')
+  assert.deepEqual(new Set(awaiting.map(row => row.id)), new Set([appointment.id, move.id]))
+  assert.deepEqual(await appointmentFilter(patient, 'unread'), [])
+  await call(appointments + '?reply=waiting', { ...reviewer, expected: 403 })
+  await call(appointments + '?reply=unknown', { ...patient, expected: 400 })
+
 
   assert.equal((await call(messages, patient)).json.pendingAppointments, undefined)
   const reply = { id: randomUUID(), text: 'Check in at reception.', inReplyTo: staffThread.rows[0].id, appointment: appointment.id }
@@ -970,6 +977,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(stillPending.pendingBookings, 1)
   assert.equal((await replyStatus(patient))[appointment.id], 0)
   assert.equal((await replyStatus(patient))[move.id], 1)
+  assert.deepEqual((await appointmentFilter(patient, 'waiting')).map(row => row.id), [move.id])
+  assert.deepEqual((await appointmentFilter(patient, 'unread')).map(row => row.id), [appointment.id])
+
 
   assert.equal(stillPending.lastPatientMessage, anotherBooking.rows[0].created)
   assert.equal(stillPending.waitingSince, anotherBooking.rows[0].created)
@@ -987,6 +997,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])
   const answeredBooking = (await call(appointments, patient)).json.rows.find(row => row.id === move.id)
   assert.equal(answeredBooking.awaitingReply, 0)
+  assert.deepEqual(await appointmentFilter(patient, 'waiting'), [])
+  assert.equal((await appointmentFilter(patient, 'unread')).length, 2)
+
 
   await post('/api/inbox', patient, { action: 'read', id: 'audit:' + answeredBooking.unreadThrough })
   await post(messages, patient, { id: randomUUID(), text: 'General referral question' }, 201)
@@ -1036,6 +1049,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await call(appointmentInbox, { ...reviewer, expected: 403 })
   const harborPatient = { cookie: await login('patient', 'harbor') }
   assert.deepEqual((await call(appointmentInbox, harborPatient)).json.rows, [])
+  assert.deepEqual(await appointmentFilter(harborPatient, 'unread'), [])
+
   const newest = (await call(appointmentInbox, patient)).json
   const older = (await call(appointmentInbox + '&page=2', patient)).json
   const rows = [...newest.rows, ...older.rows]

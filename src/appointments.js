@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { audit, services, transaction } from './database.js'
-import { appointmentUnreadReplies } from './inbox.js'
+import { appointmentUnreadQuery } from './inbox.js'
 import { allow, HttpError, pendingBookingMessages, referralId } from './referrals.js'
 
 const staff = ['coordinator', 'reviewer']
@@ -41,18 +41,27 @@ export function findReferralAppointment(db, user, id, referral) {
 
 export function listAppointments(db, user, query) {
   allow(user, ...staff, 'patient', 'auditor')
-  const patient = user.role === 'patient' ? [user.id] : []
-  const rows = db.prepare(`SELECT a.id,a.referral,a.status,s.starts,s.service
-    ${patient.length ? `,EXISTS (SELECT 1 ${pendingBookingMessages} AND context.appointment=a.id) AS awaitingReply` : ''}
+  const patient = user.role === 'patient'
+  const filter = query.get('reply') ?? ''
+  if (!['', 'waiting', 'unread'].includes(filter)) throw new HttpError(400, 'invalid_filter')
+  if (filter) allow(user, 'patient')
+  const offset = page(query)
+  const time = Date.now()
+  const unread = patient ? appointmentUnreadQuery(user, time) : { sql: '', parameters: [] }
+  const pending = `EXISTS (SELECT 1 ${pendingBookingMessages} AND context.appointment=a.id)`
+  const rows = db.prepare(unread.sql + `SELECT a.id,a.referral,a.status,s.starts,s.service
+    ${patient ? `,${pending} AS awaitingReply,u.unreadReplies,u.unreadThrough` : ''}
     FROM appointments a JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
-    WHERE s.facility=? ${patient.length ? 'AND r.patient=?' : ''}
+    ${patient ? 'LEFT JOIN appointment_unread u ON u.appointment=a.id' : ''}
+    WHERE s.facility=? ${patient ? 'AND r.patient=?' : ''}
+    ${filter === 'waiting' ? 'AND ' + pending : filter === 'unread' ? 'AND u.unreadReplies>0' : ''}
     ORDER BY CASE WHEN a.status='scheduled' AND s.starts>? THEN s.starts END ASC NULLS LAST,
       s.starts DESC, a.id LIMIT ? OFFSET ?`)
-    .all(user.facility, ...patient, now(), pageSize + 1, page(query))
+    .all(...unread.parameters, user.facility, ...(patient ? [user.id] : []), new Date(time).toISOString(), pageSize + 1, offset)
   const list = result(rows)
-  if (patient.length) {
-    const unread = appointmentUnreadReplies(db, user, list.rows.map(row => row.id))
-    list.rows = list.rows.map(row => ({ ...row, ...unread.get(row.id) }))
+  if (patient) {
+    list.rows = list.rows.map(({ unreadReplies, unreadThrough, ...row }) =>
+      unreadReplies ? { ...row, unreadReplies, unreadThrough } : row)
   }
   return list
 }
