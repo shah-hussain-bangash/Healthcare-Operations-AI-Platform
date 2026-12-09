@@ -39,7 +39,7 @@ function inboxState(hash) {
   }
 }
 
-export function patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages }) {
+export function patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages, notify }) {
   const unreadText = count => `${number(count)} ${t('unreadUpdates')}`
   const appointmentReplyLabel = count => `${t('appointmentRepliesFilter')} · ${number(count)} ${t('unreadLabel')}`
   const appointmentReplyBadge = count => `<span class="badge submitted" data-unread-appointment-count>${number(count)}</span>`
@@ -90,6 +90,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     const unreadBookingsOnly = filter === 'appointment-unread'
     const bookingFilter = filter === 'appointment' || unreadBookingsOnly
     const category = bookingFilter ? 'appointment' : filter
+    const reminderTime = new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit: 'hour', unitDisplay: 'long' })
     return `<p class="page-intro">${t('inboxIntro')}</p>
       <section class="card inbox-panel"><div class="card-head inbox-header">
         <div><h2>${t('latestUpdates')}</h2><p class="muted">${unreadText(data.unread)}</p></div>
@@ -112,6 +113,13 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
             data-inbox-action="settings" data-value="${!data.appointmentReminders}">${t('appointmentReminders')}</button>
         </div>
       </div>
+      <form id="inbox-reminder-window" class="filters inbox-reminder-window">
+        <label>${t('appointmentReminderWindow')}<select name="appointmentReminderHours">
+          ${data.appointmentReminderWindows.map(hours => `<option value="${hours}"${hours === data.appointmentReminderHours ? ' selected' : ''}>
+            ${reminderTime.format(hours)}</option>`).join('')}
+        </select></label>
+        <button type="submit" class="button secondary">${t('saveReminderWindow')}</button>
+      </form>
       ${rows(data.rows, { filter })}
       ${page > 1 || data.hasNext ? `<div class="pager">
         <button type="button" class="button secondary" data-inbox-action="page" data-value="-1" ${page === 1 ? 'disabled' : ''}>${t('previous')}</button>
@@ -166,5 +174,19 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     }
   }
 
-  return { view, summary, handle }
+  async function saveReminderWindow(form) {
+    const hash = location.hash
+    const { filter, page } = inboxState(hash)
+    const hours = Number(form.elements.appointmentReminderHours.value)
+    await request('/api/inbox', { action: 'preferences', appointmentReminderHours: hours })
+    if (location.hash !== hash || !form.isConnected) return
+    const nextHash = page > 1 ? inboxURL(filter) : hash
+    if (nextHash !== hash) history.replaceState(null, '', nextHash)
+    await render()
+    if (location.hash !== nextHash) return
+    document.querySelector('#inbox-reminder-window select')?.focus()
+    notify(t('reminderWindowSaved'))
+  }
+
+  return { view, summary, handle, saveReminderWindow }
 }

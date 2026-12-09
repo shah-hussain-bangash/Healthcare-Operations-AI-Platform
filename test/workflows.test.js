@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { capabilityAreaGroups, capabilityCatalogCsv, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, remainingCapabilitiesByArea, selectCapabilities } from '../public/catalog.js'
 import { replyPerformanceCsv } from '../public/reply-performance.js'
-import { openDatabase } from '../src/database.js'
+import { openDatabase, seedDemo } from '../src/database.js'
 import { buildServer } from '../src/server.js'
 
 const origin = 'http://localhost:3000'
@@ -1662,7 +1662,16 @@ test('facility service settings scope discovery and prevent only new submissions
 })
 
 test('patient inbox scopes events and follows reminder preferences and appointment changes', async t => {
-  const { call, login } = await demoClient(t)
+  const dir = mkdtempSync(join(tmpdir(), 'careops-inbox-preferences-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'inbox.sqlite')
+  const legacy = openDatabase(file, 'demo')
+  try {
+    seedDemo(legacy)
+    legacy.exec(`ALTER TABLE patient_inbox_preferences DROP COLUMN appointment_reminder_hours;
+      INSERT INTO patient_inbox_preferences VALUES('meridian-patient', 0);`)
+  } finally { legacy.close() }
+  const { call, login } = await demoClient(t, file)
   const patient = { cookie: await login('patient') }
   const staff = { cookie: await login('reviewer') }
   const outside = { cookie: await login('patient', 'harbor') }
@@ -1670,7 +1679,12 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   const get = async (identity = patient, query = '') => (await call(path + query, identity)).json
   const id = randomUUID()
   const referral = '/api/referrals/' + id
+  const migrated = await get()
+  assert.equal(migrated.appointmentReminders, false)
+  assert.equal(migrated.appointmentReminderHours, 48)
+  assert.deepEqual(migrated.appointmentReminderWindows, [2, 24, 48])
   await call(path, { ...staff, expected: 403 })
+  await call(path, { ...staff, data: { action: 'preferences', appointmentReminderHours: 24 }, expected: 403 })
   await call('/api/referrals', { ...patient, data: { id, service: 'general', reason: 'Synthetic inbox test' }, expected: 201 })
   await call(referral + '/transition', { ...staff, data: { action: 'request_information', version: 1, request: 'Which day works?' } })
   await call(referral + '/transition', { ...patient, data: { action: 'resubmit', version: 2, reason: 'Synthetic date confirmed' } })
@@ -1689,21 +1703,34 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   await call(path, { ...patient, data: { action: 'read_all' } })
   assert.equal((await get()).unread, 0)
 
-  const start = new Date(Math.ceil(Date.now() / 1800000) * 1800000 + 1800000).toISOString()
+  const start = new Date(Math.ceil(Date.now() / 1800000) * 1800000 + 4 * 3600000).toISOString()
   const slot = (await call('/api/appointment-slots', { ...staff, data: { action: 'create', service: 'general', starts: start } })).json.id
   const appointment = randomUUID()
   await call('/api/appointments', { ...patient, data: { action: 'book', id: appointment, referral: id, slot } })
+  assert.equal((await get()).rows.some(row => row.kind === 'appointment_reminder'), false)
+  await call(path, { ...patient, data: { action: 'preferences', appointmentReminders: true } })
   let state = await get()
   assert.equal(state.rows[0].kind, 'appointment_reminder')
   assert.equal(state.rows[0].starts, start)
   assert.equal(state.unread, 2)
+  await call(path, { ...patient, data: { action: 'preferences', appointmentReminderHours: '2' }, expected: 400 })
+  await call(path, { ...patient, data: { action: 'preferences', appointmentReminderHours: 12 }, expected: 400 })
+  await call(path, { ...patient, data: { action: 'preferences', appointmentReminderHours: 2 } })
+  state = await get()
+  assert.equal(state.appointmentReminders, true)
+  assert.equal(state.appointmentReminderHours, 2)
+  assert.equal(state.rows.some(row => row.kind === 'appointment_reminder'), false)
   await call(path, { ...patient, data: { action: 'preferences', appointmentReminders: false } })
+  await call(path, { ...patient, data: { action: 'preferences', appointmentReminderHours: 24 } })
   state = await get()
   assert.equal(state.rows.some(row => row.kind === 'appointment_reminder'), false)
   assert.equal(state.appointmentReminders, false)
+  assert.equal(state.appointmentReminderHours, 24)
   assert.equal((await get(outside)).appointmentReminders, true)
+  assert.equal((await get(outside)).appointmentReminderHours, 48)
   await call(path, { ...patient, data: { action: 'preferences', appointmentReminders: true } })
   assert.equal((await get()).rows[0].kind, 'appointment_reminder')
+  assert.equal((await get()).appointmentReminderHours, 24)
   await call('/api/appointments', { ...patient, data: { action: 'cancel', id: appointment, referral: id } })
   assert.equal((await get()).rows.some(row => row.kind === 'appointment_reminder'), false)
   assert.equal((await get()).rows.some(row => row.kind === 'appointment_cancelled'), true)

@@ -2,6 +2,8 @@ import { transaction } from './database.js'
 import { allow, findReferral, HttpError, latestMessageJoin, referralId } from './referrals.js'
 
 const day = 86400000
+const defaultReminderHours = 48
+const reminderWindows = [2, 24, defaultReminderHours]
 const activity = `
   WITH current_patient(facility,patient,since,now,soon,reminders) AS (VALUES(?,?,?,?,?,?)),
   patient_referrals AS (
@@ -33,15 +35,20 @@ const bookingReplyJoins = `LEFT JOIN referral_message_appointments context
 const hasBookingReply = 'slot.starts IS NOT NULL'
 
 function preferences(db, user) {
-  const record = db.prepare('SELECT appointment_reminders FROM patient_inbox_preferences WHERE patient=?').get(user.id)
-  return { appointmentReminders: record ? Boolean(record.appointment_reminders) : true }
+  const record = db.prepare(`SELECT appointment_reminders,appointment_reminder_hours
+    FROM patient_inbox_preferences WHERE patient=?`).get(user.id)
+  return {
+    appointmentReminders: record ? Boolean(record.appointment_reminders) : true,
+    appointmentReminderHours: record?.appointment_reminder_hours ?? defaultReminderHours
+  }
 }
 
 function activityScope(user, settings, time) {
   return [
     user.facility, user.id,
     new Date(time - 90 * day).toISOString(), new Date(time).toISOString(),
-    new Date(time + 2 * day).toISOString(), Number(settings.appointmentReminders)
+    new Date(time + (settings.appointmentReminderHours ?? defaultReminderHours) * 3600000).toISOString(),
+    Number(settings.appointmentReminders)
   ]
 }
 
@@ -72,7 +79,7 @@ export function inbox(db, user, query) {
     .all(...scope, (page - 1) * 12)
   const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, ...row }) =>
     appointmentStarts ? { ...row, bookingReply: { appointment, message, starts: appointmentStarts } } : row)
-  return { rows: entries, ...counts, hasNext: rows.length > 12, ...settings }
+  return { rows: entries, ...counts, hasNext: rows.length > 12, ...settings, appointmentReminderWindows: reminderWindows }
 }
 
 function patientConversationRows(db, user, status, limit, offset = 0) {
@@ -123,10 +130,19 @@ export function appointmentUnreadQuery(user, time) {
 export function updateInbox(db, user, input) {
   allow(user, 'patient')
   if (input.action === 'preferences') {
-    if (typeof input.appointmentReminders !== 'boolean') throw new HttpError(400, 'invalid_input')
-    db.prepare(`INSERT INTO patient_inbox_preferences VALUES(?,?)
-      ON CONFLICT(patient) DO UPDATE SET appointment_reminders=excluded.appointment_reminders`)
-      .run(user.id, Number(input.appointmentReminders))
+    const { appointmentReminders, appointmentReminderHours } = input
+    if ((appointmentReminders === undefined && appointmentReminderHours === undefined) ||
+        (appointmentReminders !== undefined && typeof appointmentReminders !== 'boolean') ||
+        (appointmentReminderHours !== undefined && !reminderWindows.includes(appointmentReminderHours))) {
+      throw new HttpError(400, 'invalid_input')
+    }
+    db.prepare(`INSERT INTO patient_inbox_preferences(patient,appointment_reminders,appointment_reminder_hours)
+      VALUES(:patient,COALESCE(:enabled,1),COALESCE(:hours,:defaultHours))
+      ON CONFLICT(patient) DO UPDATE SET
+        appointment_reminders=COALESCE(:enabled,appointment_reminders),
+        appointment_reminder_hours=COALESCE(:hours,appointment_reminder_hours)`)
+      .run({ patient: user.id, enabled: appointmentReminders === undefined ? null : Number(appointmentReminders),
+        hours: appointmentReminderHours ?? null, defaultHours: defaultReminderHours })
     return preferences(db, user)
   }
   const validThrough = Number.isSafeInteger(input.through) && input.through > 0

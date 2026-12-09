@@ -674,6 +674,18 @@ async function journey(lang, width, height) {
   assert.equal(await page('location.hash'), '#inbox?filter=appointment')
   await visible(readNotice)
   await visible(markAppointmentReplies + ':disabled')
+  if (lang === 'en' && !small) {
+    const form = '#inbox-reminder-window'
+    const windowSelect = form + ' select'
+    await fill(windowSelect, '24')
+    await submit(form)
+    await wait("document.querySelector('#notice.visible')?.textContent.includes('Reminder timing saved.')")
+    assert.equal(await page('location.hash'), '#inbox?filter=appointment')
+    assert.equal(await page(`${query(windowSelect)}.value`), '24')
+    assert.ok(await page(`document.activeElement === ${query(windowSelect)}`))
+    await go('inbox', windowSelect)
+    assert.equal(await page(`${query(windowSelect)}.value`), '24')
+  }
   await go('appointments', bookingMessage)
   assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
   await click(unreadAppointments)

@@ -132,7 +132,8 @@ export function openDatabase(path, mode) {
         );
         CREATE TABLE IF NOT EXISTS patient_inbox_preferences (
           patient TEXT PRIMARY KEY REFERENCES users(id),
-          appointment_reminders INTEGER NOT NULL CHECK(appointment_reminders IN (0,1))
+          appointment_reminders INTEGER NOT NULL CHECK(appointment_reminders IN (0,1)),
+          appointment_reminder_hours INTEGER NOT NULL DEFAULT 48 CHECK(appointment_reminder_hours IN (2,24,48))
         );
         CREATE TABLE IF NOT EXISTS complaints (
           id TEXT PRIMARY KEY, facility TEXT NOT NULL, patient TEXT NOT NULL,
@@ -211,6 +212,11 @@ export function openDatabase(path, mode) {
       if (!complaintColumns.includes('language')) db.exec("ALTER TABLE complaints ADD COLUMN language TEXT NOT NULL DEFAULT 'unknown'")
       if (!complaintColumns.includes('intake_actor')) db.exec('ALTER TABLE complaints ADD COLUMN intake_actor TEXT REFERENCES users(id)')
       db.exec('CREATE INDEX IF NOT EXISTS facility_complaint_intake ON complaints(facility,created)')
+      const inboxPreferenceColumns = db.prepare('PRAGMA table_info(patient_inbox_preferences)').all()
+      if (!inboxPreferenceColumns.some(column => column.name === 'appointment_reminder_hours')) {
+        db.exec(`ALTER TABLE patient_inbox_preferences ADD COLUMN appointment_reminder_hours
+          INTEGER NOT NULL DEFAULT 48 CHECK(appointment_reminder_hours IN (2,24,48))`)
+      }
       const instance = db.prepare('SELECT mode FROM instance').get()
       if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
       if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)

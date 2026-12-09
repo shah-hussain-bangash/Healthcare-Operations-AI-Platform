@@ -1336,7 +1336,7 @@ const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReply
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
   request, modal, commit, notify, render, patient,
   language: () => lang, frame: () => renderId })
-const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages })
+const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages, notify })
 const complaints = patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart,
   patient, frame: () => renderId })
 const incidents = safetyIncidents({ t, escape, option, number, date, request, modal, commit, notify, render, go,
@@ -2063,6 +2063,11 @@ async function render() {
   if (route === 'complaints') complaints.bind(view)
   if (route === 'incidents') incidents.bind(view)
   if (route === 'qualityMeasures') quality.bind(view)
+  view.querySelector('#inbox-reminder-window')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const form = event.currentTarget
+    commit(form, () => inboxUI.saveReminderWindow(form))
+  })
   view.querySelector('#aging-filters')?.addEventListener('submit', event => {
     event.preventDefault()
     const form = event.currentTarget
