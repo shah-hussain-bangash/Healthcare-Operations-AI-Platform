@@ -375,6 +375,7 @@ async function journey(lang, width, height) {
   const dueSoonCount = await page(`${query(dueSoonQueue + ' .task-count')}.textContent`)
   await click(dueSoonQueue)
   await wait("location.hash === '#queue?attention=appointment-due-soon&sort=oldest' && document.querySelector('#view[aria-busy=false] #queue-filters')")
+  const dueSoonQueueIntro = await page("document.querySelector('.queue-results .page-intro').textContent")
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-due-soon')
   assert.equal(await page(`new Intl.NumberFormat(document.documentElement.lang).format(
     document.querySelectorAll(${quote(appointmentLayout + ' [data-appointment-question]')}).length
@@ -388,11 +389,18 @@ async function journey(lang, width, height) {
   assert.equal(await page('location.hash'), '#overview?section=appointment-backlog&appointmentStatus=due-soon')
   const dueSoonCsvLink = '[data-appointment-questions-csv][download="careops-appointment-questions-due-soon.csv"]'
   const [dueSoonHeader, dueSoonTotal] = await page(`decodeURIComponent(${query(dueSoonCsvLink)}.href.split(',')[1]).split('\\r\\n')`)
-  assert.equal(dueSoonHeader, 'as_of_utc,reply_target_hours,scope,service,referrals_due_soon,bookings_due_soon,earliest_reply_due_utc')
-  const [countDueSoon, bookingCountDueSoon, deadlineDueSoon] = dueSoonTotal.split(',').slice(4)
+  assert.equal(dueSoonHeader, 'as_of_utc,reply_target_hours,scope,service,referrals_due_soon,bookings_due_soon,earliest_reply_due_utc,due_soon_window_hours')
+  const [countDueSoon, bookingCountDueSoon, deadlineDueSoon, dueSoonWindowHours] = dueSoonTotal.split(',').slice(4)
+  assert.ok(Number(dueSoonWindowHours) > 0)
+  const formattedDueSoonWindow = await page(`new Intl.NumberFormat(document.documentElement.lang,
+    { style: 'unit', unit: 'hour', unitDisplay: 'long' }).format(${Number(dueSoonWindowHours)})`)
+  assert.ok(dueSoonQueueIntro.includes(formattedDueSoonWindow))
+  assert.ok((await page("document.querySelector('#appointment-service-counts').textContent")).includes(formattedDueSoonWindow))
   assert.equal(await page(`new Intl.NumberFormat(document.documentElement.lang).format(${Number(countDueSoon)})`), dueSoonCount)
   assert.equal(Number(bookingCountDueSoon), dueSoonBookings)
-  if (Number(countDueSoon) === 1 && Number(dueSoonTotal.split(',')[1]) === 2) assert.equal(dueSoonBookings, 2)
+  if (Number(countDueSoon) === 1 && Number(dueSoonTotal.split(',')[1]) <= Number(dueSoonWindowHours)) {
+    assert.equal(dueSoonBookings, 2)
+  }
   if (Number(countDueSoon)) {
     const firstDeadline = `${serviceSummary} ${appointmentServiceLayout} [data-backlog-reply-due]`
     assert.equal(await page(`${query(firstDeadline)}.dateTime`), deadlineDueSoon)
@@ -538,7 +546,7 @@ async function journey(lang, width, height) {
   await page(`document.querySelector(${quote(replyAppointment)}).dispatchEvent(new Event('change', { bubbles: true }))`)
   await visible(secondDeadline)
   const secondPriority = `[data-booking-reply-deadline="${newAppointment}"] [data-booking-reply-priority]`
-  if (Number(hours) <= 2) {
+  if (Number(hours) <= Number(dueSoonWindowHours)) {
     await visible(secondPriority)
     const dueSoonLabel = lang === 'ar' ? 'المستحقة قريبًا' : 'Due soon'
     assert.equal(await page(`${query(secondPriority)}.textContent`), dueSoonLabel)

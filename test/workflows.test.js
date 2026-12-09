@@ -814,7 +814,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const directory = mkdtempSync(join(tmpdir(), 'careops-appointment-deadlines-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const file = join(directory, 'demo.sqlite')
-  const { call, login } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2' })
+  const { call, login } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2', PATIENT_REPLY_DUE_SOON_HOURS: '1' })
   const patient = { cookie: await login('patient') }
   const reviewer = { cookie: await login('reviewer') }
   const coordinator = { cookie: await login('coordinator') }
@@ -950,6 +950,15 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await call(generalQueue, reviewer)).json.rows.find(row => row.id === second).appointmentQuestion, 0)
   const initialRescheduledQuestion = { id: randomUUID(), text: 'Can you confirm the new entrance?', appointment: move.id }
   await post(messages, patient, initialRescheduledQuestion, 201)
+  const outsideWindow = (await call(messages, reviewer)).json.pendingAppointments.find(row => row.id === move.id)
+  assert.equal(outsideWindow.replyDueSoon, false)
+  const timingDb = openDatabase(file, 'demo')
+  try {
+    const withinWindow = new Date(Date.now() - 90 * 60_000).toISOString()
+    timingDb.prepare('UPDATE referral_messages SET created=? WHERE id=?').run(withinWindow, initialRescheduledQuestion.id)
+  } finally {
+    timingDb.close()
+  }
   const secondQuestion = { id: randomUUID(), text: 'Where is the rescheduled appointment?', appointment: move.id }
   await post(messages, patient, secondQuestion, 201)
   const staffThread = (await call(messages, reviewer)).json
@@ -983,6 +992,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
 
   assert.equal(appointmentSnapshot.overdueAppointmentBookings, 1)
   assert.equal(appointmentSnapshot.responseHours, 2)
+  assert.equal(appointmentSnapshot.dueSoonHours, 1)
+  assert.equal((await call(dueSoonAppointments, reviewer)).json.dueSoonHours, 1)
   assert.ok(Date.parse(appointmentSnapshot.appointmentQuestionsAsOf) >= Date.parse(overdueBooking.replyDueAt))
   assert.deepEqual((await operations(other)).appointmentQuestionsByService, [])
 
@@ -1601,6 +1612,9 @@ test('reply deadlines use the first unanswered message and stay within the facil
   assert.deepEqual((await call(query + 'overdue&service=cardiology', reviewer)).json.rows, [])
 
   await assert.rejects(buildServer({ APP_MODE: 'demo', PATIENT_REPLY_TARGET_HOURS: '169' }), /PATIENT_REPLY_TARGET_HOURS/)
+  for (const invalidWindow of ['0', '1.5', '169']) {
+    await assert.rejects(buildServer({ APP_MODE: 'demo', PATIENT_REPLY_DUE_SOON_HOURS: invalidWindow }), /PATIENT_REPLY_DUE_SOON_HOURS/)
+  }
 })
 
 test('facility service settings scope discovery and prevent only new submissions when paused', async t => {

@@ -83,4 +83,6 @@ The request carries only fixed workflow enum values and relative event numbers. 
 
 Set `PATIENT_REPLY_TARGET_HOURS` to a whole number from 1 to 168. The default is 24 elapsed hours. The deadline starts with the first unanswered patient message. Later patient messages keep the same deadline until the care team replies. After an application restart, the new target applies to open threads.
 
+Set `PATIENT_REPLY_DUE_SOON_HOURS` to a whole number from 1 to 168 to configure the appointment triage window. The default is two elapsed hours. After restart, the dashboard, queue, reply form, and Due soon CSV all use the same window. The setting changes which upcoming deadlines staff see in Due soon.
+
 The dashboard shows an overdue count and queue link. The deadline is for staff follow-up and does not automatically change ownership or the manual escalation flag.

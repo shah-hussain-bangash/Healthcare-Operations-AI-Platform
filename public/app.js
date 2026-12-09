@@ -745,8 +745,13 @@ function appointmentReportScope(params) {
   return Object.hasOwn(appointmentScopes, scope) ? scope : 'facility'
 }
 
+function dueSoonAppointmentIntro(hours) {
+  const window = new Intl.NumberFormat(lang, { style: 'unit', unit: 'hour', unitDisplay: 'long' }).format(hours)
+  return t('dueSoonAppointmentQuestionsIntro').replace('{window}', window)
+}
+
 function appointmentQuestionsByService(operations, scope = 'facility') {
-  const { appointmentQuestionsAsOf, responseHours } = operations
+  const { appointmentQuestionsAsOf, responseHours, dueSoonHours } = operations
   const settings = appointmentScopes[scope]
   const overviewFilters = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1]))
   const status = Object.hasOwn(appointmentBacklogStatuses, overviewFilters.appointmentStatus) ? overviewFilters.appointmentStatus : ''
@@ -772,12 +777,14 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   const values = row => columns.map(({ key }) => row[key])
   const totals = Object.fromEntries(columns.map(({ key }) => [key, rows.reduce((sum, row) => sum + row[key], 0)]))
   const earliestReplyDueAt = rows.map(deadline).sort()[0] ?? ''
+  const csvWindow = dueSoonOnly ? [dueSoonHours] : []
   const csvRows = selectedService
-    ? [[...snapshot, settings.csvService, selectedService, ...values(totals), earliestReplyDueAt]]
-    : [[...snapshot, settings.csvTotal, '', ...values(totals), earliestReplyDueAt],
-      ...rows.map(row => [...snapshot, settings.csvService, row.service, ...values(row), deadline(row)])]
+    ? [[...snapshot, settings.csvService, selectedService, ...values(totals), earliestReplyDueAt, ...csvWindow]]
+    : [[...snapshot, settings.csvTotal, '', ...values(totals), earliestReplyDueAt, ...csvWindow],
+      ...rows.map(row => [...snapshot, settings.csvService, row.service, ...values(row), deadline(row), ...csvWindow])]
   const csv = [
-    ['as_of_utc', 'reply_target_hours', 'scope', 'service', ...columns.map(column => column.csv), 'earliest_reply_due_utc'],
+    ['as_of_utc', 'reply_target_hours', 'scope', 'service', ...columns.map(column => column.csv), 'earliest_reply_due_utc',
+      ...(dueSoonOnly ? ['due_soon_window_hours'] : [])],
     ...csvRows
   ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
@@ -824,7 +831,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     </div>
     <div class="appointment-service-guide muted">
       <p id="appointment-service-target">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
-      <p id="appointment-service-counts">${t(dueSoonOnly ? 'dueSoonAppointmentQuestionsIntro' : 'appointmentBacklogCountGuide')}</p>
+      <p id="appointment-service-counts">${dueSoonOnly ? dueSoonAppointmentIntro(dueSoonHours) : t('appointmentBacklogCountGuide')}</p>
     </div>
     <div class="inbox-toolbar">
       <div class="inbox-filters" role="group" aria-label="${t('appointmentQuestionScope')}">
@@ -1102,11 +1109,10 @@ async function queueView() {
       history.replaceState(null, '', '#' + queueHash({ ...filters, referral: selected }))
     }
   }
-  const { rows, hasNext, responseHours } = result
+  const { rows, hasNext, responseHours, dueSoonHours } = result
   const overdueIntro = filters.ownership === 'mine' ? 'myOverdueReplyQueueIntro' : 'overdueReplyQueueIntro'
-  const replyIntro = t(filters.attention === 'overdue' ? overdueIntro
+  const replyIntro = dueSoonHours ? dueSoonAppointmentIntro(dueSoonHours) : t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
-      : filters.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsIntro'
       : filters.attention === 'appointment' ? 'appointmentQuestionsIntro' : 'patientReplyQueueIntro')
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro : t('queueIntro')
   const close = escape(queueHash(filters))

@@ -89,15 +89,21 @@ async function body(req) {
   }
 }
 
+function configuredHours(env, key, fallback) {
+  const setting = env[key] ?? fallback
+  const hours = Number(setting)
+  if (!/^[1-9][0-9]{0,2}$/.test(setting) || hours > 168) {
+    throw new Error(key + ' must be a whole number from 1 to 168')
+  }
+  return hours
+}
+
 export async function buildServer(env = process.env) {
   const mode = env.APP_MODE ?? 'production'
   if (!['production', 'demo'].includes(mode)) throw new Error('Invalid APP_MODE')
   const demo = mode === 'demo'
-  const replyHoursSetting = env.PATIENT_REPLY_TARGET_HOURS ?? '24'
-  const responseHours = Number(replyHoursSetting)
-  if (!/^[1-9][0-9]{0,2}$/.test(replyHoursSetting) || responseHours > 168) {
-    throw new Error('PATIENT_REPLY_TARGET_HOURS must be a whole number from 1 to 168')
-  }
+  const responseHours = configuredHours(env, 'PATIENT_REPLY_TARGET_HOURS', '24')
+  const dueSoonHours = configuredHours(env, 'PATIENT_REPLY_DUE_SOON_HOURS', '2')
   const origin = publicOrigin(env.APP_ORIGIN ?? (demo ? 'http://localhost:3000' : ''), demo)
   const sourcePdf = readFileSync(new URL('../docs/healthcare-ai-capabilities-490.pdf', import.meta.url))
   const assets = new Map([...publicAssets].map(([url, [file, type]]) =>
@@ -265,7 +271,7 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, {
           pending: oldestPendingReferrals(db, user),
           ownership: referralOwnershipCounts(db, user),
-          ...replyQueueCounts(db, user, responseHours),
+          ...replyQueueCounts(db, user, responseHours, dueSoonHours),
           ...(user.role === 'reviewer' ? { unassignedCorrective: unassignedCorrectiveActions(db, user) } : {}),
           scheduling: schedulingSnapshot(db, user),
           exchange: exchangeExceptions(db, user, exchange)
@@ -278,7 +284,7 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, replyPerformance(db, user, responseHours, url.searchParams))
       }
       if (req.method === 'GET' && route === '/api/referrals/aging') return reply(res, 200, referralAging(db, user, url.searchParams))
-      if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams, responseHours))
+      if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams, responseHours, dueSoonHours))
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
       if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams))
@@ -357,7 +363,7 @@ export async function buildServer(env = process.env) {
           return reply(res, 200, changeConsent(db, user, id, exchange, input))
         }
         if (operation === 'messages') {
-          if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams, responseHours))
+          if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams, responseHours, dueSoonHours))
           return reply(res, 201, sendMessage(db, user, id, await body(req)))
         }
         if (req.method === 'POST' && operation === 'transition') {

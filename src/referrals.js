@@ -71,7 +71,6 @@ const pendingBookingsByReferral = `SELECT id,service,MIN(firstMessage) AS firstM
   )
   GROUP BY id,service`
 const hour = 60 * 60 * 1000
-const appointmentDueSoonHours = 2
 
 function responseCutoff(hours, now = Date.now()) {
   return new Date(now - hours * hour).toISOString()
@@ -84,9 +83,9 @@ export function replyDeadline(waitingSince, responseHours, cutoff = responseCuto
   }
 }
 
-export function appointmentReplyDeadline(waitingSince, responseHours, now) {
+export function appointmentReplyDeadline(waitingSince, responseHours, dueSoonHours, now) {
   const cutoff = responseCutoff(responseHours, now)
-  const dueSoonCutoff = responseCutoff(responseHours - appointmentDueSoonHours, now)
+  const dueSoonCutoff = responseCutoff(responseHours - dueSoonHours, now)
   return { ...replyDeadline(waitingSince, responseHours, cutoff),
     replyDueSoon: waitingSince > cutoff && waitingSince <= dueSoonCutoff }
 }
@@ -129,11 +128,11 @@ export function referralOwnershipCounts(db, user) {
     FROM referrals r ${ownershipJoin} WHERE r.facility=?`).get(user.id, user.facility)
 }
 
-export function replyQueueCounts(db, user, responseHours) {
+export function replyQueueCounts(db, user, responseHours, dueSoonHours) {
   allow(user, ...careStaff)
   const now = Date.now()
   const cutoff = responseCutoff(responseHours, now)
-  const dueSoonCutoff = responseCutoff(responseHours - appointmentDueSoonHours, now)
+  const dueSoonCutoff = responseCutoff(responseHours - dueSoonHours, now)
   const services = db.prepare(`SELECT r.service,COUNT(*) AS waitingForReply,
     COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies,
     COUNT(CASE WHEN first_pending.created<=? AND ${ownershipFilter.mine} THEN 1 END) AS myOverdueReplies
@@ -191,7 +190,7 @@ export function replyQueueCounts(db, user, responseHours) {
     waitingForReply: 0, appointmentQuestions: 0, overdueAppointmentQuestions: 0, appointmentQuestionsByService, appointmentQuestionsDueSoon,
     pendingAppointmentBookings: 0, overdueAppointmentBookings: 0,
     assignedAppointmentQuestionsByService, unassignedAppointmentQuestionsByService,
-    appointmentQuestionsAsOf: new Date(now).toISOString(), responseHours,
+    appointmentQuestionsAsOf: new Date(now).toISOString(), responseHours, dueSoonHours,
     overdueReplies: 0, myOverdueReplies: 0, overdueByService: []
   }
   for (const row of appointmentQuestionsByService) {
@@ -414,7 +413,7 @@ export function referralAging(db, user, query) {
   return { buckets, timing: referralTiming(db, user.facility, { from, through: end }) }
 }
 
-export function queue(db, user, query, responseHours) {
+export function queue(db, user, query, responseHours, dueSoonHours) {
   const status = query.get('status') || ''
   const service = query.get('service') || ''
   const search = (query.get('q') || '').trim().toLowerCase()
@@ -444,7 +443,7 @@ export function queue(db, user, query, responseHours) {
   if (ownership === 'mine') parameters.push(user.id)
   const now = Date.now()
   const cutoff = awaitingReply ? responseCutoff(responseHours, now) : null
-  const dueSoonCutoff = appointmentOnly ? responseCutoff(responseHours - appointmentDueSoonHours, now) : null
+  const dueSoonCutoff = appointmentOnly ? responseCutoff(responseHours - dueSoonHours, now) : null
   if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
   const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created' : 'r.updated'
   if (overdueOnly) {
@@ -476,7 +475,8 @@ export function queue(db, user, query, responseHours) {
       Object.assign(row, replyDeadline(row.waitingSince, responseHours, cutoff))
     }
   }
-  return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}) }
+  return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}),
+    ...(dueSoonOnly ? { dueSoonHours } : {}) }
 }
 
 export function getReferral(db, user, id) {

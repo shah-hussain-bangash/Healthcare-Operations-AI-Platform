@@ -5,7 +5,7 @@ import { allow, appointmentReplyDeadline, findReferral, HttpError, pendingBookin
 const roles = ['patient', 'coordinator', 'reviewer']
 const limit = 20
 
-export function messageList(db, user, id, query, responseHours) {
+export function messageList(db, user, id, query, responseHours, dueSoonHours) {
   allow(user, ...roles)
   const page = Number(query.get('page') ?? 1)
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
@@ -56,7 +56,7 @@ export function messageList(db, user, id, query, responseHours) {
             ORDER BY m.created DESC,m.rowid DESC LIMIT 1)
           WHERE r.id=? ORDER BY latest_question.created DESC,latest_question.rowid DESC`).all(id)
         .map(({ questionId, questionText, questionCreated, ...row }) => ({
-          ...row, ...appointmentReplyDeadline(row.waitingSince, responseHours, now),
+          ...row, ...appointmentReplyDeadline(row.waitingSince, responseHours, dueSoonHours, now),
           question: { id: questionId, text: questionText, created: questionCreated }
         }))
       : []
