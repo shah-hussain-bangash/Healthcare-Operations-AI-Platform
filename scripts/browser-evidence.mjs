@@ -402,6 +402,8 @@ async function journey(lang, width, height) {
   assert.equal(await page(`document.querySelector(${quote(awaitingNew)}).hidden`), true)
   await openDialog(bookingMessage, appointmentContext)
   assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(message)})`))
+  assert.equal(await page("document.querySelector('.message-list [data-replied-booking-question] blockquote').textContent"),
+    appointmentQuestion)
   assert.equal(await page(`document.querySelectorAll('.message-list [data-message-appointment="${appointmentId}"]').length`), 2)
   await openDialog('#dialog [data-full-referral-thread]', '.message-list')
   await wait("!document.querySelector('#dialog [data-full-referral-thread]')")
@@ -442,6 +444,8 @@ async function journey(lang, width, height) {
   await openDialog(lang === 'ar' && small ? readNotice : notice, '[data-selected-message]')
   assert.ok(await page(`document.activeElement.matches('[data-selected-message]') &&
     document.activeElement.textContent.includes(${quote(message)})`))
+  assert.equal(await page("document.activeElement.querySelector('[data-replied-booking-question] blockquote').textContent"),
+    appointmentQuestion)
   await checkpoint(label + '-appointment-inbox-reply')
   await close()
   await visible(appointmentFilter + '[aria-pressed=true]')

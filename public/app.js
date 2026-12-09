@@ -1497,6 +1497,12 @@ function messageAppointment(appointment) {
   </p>`
 }
 
+function bookingQuestion(heading, question) {
+  return `<div class="message-meta"><strong>${t(heading)}</strong>
+    <time datetime="${escape(question.created)}">${date(question.created)}</time></div>
+    <blockquote class="entered" dir="auto">${escape(question.text)}</blockquote>`
+}
+
 function bookingReplyDetails(booking) {
   if (!booking?.replyDueAt) return ''
   const { question } = booking
@@ -1504,9 +1510,7 @@ function bookingReplyDetails(booking) {
     ${t('replyDeadline')} · <time datetime="${escape(booking.replyDueAt)}">${date(booking.replyDueAt)}</time>
     ${booking.replyOverdue ? `<span class="escalation-tag">${t('overdueReplyBadge')}</span>` : ''}</p>
     <div class="booking-reply-question" data-booking-question="${escape(booking.id)}">
-      <div class="message-meta"><strong>${t('latestUnansweredBookingMessage')}</strong>
-        <time datetime="${escape(question.created)}">${date(question.created)}</time></div>
-      <blockquote class="entered" dir="auto">${escape(question.text)}</blockquote>
+      ${bookingQuestion('latestUnansweredBookingMessage', question)}
     </div>`
 }
 
@@ -1550,6 +1554,8 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
     ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered"${message.id === focusMessage ? ' tabindex="-1" data-selected-message' : ''}>
       <div class="message-meta"><strong>${t(message.sender)}</strong><time datetime="${escape(message.created)}">${date(message.created)}</time></div>
       ${message.appointment ? messageAppointment(message.appointment) : ''}
+      ${message.question ? `<div class="booking-reply-question" data-replied-booking-question>
+        ${bookingQuestion('replyToBookingQuestion', message.question)}</div>` : ''}
       <p dir="auto">${escape(message.text)}</p>
     </li>`).join('')}</ol>` : `<p>${t('messageEmpty')}</p>`}
     ${threadPage > 1 || thread.hasNext ? `<div class="schedule-actions">
@@ -1582,8 +1588,11 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
     const data = new FormData(form)
     const text = data.get('text')
     const replyAppointment = chooseBooking ? data.get('replyAppointment') : context?.id
+    const question = replyBookings.find(booking => booking.id === replyAppointment)?.question.id
     commit(form, async () => {
-      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo, appointment: replyAppointment })
+      await request('/api/referrals/' + id + '/messages', {
+        id: messageId, text, inReplyTo: replyTo, appointment: replyAppointment, question
+      })
       try {
         if (frame === renderId && dialog.open && form.isConnected) {
           const filters = currentQueueFilters()

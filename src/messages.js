@@ -31,11 +31,14 @@ export function messageList(db, user, id, query, responseHours) {
     const appointmentFilter = selected ? ' AND context.appointment=?' : ''
     const scope = selected ? [id, selected.id] : [id]
     const rows = db.prepare(`SELECT m.id,m.text,m.created,context.appointment,slot.starts,
+      question.id AS questionId,question.text AS questionText,question.created AS questionCreated,
       CASE WHEN m.author=r.patient THEN 'patient' ELSE 'careTeam' END AS sender
       FROM referral_messages m JOIN referrals r ON r.id=m.referral
       LEFT JOIN referral_message_appointments context ON context.message=m.id
       LEFT JOIN appointments booked ON booked.id=context.appointment
       LEFT JOIN appointment_slots slot ON slot.id=booked.slot
+      LEFT JOIN referral_messages question ON question.id=context.reply_to_question
+        AND question.referral=m.referral AND question.author=r.patient
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT ? OFFSET ?`)
       .all(...scope, limit + 1, (messagePage - 1) * limit)
     const latest = messagePage === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN m.author=? THEN 'patient' ELSE 'careTeam' END AS sender
@@ -60,8 +63,11 @@ export function messageList(db, user, id, query, responseHours) {
     audit(db, user, 'referral_messages_viewed', id)
     return {
       service: referral.service,
-      rows: rows.slice(0, limit).map(({ appointment, starts, ...row }) =>
-        appointment ? { ...row, appointment: { id: appointment, starts } } : row),
+      rows: rows.slice(0, limit).map(({ appointment, starts, questionId, questionText, questionCreated, ...row }) => ({
+        ...row,
+        ...(appointment ? { appointment: { id: appointment, starts } } : {}),
+        ...(questionId ? { question: { id: questionId, text: questionText, created: questionCreated } } : {})
+      })),
       hasNext: rows.length > limit, latestSender: latest ?? null,
       ...(message !== null ? { page: messagePage } : {}),
       ...(latestBooking ? {
@@ -74,10 +80,13 @@ export function messageList(db, user, id, query, responseHours) {
 
 export function sendMessage(db, user, referral, input) {
   allow(user, ...roles)
-  const { inReplyTo, appointment } = input
-  if (inReplyTo !== undefined) {
+  const { inReplyTo, appointment, question } = input
+  if (inReplyTo !== undefined || question !== undefined) {
     allow(user, 'coordinator', 'reviewer')
-    if (typeof inReplyTo !== 'string' || !referralId.test(inReplyTo)) throw new HttpError(400, 'invalid_input')
+    if (typeof inReplyTo !== 'string' || !referralId.test(inReplyTo) ||
+        (question !== undefined && (appointment === undefined || typeof question !== 'string' || !referralId.test(question)))) {
+      throw new HttpError(400, 'invalid_input')
+    }
   }
   if (typeof input.id !== 'string' || !referralId.test(input.id) ||
       typeof input.text !== 'string' || !input.text.trim() || input.text.length > 1500) {
@@ -87,11 +96,11 @@ export function sendMessage(db, user, referral, input) {
   return transaction(db, () => {
     findReferral(db, user, referral)
     if (appointment !== undefined) findReferralAppointment(db, user, appointment, referral)
-    const previous = db.prepare(`SELECT m.referral,m.author,m.text,context.appointment FROM referral_messages m
+    const previous = db.prepare(`SELECT m.referral,m.author,m.text,context.appointment,context.reply_to_question FROM referral_messages m
       LEFT JOIN referral_message_appointments context ON context.message=m.id WHERE m.id=?`).get(input.id)
     if (previous) {
       if (previous.referral !== referral || previous.author !== user.id || previous.text !== message ||
-          previous.appointment !== (appointment ?? null)) {
+          previous.appointment !== (appointment ?? null) || previous.reply_to_question !== (question ?? null)) {
         throw new HttpError(409, 'message_conflict')
       }
       return { id: input.id }
@@ -101,12 +110,19 @@ export function sendMessage(db, user, referral, input) {
         ORDER BY created DESC,rowid DESC LIMIT 1`).get(referral)
       if (latest?.id !== inReplyTo) throw new HttpError(409, 'message_thread_changed')
     }
+    if (question !== undefined) {
+      const latestQuestion = db.prepare(`SELECT (
+          SELECT m.id ${pendingBookingMessages} AND context.appointment=?
+          ORDER BY m.created DESC,m.rowid DESC LIMIT 1
+        ) AS id FROM referrals r WHERE r.id=?`).get(appointment, referral)
+      if (latestQuestion?.id !== question) throw new HttpError(409, 'message_thread_changed')
+    }
     db.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
       .run(input.id, referral, user.id, message, new Date().toISOString())
     const event = audit(db, user, 'referral_message_sent', referral)
     if (appointment !== undefined) {
-      db.prepare('INSERT INTO referral_message_appointments(message,appointment,audit_event) VALUES(?,?,?)')
-        .run(input.id, appointment, event)
+      db.prepare(`INSERT INTO referral_message_appointments(message,appointment,audit_event,reply_to_question) VALUES(?,?,?,?)`)
+        .run(input.id, appointment, event, question ?? null)
     }
     return { id: input.id }
   })

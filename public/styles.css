@@ -400,7 +400,7 @@ details .stack { margin-top: .65rem; }
 .message-list p { white-space: pre-wrap; }
 .message-list [data-selected-message] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .booking-reply-question { margin-block: .4rem .75rem; }
-.booking-reply-question blockquote { margin: 0; }
+.booking-reply-question blockquote { margin: 0; white-space: pre-wrap; }
 .message-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; margin-block-end: .35rem; }
 .message-meta time { color: var(--muted); font-size: .85rem; }
 

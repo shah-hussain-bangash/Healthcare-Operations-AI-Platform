@@ -202,6 +202,9 @@ export function openDatabase(path, mode) {
       if (!messageContextColumns.some(column => column.name === 'audit_event')) {
         db.exec('ALTER TABLE referral_message_appointments ADD COLUMN audit_event INTEGER REFERENCES audit(id)')
       }
+      if (!messageContextColumns.some(column => column.name === 'reply_to_question')) {
+        db.exec('ALTER TABLE referral_message_appointments ADD COLUMN reply_to_question TEXT REFERENCES referral_messages(id)')
+      }
       db.exec('CREATE UNIQUE INDEX IF NOT EXISTS appointment_message_audit ON referral_message_appointments(audit_event)')
       const complaintColumns = db.prepare('PRAGMA table_info(complaints)').all().map(column => column.name)
       if (!complaintColumns.includes('channel')) db.exec("ALTER TABLE complaints ADD COLUMN channel TEXT NOT NULL DEFAULT 'portal'")
