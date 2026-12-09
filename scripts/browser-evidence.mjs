@@ -534,6 +534,7 @@ async function journey(lang, width, height) {
   await submit('#message-form')
   await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&
     !document.querySelector(${quote(appointmentReply)}) && !document.querySelector('#dialog').open`)
+  assert.equal(await page('document.activeElement.id'), 'main')
   const completeConfirmation = lang === 'ar' ? 'تمت الإجابة عن جميع أسئلة المواعيد' : 'All booking questions on this referral have been answered.'
   await wait(`document.querySelector('#notice.visible')?.textContent.includes(${quote(completeConfirmation)})`)
   await signOut()
@@ -857,7 +858,8 @@ async function replyQueuePagination() {
   await go(queue + '&page=2', '#view[aria-busy=false] ' + queueReply)
   const waitForPage = (hash, count) => wait(`location.hash === ${quote('#' + hash)} &&
     document.querySelector('#view[aria-busy=false]') && !document.querySelector('#dialog').open &&
-    document.querySelectorAll(${quote(queueReply)}).length === ${count} && document.activeElement.id === 'main'`)
+    document.querySelectorAll(${quote(queueReply)}).length === ${count} &&
+    document.activeElement === document.querySelector(${quote(queueReply)})`)
   for (const [hash, count] of [[queue + '&page=2', 1], [queue, 12]]) {
     await openDialog(queueReply, '#message-form')
     await fill('#message-form textarea', 'Synthetic pagination reply')

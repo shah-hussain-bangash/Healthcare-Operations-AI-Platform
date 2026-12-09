@@ -1766,13 +1766,18 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
         if (frame === renderId && dialog.open && form.isConnected) {
           const filters = currentQueueFilters()
           if (fromReplyQueue) {
+            const visibleReplies = () => [...document.querySelectorAll('.queue-results [data-referral-messages]')]
+              .filter(control => control.checkVisibility())
+            const rowIndex = visibleReplies().findIndex(control => control.dataset.referralMessages === id)
             dialog.close()
             history.replaceState(null, '', '#' + queueHash(filters))
             await render()
             if (renderId === frame + 1) {
-              const controls = document.querySelectorAll(`.queue-results [data-referral-messages="${CSS.escape(id)}"]`)
-              const reply = [...controls].find(control => control.checkVisibility())
-              const target = reply ?? document.querySelector('#main')
+              const controls = visibleReplies()
+              const reply = controls.find(control => control.dataset.referralMessages === id)
+              const nextIndex = currentQueueFilters().page === filters.page ? Math.max(rowIndex, 0) : 0
+              const nextReply = controls[Math.min(nextIndex, controls.length - 1)]
+              const target = reply ?? nextReply ?? document.querySelector('#main')
               target?.focus()
             }
           } else await openMessages(id, 1, appointment)
