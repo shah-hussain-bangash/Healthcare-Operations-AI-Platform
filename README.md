@@ -104,6 +104,8 @@ CareOps is a portfolio application exercised with synthetic records. The capabil
 
 In the staff workspace, choose **Capability catalog → Remaining to implement** to see requirements with partial coverage or planned work. Choose an area to narrow the list, or download all the matching rows as a CSV for planning.
 
+Open **Remaining requirements by area** to compare the 12 areas and jump to the matching requirements.
+
 To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. To regenerate the catalog, run `npm run catalog:generate` with Python 3 and Poppler.
 
 [portfolio-pr]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/pull/23

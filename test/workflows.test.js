@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { capabilityAreaGroups, capabilityCatalogCsv, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, selectCapabilities } from '../public/catalog.js'
+import { capabilityAreaGroups, capabilityCatalogCsv, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, remainingCapabilitiesByArea, selectCapabilities } from '../public/catalog.js'
 import { replyPerformanceCsv } from '../public/reply-performance.js'
 import { openDatabase } from '../src/database.js'
 import { buildServer } from '../src/server.js'
@@ -1766,6 +1766,15 @@ test('capability inventory preserves all 490 numbered entries', () => {
   assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
   assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 268, 427])
   assert.deepEqual(coverageCounts(search('coverage=remaining')), { supported: 0, partial: 18, planned: 458 })
+  const remainingAreas = remainingCapabilitiesByArea(entries)
+  assert.equal(remainingAreas.length, 12)
+  assert.deepEqual(remainingAreas[0], { area: 'facilityOperations', partial: 2, planned: 66, remaining: 68 })
+  assert.equal(remainingAreas.reduce((sum, area) => sum + area.remaining, 0), 476)
+  for (const row of remainingAreas) {
+    const matches = search('coverage=remaining&area=' + row.area)
+    assert.deepEqual({ ...coverageCounts(matches), remaining: matches.length },
+      { supported: 0, partial: row.partial, planned: row.planned, remaining: row.remaining })
+  }
   assert.deepEqual(search('coverage=remaining&area=patientAccess'),
     areas.get('patientAccess').filter(entry => capabilityCoverage(entry.id).status !== 'supported'))
   assert.deepEqual(search('coverage=remaining&source=10&q=%23490').map(entry => entry.id), [490])

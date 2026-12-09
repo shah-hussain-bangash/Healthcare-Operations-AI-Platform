@@ -435,6 +435,9 @@ details .stack { margin-top: .65rem; }
 }
 .capability-summary .catalog-stats > a:hover { background: #edf3fc; border-color: #a5badd; }
 .capability-summary .catalog-stats > a[aria-current="page"] { background: #e7f5ee; border-color: #82a99d; }
+.catalog-area-summary { margin-block-end: 1rem; }
+.catalog-area-summary > summary { padding: .85rem 1.15rem; }
+.catalog-area-summary a { color: var(--accent); text-underline-offset: .15em; }
 .catalog-area-label { color: var(--muted); font-size: .94rem; }
 .catalog-area-label { display: block; margin-block-start: .22rem; }
 .catalog-detail-area { justify-self: start; }

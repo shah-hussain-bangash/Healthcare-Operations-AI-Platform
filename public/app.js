@@ -1,6 +1,6 @@
 import { icon } from './icons.js'
 import { ar, en } from './copy.js'
-import { capabilityArea, capabilityAreas, capabilityCatalogCsv, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageFilters, selectCapabilities } from './catalog.js'
+import { capabilityArea, capabilityAreas, capabilityCatalogCsv, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageFilters, remainingCapabilitiesByArea, selectCapabilities } from './catalog.js'
 import { facilityDirectory } from './directory.js'
 import { patientComplaints } from './complaints.js'
 import { safetyIncidents } from './incidents.js'
@@ -1169,6 +1169,18 @@ function capabilitySummary(entries, { area, coverage }) {
   </section>`
 }
 
+function catalogRemainingAreas(entries, size) {
+  const rows = remainingCapabilitiesByArea(entries).map(({ area, partial, planned, remaining }) => {
+    const href = catalogURL({ area, coverage: 'remaining', size })
+    const link = `<a href="${escape(href)}" data-catalog-remaining-area="${area}">${t(area)}</a>`
+    return [link, number(partial), number(planned), number(remaining)]
+  })
+  return `<details class="card catalog-area-summary" data-catalog-area-summary>
+    <summary>${t('catalogRemainingByArea')}</summary>
+    ${activityRecords(['capabilityAreaLabel', 'partial', 'planned', 'remaining'], rows, 0, 'noCapabilities')}
+  </details>`
+}
+
 async function catalogView() {
   const entries = await loadCatalog()
   const filters = currentCatalogFilters()
@@ -1183,6 +1195,8 @@ async function catalogView() {
     `${t('page')} ${number(group.page)} · ${number(group.first)}–${number(group.last)}`, Number(filters.source))).join('')
   return `<p class="page-intro">${t('catalogIntro')}</p>
     ${capabilitySummary(entries, filters)}
+    ${!filters.area && !filters.q && !filters.source && (!filters.coverage || filters.coverage === 'remaining')
+      ? catalogRemainingAreas(entries, filters.size) : ''}
     <section class="card capability-results">
       <form class="filters catalog-library-filters" id="catalog-filters">
         <label>${t('catalogSearch')}<input name="q" type="search" value="${escape(filters.q)}" maxlength="140"></label>

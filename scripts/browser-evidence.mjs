@@ -1055,9 +1055,16 @@ async function catalogRemaining() {
   assert.equal(await page("document.querySelector('#catalog-filters [name=coverage]').value"), 'remaining')
   assert.equal(await page(`document.querySelectorAll(${quote(resultRows)}).length`), 476)
   assert.equal(await page(`document.querySelectorAll(${quote(resultRows + ' .supported')}).length`), 0)
-  await fill('#catalog-filters [name=area]', 'patientAccess')
   await fill('#catalog-filters [name=size]', '24')
   await submit('#catalog-filters')
+  await wait("location.hash.includes('size=24') && document.querySelector('#view[aria-busy=false]')")
+  const areaSummary = '[data-catalog-area-summary]'
+  await click(areaSummary + ' summary')
+  const areaRows = areaSummary + ' .table-scroll tbody tr'
+  await visible(areaRows)
+  assert.equal(await page(`document.querySelectorAll(${quote(areaRows)}).length`), 12)
+  assert.equal(await page(`${query(areaRows + ' a')}.dataset.catalogRemainingArea`), 'facilityOperations')
+  await click(areaSummary + ' .table-scroll [data-catalog-remaining-area=patientAccess]')
   await wait("location.hash.includes('area=patientAccess') && document.querySelector('#view[aria-busy=false] .capability-results tbody')")
   assert.equal(await page(`${query(remainingTile + ' strong')}.textContent`), '50')
   assert.equal(await page(`document.querySelectorAll(${quote(resultRows)}).length`), 24)
@@ -1081,6 +1088,10 @@ async function catalogRemaining() {
   await visible(remainingTile + '[aria-current=page]')
   assert.equal(await page(`${query(remainingTile + ' .badge')}.textContent`), 'المتبقي للتنفيذ')
   await checkpoint('capability-catalog-remaining')
+  await go('capabilities?coverage=remaining', areaSummary + ' summary')
+  await click(areaSummary + ' summary')
+  await visible(areaSummary + ' .activity-list [data-catalog-remaining-area=patientAccess]')
+  await checkpoint('capability-catalog-area-summary')
 }
 
 try {

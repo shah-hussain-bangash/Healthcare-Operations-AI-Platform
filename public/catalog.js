@@ -128,6 +128,13 @@ export function coverageCounts(entries) {
   return counts
 }
 
+export function remainingCapabilitiesByArea(entries) {
+  return Array.from(capabilityAreaGroups(entries), ([area, requirements]) => {
+    const { partial, planned } = coverageCounts(requirements)
+    return { area, partial, planned, remaining: partial + planned }
+  }).sort((left, right) => right.remaining - left.remaining)
+}
+
 export function catalogSourcePages(entries) {
   const pages = new Map()
   for (const { page, id } of entries) {
