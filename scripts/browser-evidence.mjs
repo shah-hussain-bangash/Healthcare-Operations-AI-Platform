@@ -921,12 +921,32 @@ async function backlogOrdering() {
   await visible(volumeSort + '[aria-current=page]')
   assert.equal(await page('location.hash'), '#' + route)
   assert.deepEqual(await csvServices(), ['cardiology', 'neurology'])
+  const serviceForm = '#appointment-backlog-filters'
+  const serviceFilter = serviceForm + ' select'
+  await fill(serviceFilter, 'neurology')
+  await submit(serviceForm)
+  const neurologyExport = csvLink + '[download="careops-appointment-questions-unassigned-overdue-neurology.csv"]'
+  await visible(neurologyExport)
+  assert.equal(await page('location.hash'), '#' + route + '&appointmentService=neurology')
+  assert.deepEqual(await page(`decodeURIComponent(${query(csvLink)}.href.split(',')[1])
+    .trimEnd().split('\\r\\n').slice(1).map(row => row.split(',')[3])`), ['neurology'])
+  assert.equal(await page("document.querySelectorAll('.appointment-service-summary tbody tr').length"), 1)
+  await click(refresh)
+  await wait(`${query(refresh)}?.getAttribute('aria-disabled') === null`)
+  assert.equal(await page(`${query(serviceFilter)}.value`), 'neurology')
+  await fill(serviceFilter, '')
+  await submit(serviceForm)
+  await visible(csvLink + '[download="careops-appointment-questions-unassigned-overdue.csv"]')
+  assert.deepEqual(await csvServices(), ['cardiology', 'neurology'])
   await checkpoint('appointment-backlog-ordering')
   const overdueDeadline = '.appointment-service-summary .table-scroll a:has([data-backlog-reply-due])[href*="service=cardiology"]'
   await visible(overdueDeadline + ' + [data-backlog-overdue]')
   assert.ok((await page(`${query(overdueDeadline)}.getAttribute('aria-label')`)).includes('Overdue'))
   await click(overdueDeadline)
   await wait("location.hash === '#queue?service=cardiology&ownership=unassigned&attention=appointment-overdue&sort=oldest' && document.querySelector('#view[aria-busy=false] #queue-filters')")
+  await click('[data-appointment-backlog-link]')
+  await visible(csvLink + '[download="careops-appointment-questions-unassigned-overdue-cardiology.csv"]')
+  assert.equal(await page(`${query(serviceFilter)}.value`), 'cardiology')
 }
 
 try {
