@@ -375,6 +375,25 @@ async function journey(lang, width, height) {
   await visible(firstDeadline)
   assert.equal(await page(`document.querySelector(${quote(firstQuestion)}).textContent`), appointmentQuestion)
   await fill('#message-form textarea', message)
+  const refreshReply = '#message-form [data-refresh-reply]'
+  assert.equal(await page(`${query(refreshReply)}.checkVisibility()`), false)
+  if (lang === 'en' && !small) {
+    const note = 'Synthetic staff update sent while the reply is being drafted.'
+    const messagePath = '/api/referrals/' + referral + '/messages'
+    assert.equal(await page(`fetch(${quote(messagePath)}, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: crypto.randomUUID(), text: ${quote(note)} })
+    }).then(response => response.status)`), 201)
+    await submit('#message-form')
+    await visible(refreshReply)
+    await wait(`${query('#message-form [type=submit]')}.disabled`)
+    assert.equal(await page(`${query('#message-form textarea')}.value`), message)
+    await click(refreshReply)
+    await visible('#message-form [data-reply-refreshed]')
+    assert.equal(await page(`${query('#message-form textarea')}.value`), message)
+    assert.equal(await page(`${query(replyAppointment)}.value`), appointmentId)
+    assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(note)})`))
+  }
   await submit('#message-form')
   const pendingBookings = `${appointmentLayout} [data-pending-bookings]`
   await wait(`document.querySelector(${quote(pendingBookings)})?.textContent ===
