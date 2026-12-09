@@ -649,24 +649,26 @@ async function overviewView() {
 
 
 
-function appointmentQuestionsByService(operations) {
-  const { appointmentQuestionsByService: rows, appointmentQuestions, overdueAppointmentQuestions,
-    pendingAppointmentBookings, overdueAppointmentBookings, appointmentQuestionsAsOf, responseHours } = operations
+function appointmentQuestionsByService(operations, scope = 'facility') {
+  const { appointmentQuestionsAsOf, responseHours } = operations
+  const mine = scope === 'mine'
+  const rows = mine ? operations.assignedAppointmentQuestionsByService : operations.appointmentQuestionsByService
   const snapshot = [appointmentQuestionsAsOf, responseHours]
+  const values = row => [row.pending, row.overdue, row.pendingBookings, row.overdueBookings]
+  const totals = rows.reduce((result, row) => values(row).map((value, index) => result[index] + value), [0, 0, 0, 0])
   const csv = [
     ['as_of_utc', 'reply_target_hours', 'scope', 'service', 'referrals_awaiting_reply', 'overdue_referrals',
       'bookings_awaiting_reply', 'overdue_bookings'],
-    [...snapshot, 'facility', '', appointmentQuestions, overdueAppointmentQuestions,
-      pendingAppointmentBookings, overdueAppointmentBookings],
-    ...rows.map(row => [...snapshot, 'service', row.service, row.pending, row.overdue, row.pendingBookings, row.overdueBookings])
+    [...snapshot, mine ? 'assigned_to_me' : 'facility', '', ...totals],
+    ...rows.map(row => [...snapshot, mine ? 'assigned_service' : 'service', row.service, ...values(row)])
   ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
     const display = number(value)
     if (!value) return display
-    const href = queueHash({ service, attention, sort: 'oldest' })
+    const href = queueHash({ service, attention, sort: 'oldest', ownership: mine ? 'mine' : '' })
     return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service))} · ${display} ${t(label)}">${display}</a>`
   }
-  return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title">
+  return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title" data-appointment-report-scope="${scope}">
     <div class="card-head">
       <div><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3>
         <p class="muted">${t('appointmentSnapshotTime')} ·
@@ -675,8 +677,14 @@ function appointmentQuestionsByService(operations) {
       </div>
       <div class="schedule-actions">
         ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-appointment-snapshot')}
-        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions.csv"
+        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${mine ? '-assigned-to-me' : ''}.csv"
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
+      </div>
+    </div>
+    <div class="inbox-toolbar">
+      <div class="inbox-filters" role="group" aria-label="${t('appointmentQuestionScope')}">
+        ${[['facility', 'appointmentScopeFacility'], ['mine', 'appointmentScopeMine']].map(([value, label]) =>
+          button(label, 'secondary', `data-appointment-scope="${value}" aria-pressed="${scope === value}"`)).join('')}
       </div>
     </div>
     ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue',
@@ -684,7 +692,7 @@ function appointmentQuestionsByService(operations) {
       escape(t(row.service)), count(row.service, 'appointment', row.pending, 'appointmentReferralsAwaitingReply'),
       count(row.service, 'appointment-overdue', row.overdue, 'appointmentReferralsOverdue'),
       number(row.pendingBookings), number(row.overdueBookings)
-    ]), 0, 'noAppointmentQuestionsByService')}
+    ]), 0, mine ? 'noAssignedAppointmentQuestions' : 'noAppointmentQuestionsByService')}
   </section>`
 }
 
@@ -738,8 +746,9 @@ function operationsCenter(operations) {
 }
 
 async function refreshAppointmentSnapshot(control) {
-  if (control.getAttribute('aria-disabled') === 'true') return
   const panel = control.closest('.appointment-service-summary')
+  if (panel.getAttribute('aria-busy') === 'true') return
+  const scope = control.dataset.appointmentScope ?? panel.dataset.appointmentReportScope
   const center = panel.closest('.operations-center')
   control.setAttribute('aria-disabled', 'true')
   panel.setAttribute('aria-busy', 'true')
@@ -747,12 +756,13 @@ async function refreshAppointmentSnapshot(control) {
     const operations = await request('/api/operations')
     if (!panel.isConnected) return
     const restoreFocus = panel.contains(document.activeElement)
-    panel.outerHTML = appointmentQuestionsByService(operations)
+    panel.outerHTML = appointmentQuestionsByService(operations, scope)
     for (const count of center.querySelectorAll('[data-appointment-count]')) {
       count.textContent = number(operations[count.dataset.appointmentCount])
     }
-    if (restoreFocus) center.querySelector('[data-refresh-appointment-snapshot]')?.focus({ preventScroll: true })
-    notify(t('appointmentSnapshotRefreshed'))
+    const focusTarget = control.dataset.appointmentScope ? '[data-appointment-scope][aria-pressed=true]' : '[data-refresh-appointment-snapshot]'
+    if (restoreFocus) center.querySelector(focusTarget)?.focus({ preventScroll: true })
+    if (!control.dataset.appointmentScope) notify(t('appointmentSnapshotRefreshed'))
   } catch (error) {
     if (panel.isConnected) showError(error)
   } finally {
@@ -1884,7 +1894,7 @@ app.addEventListener('click', async event => {
       await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
-    } else if (control.matches('[data-refresh-appointment-snapshot]')) {
+    } else if (control.matches('[data-refresh-appointment-snapshot], [data-appointment-scope]')) {
       await refreshAppointmentSnapshot(control)
     } else if (control.matches('[data-missed-replies]')) {
       const { days, service, through } = control.dataset

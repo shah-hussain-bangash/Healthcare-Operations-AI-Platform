@@ -973,6 +973,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.deepEqual(appointmentSnapshot.appointmentQuestionsByService,
     [{ service: 'cardiology', pending: 1, overdue: 1, pendingBookings: 2, overdueBookings: 1 }])
   assert.equal(appointmentSnapshot.pendingAppointmentBookings, 2)
+  assert.deepEqual(appointmentSnapshot.assignedAppointmentQuestionsByService, [])
+
   assert.equal(appointmentSnapshot.overdueAppointmentBookings, 1)
   assert.equal(appointmentSnapshot.responseHours, 2)
   assert.ok(Date.parse(appointmentSnapshot.appointmentQuestionsAsOf) >= Date.parse(overdueBooking.replyDueAt))
@@ -1048,6 +1050,14 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(stillPending.waitingSince, anotherBooking.rows[1].created)
   assert.equal((await call(generalQueue, reviewer)).json.rows.some(row => row.id === first), false)
   await post('/api/referrals/' + first + '/ownership', reviewer, { action: 'claim', version: stillPending.ownershipVersion })
+  const assigned = await operations(reviewer)
+  assert.deepEqual(assigned.assignedAppointmentQuestionsByService,
+    [{ service: 'cardiology', pending: 1, overdue: 0, pendingBookings: 1, overdueBookings: 0 }])
+  assert.deepEqual(assigned.appointmentQuestionsByService, assigned.assignedAppointmentQuestionsByService)
+  assert.deepEqual((await call(appointmentQueue + '&ownership=mine&service=cardiology', reviewer)).json.rows.map(row => row.id), [first])
+  assert.deepEqual((await operations(coordinator)).assignedAppointmentQuestionsByService, [])
+  assert.deepEqual((await operations(other)).assignedAppointmentQuestionsByService, [])
+
   const generalAnswer = { id: randomUUID(), text: 'General guidance for your referral.' }
   await post(messages, reviewer, generalAnswer, 201)
   assert.equal((await call(appointmentQueue, reviewer)).json.rows[0].pendingBookings, 1)

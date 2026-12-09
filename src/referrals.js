@@ -131,14 +131,27 @@ export function replyQueueCounts(db, user, responseHours) {
     WHERE r.facility=? AND latest.author=r.patient
     GROUP BY r.service ORDER BY overdueReplies DESC,r.service`).all(cutoff, cutoff, user.id, user.facility)
 
-  const appointmentQuestionsByService = db.prepare(`SELECT service,COUNT(*) AS pending,
-    COUNT(CASE WHEN overdueBookings>0 THEN 1 END) AS overdue,
-    SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings
-    FROM (${pendingBookingsByReferral})
-    GROUP BY service ORDER BY overdue DESC,pending DESC,service`).all(cutoff, user.facility)
+  const appointmentServices = db.prepare(`WITH appointment_work AS (
+      SELECT booking_pending.*, ${ownershipFilter.mine} AS mine
+      FROM (${pendingBookingsByReferral}) booking_pending
+      JOIN referrals r ON r.id=booking_pending.id ${ownershipJoin}
+    )
+    SELECT service,COUNT(*) AS pending,COUNT(CASE WHEN overdueBookings>0 THEN 1 END) AS overdue,
+      SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings,
+      COUNT(CASE WHEN mine THEN 1 END) AS myPending,
+      COUNT(CASE WHEN mine AND overdueBookings>0 THEN 1 END) AS myOverdue,
+      SUM(CASE WHEN mine THEN pendingBookings ELSE 0 END) AS myPendingBookings,
+      SUM(CASE WHEN mine THEN overdueBookings ELSE 0 END) AS myOverdueBookings
+    FROM appointment_work GROUP BY service ORDER BY overdue DESC,pending DESC,service`).all(user.id, cutoff, user.facility)
+  const appointmentQuestionsByService = appointmentServices.map(({ service, pending, overdue, pendingBookings, overdueBookings }) =>
+    ({ service, pending, overdue, pendingBookings, overdueBookings }))
+  const assignedAppointmentQuestionsByService = appointmentServices.filter(row => row.myPending > 0)
+    .map(row => ({ service: row.service, pending: row.myPending, overdue: row.myOverdue,
+      pendingBookings: row.myPendingBookings, overdueBookings: row.myOverdueBookings }))
+    .sort((left, right) => right.overdue - left.overdue || right.pending - left.pending || left.service.localeCompare(right.service))
   const summary = {
     waitingForReply: 0, appointmentQuestions: 0, overdueAppointmentQuestions: 0, appointmentQuestionsByService,
-    pendingAppointmentBookings: 0, overdueAppointmentBookings: 0,
+    pendingAppointmentBookings: 0, overdueAppointmentBookings: 0, assignedAppointmentQuestionsByService,
     appointmentQuestionsAsOf: new Date(now).toISOString(), responseHours,
     overdueReplies: 0, myOverdueReplies: 0, overdueByService: []
   }

@@ -381,6 +381,22 @@ async function journey(lang, width, height) {
   await wait(`Date.parse(${query(snapshotTime)}?.dateTime) > Date.parse(${quote(previousSnapshot)})`)
   assert.equal(await page("document.querySelector('.staff-metrics').dataset.refreshProbe"), 'preserved')
   assert.ok(await page(`document.activeElement.matches(${quote(refreshSnapshot)})`))
+  const assignedScope = '[data-appointment-scope=mine]'
+  const facilityScope = '[data-appointment-scope=facility]'
+  await click(assignedScope)
+  await visible(assignedScope + '[aria-pressed=true]')
+  await visible(serviceSummary + ' .empty')
+  assert.equal(await page(`${query(exportAppointmentCsv)}.download`), 'careops-appointment-questions-assigned-to-me.csv')
+  const assignedCsv = await page(`decodeURIComponent(${query(exportAppointmentCsv)}.href.split(',')[1])`)
+  assert.ok(assignedCsv.includes(',assigned_to_me,,0,0,0,0'))
+  assert.equal(await page(`Boolean(${query(staffAppointmentQueue)})`), false)
+  await click(refreshSnapshot)
+  await wait(`${query(refreshSnapshot)}?.getAttribute('aria-disabled') === null`)
+  await visible(assignedScope + '[aria-pressed=true]')
+  await click(facilityScope)
+  await visible(facilityScope + '[aria-pressed=true]')
+  await visible(staffAppointmentQueue)
+
   const appointmentCsv = await page(`(() => {
     const link = ${query(exportAppointmentCsv)}
     return { filename: link.download, csv: decodeURIComponent(link.href.split(',')[1]) }
