@@ -373,7 +373,7 @@ function shell(route) {
 
 
 function isAppointmentReplyQueue(attention) {
-  return attention === 'appointment' || attention === 'appointment-overdue'
+  return attention === 'appointment' || attention === 'appointment-overdue' || attention === 'appointment-due-soon'
 }
 
 function isReplyQueue(attention) {
@@ -386,6 +386,7 @@ function table(rows, filters = null, selected = null) {
   const myOverdue = overdue && filters.ownership === 'mine'
   const appointmentOnly = isAppointmentReplyQueue(filters?.attention)
   const emptyLabel = filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
+    : filters?.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsEmpty'
     : appointmentOnly ? 'appointmentQuestionsEmpty' : myOverdue ? 'myOverdueRepliesEmpty'
     : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty' : 'empty'
   if (!rows.length) return `<p class="empty">${t(emptyLabel)}</p>`
@@ -462,6 +463,7 @@ function filtersBar(filters) {
       ${option('', t('allAttention'), filters.attention)}
       ${option('reply', t('patientReplyQueue'), filters.attention)}
       ${option('appointment', t('appointmentQuestions'), filters.attention)}
+      ${option('appointment-due-soon', t('appointmentQuestionsDueSoon'), filters.attention)}
       ${option('appointment-overdue', t('overdueAppointmentQuestions'), filters.attention)}
       ${option('overdue', t('overdueReplyQueue'), filters.attention)}</select></label>${receivedDateInputs(filters)}` : ''}
     <label>${t('queueSort')}<select name="sort">${option('newest', t(isReplyQueue(filters.attention) ? 'latestReplyDeadlines' : 'newestUpdates'), filters.sort)}
@@ -843,7 +845,8 @@ function operationsCenter(operations, appointmentScope) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
+  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions,
+    appointmentQuestionsDueSoon, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
   const queueLink = (target, title, value, snapshotCount) => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count"${snapshotCount ? ` data-appointment-count="${snapshotCount}"` : ''}>${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
@@ -864,6 +867,7 @@ function operationsCenter(operations, appointmentScope) {
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
           ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions, 'appointmentQuestions')}
+          ${queueLink(queueHash({ attention: 'appointment-due-soon', sort: 'oldest' }), t('appointmentQuestionsDueSoon'), appointmentQuestionsDueSoon, 'appointmentQuestionsDueSoon')}
           ${queueLink(queueHash({ attention: 'appointment-overdue', sort: 'oldest' }), t('overdueAppointmentQuestions'), overdueAppointmentQuestions, 'overdueAppointmentQuestions')}
           ${queueLink(queueHash({ attention: 'overdue', sort: 'oldest' }), t('overdueReplyQueue'), overdueReplies)}
           ${queueLink(queueHash({ ownership: 'mine', attention: 'overdue', sort: 'oldest' }), t('myOverdueReplyQueue'), myOverdueReplies)}
@@ -1087,6 +1091,7 @@ async function queueView() {
   const overdueIntro = filters.ownership === 'mine' ? 'myOverdueReplyQueueIntro' : 'overdueReplyQueueIntro'
   const replyIntro = t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
+      : filters.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsIntro'
       : filters.attention === 'appointment' ? 'appointmentQuestionsIntro' : 'patientReplyQueueIntro')
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro : t('queueIntro')
   const close = escape(queueHash(filters))

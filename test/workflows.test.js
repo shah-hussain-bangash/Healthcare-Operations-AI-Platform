@@ -958,7 +958,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
     [[move.id, 'cancelled'], [appointment.id, 'rescheduled']])
   assert.equal((await call(appointmentQueue, reviewer)).json.rows[0].pendingBookings, 2)
   const overdueAppointments = '/api/referrals?attention=appointment-overdue'
+  const dueSoonAppointments = '/api/referrals?attention=appointment-due-soon&sort=oldest'
   assert.equal((await operations(reviewer)).overdueAppointmentQuestions, 1)
+  assert.equal((await operations(reviewer)).appointmentQuestionsDueSoon, 0)
+  assert.deepEqual((await call(dueSoonAppointments, reviewer)).json.rows, [])
   assert.equal((await operations(other)).overdueAppointmentQuestions, 0)
   await call(overdueAppointments, { ...patient, expected: 403 })
   await call(overdueAppointments, { ...auditor, expected: 403 })
@@ -1038,6 +1041,14 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const stillPending = (await call(appointmentQueue, reviewer)).json.rows[0]
   assert.equal(stillPending.pendingBookings, 1)
   assert.equal(stillPending.replyOverdue, false)
+  assert.equal((await operations(reviewer)).appointmentQuestionsDueSoon, 1)
+  assert.equal((await operations(other)).appointmentQuestionsDueSoon, 0)
+  assert.deepEqual((await call(dueSoonAppointments + '&ownership=unassigned&service=cardiology', reviewer)).json.rows,
+    [stillPending])
+  assert.deepEqual((await call(dueSoonAppointments + '&service=neurology', reviewer)).json.rows, [])
+  assert.deepEqual((await call(dueSoonAppointments, other)).json.rows, [])
+  await call(dueSoonAppointments, { ...patient, expected: 403 })
+  await call(dueSoonAppointments, { ...auditor, expected: 403 })
   assert.deepEqual((await operations(reviewer)).appointmentQuestionsByService,
     [{ service: 'cardiology', pending: 1, overdue: 0, pendingBookings: 1, overdueBookings: 0, earliestReplyDueAt: stillPending.replyDueAt }])
 

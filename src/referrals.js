@@ -70,6 +70,7 @@ const pendingBookingsByReferral = `SELECT id,service,MIN(firstMessage) AS firstM
   )
   GROUP BY id,service`
 const hour = 60 * 60 * 1000
+const appointmentDueSoonHours = 2
 
 function responseCutoff(hours, now = Date.now()) {
   return new Date(now - hours * hour).toISOString()
@@ -124,6 +125,7 @@ export function replyQueueCounts(db, user, responseHours) {
   allow(user, ...careStaff)
   const now = Date.now()
   const cutoff = responseCutoff(responseHours, now)
+  const dueSoonCutoff = responseCutoff(responseHours - appointmentDueSoonHours, now)
   const services = db.prepare(`SELECT r.service,COUNT(*) AS waitingForReply,
     COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies,
     COUNT(CASE WHEN first_pending.created<=? AND ${ownershipFilter.mine} THEN 1 END) AS myOverdueReplies
@@ -139,12 +141,15 @@ export function replyQueueCounts(db, user, responseHours) {
     )
     SELECT service,assignment,COUNT(*) AS pending,COUNT(CASE WHEN overdueBookings>0 THEN 1 END) AS overdue,
       SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings,
+      COUNT(CASE WHEN firstMessage>? AND firstMessage<=? THEN 1 END) AS dueSoon,
       MIN(firstMessage) AS waitingSince
-    FROM appointment_work GROUP BY service,assignment`).all(user.id, cutoff, user.facility)
+    FROM appointment_work GROUP BY service,assignment`).all(user.id, cutoff, user.facility, cutoff, dueSoonCutoff)
   const byService = new Map()
   const assignedAppointmentQuestionsByService = []
   const unassignedAppointmentQuestionsByService = []
-  for (const { assignment, waitingSince, ...counts } of appointmentServices) {
+  let appointmentQuestionsDueSoon = 0
+  for (const { assignment, waitingSince, dueSoon, ...counts } of appointmentServices) {
+    appointmentQuestionsDueSoon += dueSoon
     const { replyDueAt } = replyDeadline(waitingSince, responseHours, cutoff)
     const row = { ...counts, earliestReplyDueAt: replyDueAt }
     if (assignment === 'mine') assignedAppointmentQuestionsByService.push(row)
@@ -164,7 +169,7 @@ export function replyQueueCounts(db, user, responseHours) {
   assignedAppointmentQuestionsByService.sort(byPriority)
   unassignedAppointmentQuestionsByService.sort(byPriority)
   const summary = {
-    waitingForReply: 0, appointmentQuestions: 0, overdueAppointmentQuestions: 0, appointmentQuestionsByService,
+    waitingForReply: 0, appointmentQuestions: 0, overdueAppointmentQuestions: 0, appointmentQuestionsByService, appointmentQuestionsDueSoon,
     pendingAppointmentBookings: 0, overdueAppointmentBookings: 0,
     assignedAppointmentQuestionsByService, unassignedAppointmentQuestionsByService,
     appointmentQuestionsAsOf: new Date(now).toISOString(), responseHours,
@@ -397,7 +402,8 @@ export function queue(db, user, query, responseHours) {
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
   const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
-  const appointmentOnly = attention === 'appointment' || attention === 'appointment-overdue'
+  const dueSoonOnly = attention === 'appointment-due-soon'
+  const appointmentOnly = attention === 'appointment' || attention === 'appointment-overdue' || dueSoonOnly
   const awaitingReply = attention === 'reply' || overdueOnly || appointmentOnly
   const staff = careStaff.includes(user.role)
   const sort = query.get('sort') || 'newest'
@@ -417,12 +423,17 @@ export function queue(db, user, query, responseHours) {
   if (search) { constraints.push('r.id LIKE ?'); parameters.push(search + '%') }
   if (ownership) constraints.push(ownershipFilter[ownership])
   if (ownership === 'mine') parameters.push(user.id)
-  const cutoff = awaitingReply ? responseCutoff(responseHours) : null
+  const now = Date.now()
+  const cutoff = awaitingReply ? responseCutoff(responseHours, now) : null
   if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
   const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created' : 'r.updated'
   if (overdueOnly) {
     constraints.push(updated + '<=?')
     parameters.push(cutoff)
+  }
+  if (dueSoonOnly) {
+    constraints.push('booking_pending.firstMessage>? AND booking_pending.firstMessage<=?')
+    parameters.push(cutoff, responseCutoff(responseHours - appointmentDueSoonHours, now))
   }
   const filter = constraints.join(' AND ')
   const lastPatientMessage = appointmentOnly ? 'booking_pending.lastMessage' : 'latest.created'

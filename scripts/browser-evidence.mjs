@@ -371,6 +371,15 @@ async function journey(lang, width, height) {
     await wait("document.querySelector('.overview-team-image')?.naturalWidth > 0")
     await checkpoint('en-staff-dashboard-current', true)
   }
+  const dueSoonQueue = '.operations-center a[href="#queue?attention=appointment-due-soon&sort=oldest"]'
+  const dueSoonCount = await page(`${query(dueSoonQueue + ' .task-count')}.textContent`)
+  await click(dueSoonQueue)
+  await wait("location.hash === '#queue?attention=appointment-due-soon&sort=oldest' && document.querySelector('#view[aria-busy=false] #queue-filters')")
+  assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-due-soon')
+  assert.equal(await page(`new Intl.NumberFormat(document.documentElement.lang).format(
+    document.querySelectorAll(${quote(appointmentLayout + ' [data-appointment-question]')}).length
+  )`), dueSoonCount)
+  await go('overview', overdueAppointmentQueue)
   await click(overdueAppointmentQueue)
   await wait("location.hash.includes('attention=appointment-overdue') && document.querySelector('#view[aria-busy=false] .queue-results .empty')")
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
