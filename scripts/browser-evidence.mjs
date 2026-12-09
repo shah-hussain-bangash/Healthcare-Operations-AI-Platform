@@ -949,6 +949,38 @@ async function backlogOrdering() {
   assert.equal(await page(`${query(serviceFilter)}.value`), 'cardiology')
 }
 
+async function shareBacklog() {
+  const route = 'overview?section=appointment-backlog&appointmentScope=unassigned&appointmentStatus=overdue&appointmentOrder=deadline&appointmentService=cardiology'
+  const copyLink = '[data-copy-appointment-backlog-link]'
+  await go(route, copyLink)
+  await page(`(() => {
+    const url = new URL(location.href)
+    url.searchParams.set('localView', 'private')
+    url.hash += '&referral=00000000-0000-0000-0000-000000000000'
+    history.replaceState(null, '', url)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: async text => { window.copiedBacklog = text } } })
+  })()`)
+  await click(copyLink)
+  await wait("document.querySelector('#notice.visible')?.textContent.includes('Appointment backlog link copied.')")
+  const copied = await page('window.copiedBacklog')
+  assert.equal(copied, origin + '/#' + route)
+  await page(`navigator.clipboard.writeText = async () => { throw new Error('Clipboard unavailable') }`)
+  const manualLink = '[data-appointment-backlog-url]'
+  await openDialog(copyLink, manualLink)
+  assert.equal(await page(`${query(manualLink)}.value`), copied)
+  assert.equal(await page(`${query(manualLink)}.selectionEnd`), copied.length)
+  await close()
+  await signOut()
+  await command('Page.navigate', { url: copied })
+  await signIn('reviewer')
+  await visible('[data-appointment-order=deadline][aria-current=page]')
+  assert.equal(await page('location.hash'), '#' + route)
+  assert.equal(await page("document.querySelector('#appointment-backlog-filters select').value"), 'cardiology')
+  assert.equal(await page('document.activeElement.id'), 'appointment-service-title')
+  await checkpoint('share-appointment-backlog')
+}
+
 try {
   await command('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Dubai' })
   const scenarios = [['en', 1440, 1000], ['ar', 390, 844], ['ar', 1440, 1000], ['en', 390, 844]]
@@ -957,6 +989,7 @@ try {
   if (mode === 'journey') {
     await replyQueuePagination()
     await backlogOrdering()
+    await shareBacklog()
   }
 } finally {
   socket.close()

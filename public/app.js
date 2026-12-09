@@ -174,7 +174,7 @@ function signIn() {
               <button class="button primary" type="submit" data-demo-continue>${demoAction(patientDemo)}</button>
               <p class="form-help">${t('demoDataExplanation')}</p>
             </form>` : `
-            <form method="post" action="/auth/start" class="stack sign-form">
+            <form id="organization-signin" method="post" action="/auth/start" class="stack sign-form">
               <button class="button primary" type="submit">${t('continue')}</button>
               <p class="form-help">${t('organizationAccessHelp')}</p>
             </form>`}
@@ -189,6 +189,9 @@ function signIn() {
       </aside>
     </div>`
   const demoForm = document.querySelector('#demo-form')
+  document.querySelector('#organization-signin')?.addEventListener('submit', () => {
+    sessionStorage.setItem('careops-backlog-return', appointmentBacklogReturn(location.hash))
+  })
   demoForm?.addEventListener('change', event => {
     if (event.target.name !== 'audience') return
     const patientWorkspace = event.target.value === 'patient'
@@ -209,7 +212,8 @@ function signIn() {
     commit(form, async () => {
       await request('/auth/demo', { facility, role: audience === 'patient' ? 'patient' : role })
       Object.assign(session, await request('/api/session'))
-      history.replaceState(null, '', '/')
+      const destination = operationsStaff() ? appointmentBacklogReturn(location.hash) : ''
+      history.replaceState(null, '', '/' + destination)
       render()
       document.querySelector('#main').focus()
     })
@@ -749,6 +753,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       </div>
       <div class="schedule-actions">
         ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-appointment-snapshot')}
+        ${button('copyAppointmentBacklogLink', 'secondary', 'data-copy-appointment-backlog-link')}
         <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${settings.fileSuffix}${overdueOnly ? '-overdue' : ''}${serviceSuffix}.csv"
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
       </div>
@@ -857,6 +862,39 @@ async function refreshAppointmentSnapshot(control) {
   } finally {
     control.removeAttribute('aria-disabled')
     panel.removeAttribute('aria-busy')
+  }
+}
+
+function appointmentBacklogHash(params) {
+  return '#' + overviewHash({
+    section: 'appointment-backlog',
+    appointmentScope: appointmentReportScope(params),
+    appointmentStatus: params.get('appointmentStatus') ?? '',
+    appointmentOrder: params.get('appointmentOrder') ?? '',
+    appointmentService: params.get('appointmentService') ?? ''
+  })
+}
+
+function appointmentBacklogReturn(hash) {
+  const [route, query] = hash.split('?')
+  const params = new URLSearchParams(query)
+  return route === '#overview' && params.get('section') === 'appointment-backlog' ? appointmentBacklogHash(params) : ''
+}
+
+async function copyAppointmentBacklogLink(control) {
+  const url = new URL(location.href)
+  url.search = ''
+  url.hash = appointmentBacklogHash(new URLSearchParams(location.hash.split('?')[1]))
+  try {
+    await navigator.clipboard.writeText(url.href)
+    if (control.isConnected) notify(t('appointmentBacklogLinkCopied'))
+  } catch {
+    if (!control.isConnected) return
+    const dialog = modal('copyAppointmentBacklogLink', `<label>${t('copyAppointmentBacklogManually')}
+      <input type="url" value="${escape(url.href)}" readonly dir="ltr" data-appointment-backlog-url></label>`)
+    const input = dialog?.querySelector('[data-appointment-backlog-url]')
+    input?.focus()
+    input?.select()
   }
 }
 
@@ -2034,6 +2072,8 @@ app.addEventListener('click', async event => {
       openHandover(control.dataset.handover)
     } else if (control.matches('[data-refresh-appointment-snapshot]')) {
       await refreshAppointmentSnapshot(control)
+    } else if (control.matches('[data-copy-appointment-backlog-link]')) {
+      await copyAppointmentBacklogLink(control)
     } else if (control.matches('[data-missed-replies]')) {
       const { days, service, through } = control.dataset
       await openMissedReplyDetails({ days, service, through })
@@ -2081,6 +2121,11 @@ window.addEventListener('hashchange', () => {
 })
 try {
   Object.assign(session, await request('/api/session'))
+  if (session.user) {
+    const destination = appointmentBacklogReturn(sessionStorage.getItem('careops-backlog-return') ?? '')
+    sessionStorage.removeItem('careops-backlog-return')
+    if (operationsStaff() && !location.hash && destination) history.replaceState(null, '', '/' + destination)
+  }
   render()
 } catch (error) {
   app.innerHTML = `<main id="main" class="content"><p role="alert">${t('server_error')}</p>${button('retry', 'secondary', 'data-retry')}</main>`
