@@ -58,13 +58,13 @@ export const pendingBookingMessages = `FROM referral_messages m
   JOIN referral_message_appointments context ON context.message=m.id
   WHERE m.referral=r.id AND m.author=r.patient AND ${bookingHasNoReply}`
 const pendingAppointmentQuestion = `EXISTS (SELECT 1 ${pendingBookingMessages})`
-const pendingBookingsByReferral = `SELECT r.id, MIN(m.created) AS firstMessage, MAX(m.created) AS lastMessage,
+const pendingBookingsByReferral = `SELECT r.id,r.service, MIN(m.created) AS firstMessage, MAX(m.created) AS lastMessage,
     COUNT(DISTINCT context.appointment) AS pendingBookings
   FROM referrals r
   JOIN referral_messages m ON m.referral=r.id AND m.author=r.patient
   JOIN referral_message_appointments context ON context.message=m.id
   WHERE r.facility=? AND ${bookingHasNoReply}
-  GROUP BY r.id`
+  GROUP BY r.id,r.service`
 const hour = 60 * 60 * 1000
 
 function responseCutoff(hours, now = Date.now()) {
@@ -126,10 +126,18 @@ export function replyQueueCounts(db, user, responseHours) {
     WHERE r.facility=? AND latest.author=r.patient
     GROUP BY r.service ORDER BY overdueReplies DESC,r.service`).all(cutoff, cutoff, user.id, user.facility)
 
-  const bookingCounts = db.prepare(`SELECT COUNT(*) AS appointmentQuestions,
-    COUNT(CASE WHEN firstMessage<=? THEN 1 END) AS overdueAppointmentQuestions
-    FROM (${pendingBookingsByReferral})`).get(cutoff, user.facility)
-  const summary = { waitingForReply: 0, ...bookingCounts, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] }
+  const appointmentQuestionsByService = db.prepare(`SELECT service,COUNT(*) AS pending,
+    COUNT(CASE WHEN firstMessage<=? THEN 1 END) AS overdue
+    FROM (${pendingBookingsByReferral})
+    GROUP BY service ORDER BY overdue DESC,pending DESC,service`).all(cutoff, user.facility)
+  const summary = {
+    waitingForReply: 0, appointmentQuestions: 0, overdueAppointmentQuestions: 0, appointmentQuestionsByService,
+    overdueReplies: 0, myOverdueReplies: 0, overdueByService: []
+  }
+  for (const row of appointmentQuestionsByService) {
+    summary.appointmentQuestions += row.pending
+    summary.overdueAppointmentQuestions += row.overdue
+  }
   for (const row of services) {
     summary.waitingForReply += row.waitingForReply
     summary.overdueReplies += row.overdueReplies

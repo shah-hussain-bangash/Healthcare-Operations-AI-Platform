@@ -967,6 +967,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(overdueBooking.waitingSince, earlierQuestion)
   assert.equal(overdueBooking.replyDueAt, new Date(Date.parse(earlierQuestion) + 2 * 3600_000).toISOString())
   assert.equal(overdueBooking.replyOverdue, true)
+  assert.deepEqual((await operations(reviewer)).appointmentQuestionsByService,
+    [{ service: 'cardiology', pending: 1, overdue: 1 }])
+  assert.deepEqual((await operations(other)).appointmentQuestionsByService, [])
+
   const bookingDeadlines = new Map(staffThread.pendingAppointments.map(booking => [booking.id, booking]))
   assert.equal(bookingDeadlines.get(appointment.id).waitingSince, overdueBooking.waitingSince)
   assert.equal(bookingDeadlines.get(appointment.id).replyDueAt, overdueBooking.replyDueAt)
@@ -1021,6 +1025,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const stillPending = (await call(appointmentQueue, reviewer)).json.rows[0]
   assert.equal(stillPending.pendingBookings, 1)
   assert.equal(stillPending.replyOverdue, false)
+  assert.deepEqual((await operations(reviewer)).appointmentQuestionsByService,
+    [{ service: 'cardiology', pending: 1, overdue: 0 }])
+
   assert.equal((await operations(reviewer)).overdueAppointmentQuestions, 0)
   assert.deepEqual((await call(overdueAppointments, reviewer)).json.rows, [])
 
@@ -1044,6 +1051,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(remaining[0].replyDueAt, bookingDeadlines.get(move.id).replyDueAt)
   await post(messages, reviewer, { id: randomUUID(), text: 'Check in at the new desk.', appointment: move.id, inReplyTo: generalAnswer.id }, 201)
   assert.equal((await operations(reviewer)).appointmentQuestions, 0)
+  assert.deepEqual((await operations(reviewer)).appointmentQuestionsByService, [])
+
   assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])
   const answeredBooking = (await call(appointments, patient)).json.rows.find(row => row.id === move.id)
   assert.equal(answeredBooking.awaitingReply, 0)

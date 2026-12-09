@@ -649,6 +649,22 @@ async function overviewView() {
 
 
 
+function appointmentQuestionsByService(rows) {
+  const count = (service, attention, value, label) => {
+    const display = number(value)
+    if (!value) return display
+    const href = queueHash({ service, attention, sort: 'oldest' })
+    return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service))} · ${display} ${t(label)}">${display}</a>`
+  }
+  return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title">
+    <div class="card-head"><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3></div>
+    ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue'], rows.map(row => [
+      escape(t(row.service)), count(row.service, 'appointment', row.pending, 'appointmentReferralsAwaitingReply'),
+      count(row.service, 'appointment-overdue', row.overdue, 'appointmentReferralsOverdue')
+    ]), 0, 'noAppointmentQuestionsByService')}
+  </section>`
+}
+
 function operationsCenter(operations) {
   if (!operations) return `<section class="card operations-center">
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
@@ -693,6 +709,7 @@ function operationsCenter(operations) {
           ${queueLink('waitlist', t('waitlistWithSlots'), scheduling.matching)}
         </ul>
       </section>
+      ${appointmentQuestionsByService(operations.appointmentQuestionsByService)}
     </div>
   </section>`
 }

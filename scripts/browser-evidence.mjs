@@ -340,7 +340,9 @@ async function journey(lang, width, height) {
   await signOut()
 
   await signIn('reviewer')
-  const staffAppointmentQueue = '.operations-center a[href="#queue?attention=appointment&sort=oldest"]'
+  const serviceSummary = '[aria-labelledby="appointment-service-title"]'
+  const appointmentServiceLayout = small ? '.activity-list' : '.table-scroll'
+  const staffAppointmentQueue = `${serviceSummary} ${appointmentServiceLayout} a[href="#queue?service=cardiology&attention=appointment&sort=oldest"]`
   const appointmentLayout = small ? '.referral-list' : '.referrals-table'
   const appointmentReply = `${appointmentLayout} [data-referral-messages="${referral}"]`
   const overdueAppointmentQueue = '.operations-center a[href="#queue?attention=appointment-overdue&sort=oldest"]'
@@ -349,8 +351,11 @@ async function journey(lang, width, height) {
   await wait("location.hash.includes('attention=appointment-overdue') && document.querySelector('#view[aria-busy=false] .queue-results .empty')")
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
   await go('overview', staffAppointmentQueue)
+  assert.equal(await page(`${query(staffAppointmentQueue)}.textContent`),
+    await page("new Intl.NumberFormat(document.documentElement.lang).format(1)"))
   await click(staffAppointmentQueue)
   await visible(appointmentReply)
+  assert.equal(await page("document.querySelector('#queue-filters [name=service]').value"), 'cardiology')
   await visible(`${appointmentLayout} [data-appointment-question]`)
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment')
   await openDialog(appointmentReply, appointmentContext)
