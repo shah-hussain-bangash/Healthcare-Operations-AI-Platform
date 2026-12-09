@@ -298,12 +298,15 @@ async function journey(lang, width, height) {
   await openDialog(anyBookingMessage, '#message-form [data-message-appointment]')
   const appointmentId = await page("document.querySelector('#message-form [data-message-appointment]').dataset.messageAppointment")
   const bookingMessage = `${anyBookingMessage}[data-appointment="${appointmentId}"]`
+  const awaitingFirst = `${bookingLayout} [data-appointment-awaiting-reply="${appointmentId}"]`
+  assert.equal(await page(`document.querySelector(${quote(awaitingFirst)}).hidden`), true)
   await fill('#message-form textarea', appointmentQuestion)
   await submit('#message-form')
   const appointmentContext = `.message-list [data-message-appointment="${appointmentId}"]`
   await visible(appointmentContext)
   await checkpoint(label + '-appointment-message')
   await close()
+  await visible(awaitingFirst)
   await openDialog(`${bookingLayout} [data-schedule-action=reschedule][data-previous="${appointmentId}"]`,
     '.schedule-form select[name=slot]')
   const newSlot = await page("document.querySelector('#dialog select[name=slot]').options[1].value")
@@ -316,6 +319,14 @@ async function journey(lang, width, height) {
   await fill('#message-form textarea', lang === 'ar' ? 'هل تغيّر المدخل؟' : 'Did the entrance change for the new booking?')
   await submit('#message-form')
   await visible(`.message-list [data-message-appointment="${newAppointment}"]`)
+  await close()
+  const awaitingNew = `${bookingLayout} [data-appointment-awaiting-reply="${newAppointment}"]`
+  await visible(awaitingNew)
+  if (lang === 'en' && !small) {
+    const nextBooking = `.next-appointment [data-appointment-awaiting-reply="${newAppointment}"]`
+    await go('overview', nextBooking)
+    await visible(nextBooking)
+  }
   await signOut()
 
   await signIn('reviewer')
@@ -352,6 +363,8 @@ async function journey(lang, width, height) {
   await go('appointments', bookingMessage)
   const bookingBadge = `${small ? '.schedule-list' : '.table-scroll'} [data-appointment-unread="${appointmentId}"]`
   await visible(bookingBadge)
+  assert.equal(await page(`document.querySelector(${quote(awaitingFirst)}).hidden`), true)
+  assert.equal(await page(`document.querySelector(${quote(awaitingNew)}).hidden`), true)
   await openDialog(bookingMessage, appointmentContext)
   assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(message)})`))
   assert.equal(await page(`document.querySelectorAll('.message-list [data-message-appointment="${appointmentId}"]').length`), 2)

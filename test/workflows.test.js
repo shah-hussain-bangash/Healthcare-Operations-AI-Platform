@@ -947,6 +947,13 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.deepEqual(staffThread.pendingAppointments.map(({ id, status }) => [id, status]),
     [[move.id, 'cancelled'], [appointment.id, 'rescheduled']])
   assert.equal((await call(appointmentQueue, reviewer)).json.rows[0].pendingBookings, 2)
+  const replyStatus = async actor => Object.fromEntries((await call(appointments, actor)).json.rows
+    .map(row => [row.id, row.awaitingReply]))
+  assert.equal((await replyStatus(patient))[appointment.id], 1)
+  assert.equal((await replyStatus(patient))[move.id], 1)
+  assert.equal((await replyStatus(patient))[competing.id], 0)
+  assert.equal((await replyStatus(reviewer))[appointment.id], undefined)
+
   assert.equal((await call(messages, patient)).json.pendingAppointments, undefined)
   const reply = { id: randomUUID(), text: 'Check in at reception.', inReplyTo: staffThread.rows[0].id, appointment: appointment.id }
   await post(messages, reviewer, reply, 201)
@@ -961,6 +968,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await operations(reviewer)).appointmentQuestions, 1)
   const stillPending = (await call(appointmentQueue, reviewer)).json.rows[0]
   assert.equal(stillPending.pendingBookings, 1)
+  assert.equal((await replyStatus(patient))[appointment.id], 0)
+  assert.equal((await replyStatus(patient))[move.id], 1)
+
   assert.equal(stillPending.lastPatientMessage, anotherBooking.rows[0].created)
   assert.equal(stillPending.waitingSince, anotherBooking.rows[0].created)
   assert.equal((await call(generalQueue, reviewer)).json.rows.some(row => row.id === first), false)
@@ -968,12 +978,16 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const generalAnswer = { id: randomUUID(), text: 'General guidance for your referral.' }
   await post(messages, reviewer, generalAnswer, 201)
   assert.equal((await call(appointmentQueue, reviewer)).json.rows[0].pendingBookings, 1)
+  assert.equal((await replyStatus(patient))[move.id], 1)
+
   const remaining = (await call(messages, reviewer)).json.pendingAppointments
   assert.deepEqual(remaining.map(row => row.id), [move.id])
   await post(messages, reviewer, { id: randomUUID(), text: 'Check in at the new desk.', appointment: move.id, inReplyTo: generalAnswer.id }, 201)
   assert.equal((await operations(reviewer)).appointmentQuestions, 0)
   assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])
   const answeredBooking = (await call(appointments, patient)).json.rows.find(row => row.id === move.id)
+  assert.equal(answeredBooking.awaitingReply, 0)
+
   await post('/api/inbox', patient, { action: 'read', id: 'audit:' + answeredBooking.unreadThrough })
   await post(messages, patient, { id: randomUUID(), text: 'General referral question' }, 201)
   assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])

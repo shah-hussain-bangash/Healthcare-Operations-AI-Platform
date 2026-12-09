@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { audit, services, transaction } from './database.js'
 import { appointmentUnreadReplies } from './inbox.js'
-import { allow, HttpError, referralId } from './referrals.js'
+import { allow, HttpError, pendingBookingMessages, referralId } from './referrals.js'
 
 const staff = ['coordinator', 'reviewer']
 const duration = 30 * 60000
@@ -43,6 +43,7 @@ export function listAppointments(db, user, query) {
   allow(user, ...staff, 'patient', 'auditor')
   const patient = user.role === 'patient' ? [user.id] : []
   const rows = db.prepare(`SELECT a.id,a.referral,a.status,s.starts,s.service
+    ${patient.length ? `,EXISTS (SELECT 1 ${pendingBookingMessages} AND context.appointment=a.id) AS awaitingReply` : ''}
     FROM appointments a JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
     WHERE s.facility=? ${patient.length ? 'AND r.patient=?' : ''}
     ORDER BY CASE WHEN a.status='scheduled' AND s.starts>? THEN s.starts END ASC NULLS LAST,

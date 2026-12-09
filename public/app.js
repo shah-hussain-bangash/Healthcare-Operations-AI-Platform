@@ -719,6 +719,11 @@ function patientNextStep(actions, appointment) {
   </section>`
 }
 
+function appointmentReplyStatus(row) {
+  return `<span data-appointment-awaiting-reply="${escape(row.id)}"${row.awaitingReply ? '' : ' hidden'}>
+    <span class="badge needs_info">${t('waitingForCareTeamReply')}</span></span>`
+}
+
 function appointmentUnread(row) {
   if (!row?.unreadReplies) return ''
   return `<span class="badge submitted" data-appointment-unread="${escape(row.id)}">${number(row.unreadReplies)} · ${t('unreadReplies')}</span>
@@ -737,15 +742,15 @@ function nextAppointmentCard(next, schedule) {
       <div class="schedule-actions">
         <a class="button secondary" href="#appointments">${t('appointments')}</a>
         ${next ? button('appointmentMessages', 'secondary', `data-referral-messages="${escape(next.referral)}" data-appointment="${escape(next.id)}"`) : ''}
+        ${next ? appointmentReplyStatus(next) : ''}
         ${appointmentUnread(next)}
       </div>
     </div>
   </section>`
 }
 
-function conversationStatus(sender, appointment = false) {
-  const key = sender === 'careTeam' ? 'latestMessageFromCareTeam'
-    : appointment ? 'latestMessageFromYou' : 'waitingForCareTeamReply'
+function conversationStatus(sender) {
+  const key = sender === 'careTeam' ? 'latestMessageFromCareTeam' : 'waitingForCareTeamReply'
   return `<span class="badge ${sender === 'patient' ? 'needs_info' : 'submitted'}" data-latest-sender="${escape(sender)}">${t(key)}</span>`
 }
 
@@ -996,7 +1001,7 @@ async function auditView() {
   </section>`
 }
 
-const schedule = scheduling({ t, escape, date, appointmentZone, appointmentUnread, number, button, option, request, modal, commit, notify, render,
+const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, number, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
   request, modal, commit, notify, render, patient,
@@ -1502,6 +1507,10 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
   }
   if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
 
+  if (patient() && thread.appointment) {
+    const badges = document.querySelectorAll(`[data-appointment-awaiting-reply="${CSS.escape(thread.appointment.id)}"]`)
+    for (const badge of badges) badge.hidden = thread.latestSender !== 'patient'
+  }
   const threadPage = thread.page ?? page
   const attention = currentQueueFilters().attention
   const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' && isReplyQueue(attention)
@@ -1514,7 +1523,7 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
   const chooseBooking = replyBookings.length > 1
   modal(title, `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
-    ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender, Boolean(thread.appointment))}</p>` : ''}
+    ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender)}</p>` : ''}
     <p class="muted">${t('messageUse')}</p>
     ${thread.appointment ? button('referralMessages', 'secondary', 'data-full-referral-thread') : ''}
     ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered"${message.id === focusMessage ? ' tabindex="-1" data-selected-message' : ''}>

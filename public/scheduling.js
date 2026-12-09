@@ -1,4 +1,4 @@
-export function scheduling({ t, escape, date, appointmentZone, appointmentUnread, number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
+export function scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
   let pages = { appointments: 1, slots: 1, waitlist: 1 }
   const staff = () => ['coordinator', 'reviewer'].includes(role())
   const reference = value => `<bdi class="ref" title="${escape(value)}">#${escape(value.slice(0, 8).toUpperCase())}</bdi>`
@@ -40,7 +40,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentUnread
       ...(editable ? [`<div class="schedule-actions">
         ${upcoming(row) ? action('reschedule', { 'schedule-action': 'reschedule', referral: row.referral, previous: row.id }) +
           action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id }) : ''}
-        ${patient() ? action('appointmentMessages', { 'referral-messages': row.referral, appointment: row.id }) + appointmentUnread(row)
+        ${patient() ? action('appointmentMessages', { 'referral-messages': row.referral, appointment: row.id }) + appointmentReplyStatus(row) + appointmentUnread(row)
           : upcoming(row) ? '' : '—'}
       </div>`] : [])
     ])
