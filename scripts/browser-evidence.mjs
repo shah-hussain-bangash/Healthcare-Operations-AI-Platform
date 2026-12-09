@@ -61,6 +61,26 @@ const openDialog = async (button, content) => {
   await visible('#dialog[open] ' + content)
 }
 
+async function verifyCsvDownload(selector, { filename, csv }) {
+  const directory = await mkdtemp(join(tmpdir(), 'careops-browser-csv-'))
+  await command('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: directory })
+  try {
+    await click(selector)
+    let downloaded
+    for (let attempt = 0; attempt < 50 && downloaded === undefined; attempt++) {
+      try { downloaded = await readFile(join(directory, filename), 'utf8') }
+      catch (error) {
+        if (error.code !== 'ENOENT') throw error
+        await delay(50)
+      }
+    }
+    assert.equal(downloaded, csv)
+  } finally {
+    await command('Page.setDownloadBehavior', { behavior: 'default' })
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
 async function key(name, code) {
   await command('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code })
   await command('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code })
@@ -351,6 +371,21 @@ async function journey(lang, width, height) {
   await wait("location.hash.includes('attention=appointment-overdue') && document.querySelector('#view[aria-busy=false] .queue-results .empty')")
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
   await go('overview', staffAppointmentQueue)
+  const exportAppointmentCsv = '[data-appointment-questions-csv]'
+  await visible(exportAppointmentCsv)
+  const appointmentCsv = await page(`(() => {
+    const link = ${query(exportAppointmentCsv)}
+    return { filename: link.download, csv: decodeURIComponent(link.href.split(',')[1]) }
+  })()`)
+  assert.equal(appointmentCsv.filename, 'careops-appointment-questions.csv')
+  const [columns, facilityRow, serviceRow] = appointmentCsv.csv.trimEnd().split('\r\n')
+  assert.equal(columns, 'as_of_utc,reply_target_hours,scope,service,referrals_awaiting_reply,overdue_referrals')
+  const [snapshot, hours] = facilityRow.split(',')
+  assert.ok(Number.isFinite(Date.parse(snapshot)))
+  assert.ok(Number.isInteger(Number(hours)) && Number(hours) > 0)
+  assert.equal(facilityRow, `${snapshot},${hours},facility,,1,0`)
+  assert.equal(serviceRow, `${snapshot},${hours},service,cardiology,1,0`)
+  if (lang === 'en' && !small) await verifyCsvDownload(exportAppointmentCsv, appointmentCsv)
   assert.equal(await page(`${query(staffAppointmentQueue)}.textContent`),
     await page("new Intl.NumberFormat(document.documentElement.lang).format(1)"))
   await click(staffAppointmentQueue)
@@ -579,26 +614,7 @@ async function journey(lang, width, height) {
     const answered = await page("Array.from(document.querySelectorAll('.reply-trend progress')).reduce((total, bar) => total + bar.value, 0)")
     assert.equal(await page("document.querySelector('[data-replies-answered]').textContent"),
       new Intl.NumberFormat(lang).format(answered))
-    if (lang === 'en' && width === 1440 && days === 7) {
-      const directory = await mkdtemp(join(tmpdir(), 'careops-browser-csv-'))
-      await command('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: directory })
-      try {
-        await click('[data-reply-csv]')
-        const filename = join(directory, exportLink.filename)
-        let downloaded
-        for (let attempt = 0; attempt < 50 && downloaded === undefined; attempt++) {
-          try { downloaded = await readFile(filename, 'utf8') }
-          catch (error) {
-            if (error.code !== 'ENOENT') throw error
-            await delay(50)
-          }
-        }
-        assert.equal(downloaded, exportLink.csv)
-      } finally {
-        await command('Page.setDownloadBehavior', { behavior: 'default' })
-        await rm(directory, { recursive: true, force: true })
-      }
-    }
+    if (lang === 'en' && width === 1440 && days === 7) await verifyCsvDownload('[data-reply-csv]', exportLink)
   }
   await visible('[data-previous-replies]')
   const previousLabel = lang === 'ar' ? 'الفترة السابقة' : 'Previous period'

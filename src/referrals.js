@@ -118,7 +118,8 @@ export function referralOwnershipCounts(db, user) {
 
 export function replyQueueCounts(db, user, responseHours) {
   allow(user, ...careStaff)
-  const cutoff = responseCutoff(responseHours)
+  const now = Date.now()
+  const cutoff = responseCutoff(responseHours, now)
   const services = db.prepare(`SELECT r.service,COUNT(*) AS waitingForReply,
     COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies,
     COUNT(CASE WHEN first_pending.created<=? AND ${ownershipFilter.mine} THEN 1 END) AS myOverdueReplies
@@ -132,6 +133,7 @@ export function replyQueueCounts(db, user, responseHours) {
     GROUP BY service ORDER BY overdue DESC,pending DESC,service`).all(cutoff, user.facility)
   const summary = {
     waitingForReply: 0, appointmentQuestions: 0, overdueAppointmentQuestions: 0, appointmentQuestionsByService,
+    appointmentQuestionsAsOf: new Date(now).toISOString(), responseHours,
     overdueReplies: 0, myOverdueReplies: 0, overdueByService: []
   }
   for (const row of appointmentQuestionsByService) {

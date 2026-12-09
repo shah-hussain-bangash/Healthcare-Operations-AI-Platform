@@ -967,8 +967,11 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(overdueBooking.waitingSince, earlierQuestion)
   assert.equal(overdueBooking.replyDueAt, new Date(Date.parse(earlierQuestion) + 2 * 3600_000).toISOString())
   assert.equal(overdueBooking.replyOverdue, true)
-  assert.deepEqual((await operations(reviewer)).appointmentQuestionsByService,
+  const appointmentSnapshot = await operations(reviewer)
+  assert.deepEqual(appointmentSnapshot.appointmentQuestionsByService,
     [{ service: 'cardiology', pending: 1, overdue: 1 }])
+  assert.equal(appointmentSnapshot.responseHours, 2)
+  assert.ok(Date.parse(appointmentSnapshot.appointmentQuestionsAsOf) >= Date.parse(overdueBooking.replyDueAt))
   assert.deepEqual((await operations(other)).appointmentQuestionsByService, [])
 
   const bookingDeadlines = new Map(staffThread.pendingAppointments.map(booking => [booking.id, booking]))

@@ -649,7 +649,13 @@ async function overviewView() {
 
 
 
-function appointmentQuestionsByService(rows) {
+function appointmentQuestionsByService(operations) {
+  const { appointmentQuestionsByService: rows, appointmentQuestions, overdueAppointmentQuestions, appointmentQuestionsAsOf, responseHours } = operations
+  const csv = [
+    ['as_of_utc', 'reply_target_hours', 'scope', 'service', 'referrals_awaiting_reply', 'overdue_referrals'],
+    [appointmentQuestionsAsOf, responseHours, 'facility', '', appointmentQuestions, overdueAppointmentQuestions],
+    ...rows.map(({ service, pending, overdue }) => [appointmentQuestionsAsOf, responseHours, 'service', service, pending, overdue])
+  ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
     const display = number(value)
     if (!value) return display
@@ -657,7 +663,10 @@ function appointmentQuestionsByService(rows) {
     return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service))} · ${display} ${t(label)}">${display}</a>`
   }
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title">
-    <div class="card-head"><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3></div>
+    <div class="card-head"><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3>
+      <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions.csv"
+        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
+    </div>
     ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue'], rows.map(row => [
       escape(t(row.service)), count(row.service, 'appointment', row.pending, 'appointmentReferralsAwaitingReply'),
       count(row.service, 'appointment-overdue', row.overdue, 'appointmentReferralsOverdue')
@@ -709,7 +718,7 @@ function operationsCenter(operations) {
           ${queueLink('waitlist', t('waitlistWithSlots'), scheduling.matching)}
         </ul>
       </section>
-      ${appointmentQuestionsByService(operations.appointmentQuestionsByService)}
+      ${appointmentQuestionsByService(operations)}
     </div>
   </section>`
 }
