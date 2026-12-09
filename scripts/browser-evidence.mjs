@@ -379,15 +379,20 @@ async function journey(lang, width, height) {
   assert.equal(await page(`new Intl.NumberFormat(document.documentElement.lang).format(
     document.querySelectorAll(${quote(appointmentLayout + ' [data-appointment-question]')}).length
   )`), dueSoonCount)
+  const dueSoonBookings = await page(`Array.from(
+    document.querySelectorAll(${quote(appointmentLayout + ' [data-due-soon-bookings]')}), item => Number(item.dataset.dueSoonBookings)
+  ).reduce((sum, count) => sum + count, 0)`)
   const summaryLink = '[data-appointment-backlog-link]'
   await click(summaryLink)
   await visible('[data-appointment-status=due-soon][aria-current=page]')
   assert.equal(await page('location.hash'), '#overview?section=appointment-backlog&appointmentStatus=due-soon')
   const dueSoonCsvLink = '[data-appointment-questions-csv][download="careops-appointment-questions-due-soon.csv"]'
   const [dueSoonHeader, dueSoonTotal] = await page(`decodeURIComponent(${query(dueSoonCsvLink)}.href.split(',')[1]).split('\\r\\n')`)
-  assert.equal(dueSoonHeader, 'as_of_utc,reply_target_hours,scope,service,referrals_due_soon,earliest_reply_due_utc')
-  const [countDueSoon, deadlineDueSoon] = dueSoonTotal.split(',').slice(4)
+  assert.equal(dueSoonHeader, 'as_of_utc,reply_target_hours,scope,service,referrals_due_soon,bookings_due_soon,earliest_reply_due_utc')
+  const [countDueSoon, bookingCountDueSoon, deadlineDueSoon] = dueSoonTotal.split(',').slice(4)
   assert.equal(await page(`new Intl.NumberFormat(document.documentElement.lang).format(${Number(countDueSoon)})`), dueSoonCount)
+  assert.equal(Number(bookingCountDueSoon), dueSoonBookings)
+  if (Number(countDueSoon) === 1 && Number(dueSoonTotal.split(',')[1]) === 2) assert.equal(dueSoonBookings, 2)
   if (Number(countDueSoon)) {
     const firstDeadline = `${serviceSummary} ${appointmentServiceLayout} [data-backlog-reply-due]`
     assert.equal(await page(`${query(firstDeadline)}.dateTime`), deadlineDueSoon)

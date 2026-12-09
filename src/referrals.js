@@ -59,7 +59,8 @@ export const pendingBookingMessages = `FROM referral_messages m
   WHERE m.referral=r.id AND m.author=r.patient AND ${bookingHasNoReply}`
 const pendingAppointmentQuestion = `EXISTS (SELECT 1 ${pendingBookingMessages})`
 const pendingBookingsByReferral = `SELECT id,service,MIN(firstMessage) AS firstMessage,MAX(lastMessage) AS lastMessage,
-    COUNT(*) AS pendingBookings,COUNT(CASE WHEN firstMessage<=? THEN 1 END) AS overdueBookings
+    COUNT(*) AS pendingBookings,COUNT(CASE WHEN firstMessage<=? THEN 1 END) AS overdueBookings,
+    COUNT(CASE WHEN firstMessage>? AND firstMessage<=? THEN 1 END) AS dueSoonBookings
   FROM (
     SELECT r.id,r.service,MIN(m.created) AS firstMessage,MAX(m.created) AS lastMessage
     FROM referrals r
@@ -141,10 +142,12 @@ export function replyQueueCounts(db, user, responseHours) {
     )
     SELECT service,assignment,COUNT(*) AS pending,COUNT(CASE WHEN overdueBookings>0 THEN 1 END) AS overdue,
       SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings,
+      SUM(CASE WHEN overdueBookings=0 THEN dueSoonBookings ELSE 0 END) AS dueSoonBookings,
       COUNT(CASE WHEN firstMessage>? AND firstMessage<=? THEN 1 END) AS dueSoon,
       MIN(CASE WHEN firstMessage>? AND firstMessage<=? THEN firstMessage END) AS dueSoonSince,
       MIN(firstMessage) AS waitingSince
-    FROM appointment_work GROUP BY service,assignment`).all(user.id, cutoff, user.facility, cutoff, dueSoonCutoff, cutoff, dueSoonCutoff)
+    FROM appointment_work GROUP BY service,assignment`)
+    .all(user.id, cutoff, cutoff, dueSoonCutoff, user.facility, cutoff, dueSoonCutoff, cutoff, dueSoonCutoff)
   const byService = new Map()
   const assignedAppointmentQuestionsByService = []
   const unassignedAppointmentQuestionsByService = []
@@ -158,7 +161,7 @@ export function replyQueueCounts(db, user, responseHours) {
     if (assignment === 'mine') assignedAppointmentQuestionsByService.push(row)
     if (assignment === 'unassigned') unassignedAppointmentQuestionsByService.push(row)
     const service = byService.get(row.service) ?? {
-      service: row.service, pending: 0, overdue: 0, pendingBookings: 0, overdueBookings: 0, dueSoon: 0,
+      service: row.service, pending: 0, overdue: 0, pendingBookings: 0, overdueBookings: 0, dueSoon: 0, dueSoonBookings: 0,
       earliestReplyDueAt: replyDueAt, earliestDueSoonAt: null
     }
     service.pending += row.pending
@@ -166,6 +169,7 @@ export function replyQueueCounts(db, user, responseHours) {
     service.pendingBookings += row.pendingBookings
     service.overdueBookings += row.overdueBookings
     service.dueSoon += dueSoon
+    service.dueSoonBookings += row.dueSoonBookings
     if (replyDueAt < service.earliestReplyDueAt) service.earliestReplyDueAt = replyDueAt
     if (earliestDueSoonAt && (!service.earliestDueSoonAt || earliestDueSoonAt < service.earliestDueSoonAt)) {
       service.earliestDueSoonAt = earliestDueSoonAt
@@ -433,6 +437,7 @@ export function queue(db, user, query, responseHours) {
   if (ownership === 'mine') parameters.push(user.id)
   const now = Date.now()
   const cutoff = awaitingReply ? responseCutoff(responseHours, now) : null
+  const dueSoonCutoff = appointmentOnly ? responseCutoff(responseHours - appointmentDueSoonHours, now) : null
   if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
   const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created' : 'r.updated'
   if (overdueOnly) {
@@ -441,19 +446,20 @@ export function queue(db, user, query, responseHours) {
   }
   if (dueSoonOnly) {
     constraints.push('booking_pending.firstMessage>? AND booking_pending.firstMessage<=?')
-    parameters.push(cutoff, responseCutoff(responseHours - appointmentDueSoonHours, now))
+    parameters.push(cutoff, dueSoonCutoff)
   }
   const filter = constraints.join(' AND ')
   const lastPatientMessage = appointmentOnly ? 'booking_pending.lastMessage' : 'latest.created'
   const replyJoins = appointmentOnly
     ? `JOIN (${pendingBookingsByReferral}) booking_pending ON booking_pending.id=r.id`
     : awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''
-  if (appointmentOnly) parameters.unshift(cutoff, user.facility)
+  if (appointmentOnly) parameters.unshift(cutoff, cutoff, dueSoonCutoff, user.facility)
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
     ${awaitingReply ? `,${lastPatientMessage} AS lastPatientMessage,${updated} AS waitingSince,
-      COALESCE(o.version,0) AS ownershipVersion,${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion${appointmentOnly ? ',booking_pending.pendingBookings' : ''}` : ''}
+      COALESCE(o.version,0) AS ownershipVersion,${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion
+      ${appointmentOnly ? ',booking_pending.pendingBookings' : ''}${dueSoonOnly ? ',booking_pending.dueSoonBookings' : ''}` : ''}
     FROM referrals r ${staff ? ownershipJoin : ''}
     ${replyJoins} WHERE ${filter}
     ORDER BY ${order},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)

@@ -410,7 +410,10 @@ function table(rows, filters = null, selected = null) {
     if (replyQueue) return `<div class="reply-deadline">
       <time datetime="${escape(row.replyDueAt)}">${date(row.replyDueAt)}</time>
       ${row.appointmentQuestion ? `<span class="badge submitted" data-appointment-question>
-        ${appointmentOnly ? `<span data-pending-bookings>${number(row.pendingBookings)}</span> · ${t('bookingsAwaitingReply')}` : t('appointmentQuestion')}
+        ${row.dueSoonBookings !== undefined
+          ? `<span data-due-soon-bookings="${escape(row.dueSoonBookings)}">${number(row.dueSoonBookings)}</span> · ${t('appointmentBookingsDueSoon')}`
+          : appointmentOnly ? `<span data-pending-bookings>${number(row.pendingBookings)}</span> · ${t('bookingsAwaitingReply')}`
+            : t('appointmentQuestion')}
       </span>` : ''}
       ${row.replyOverdue ? `<span class="escalation-tag" data-reply-overdue>${t('overdueReplyBadge')}</span>` : ''}
       <small class="muted">${t('waitingForReplySince')} · <time data-reply-waiting-since datetime="${escape(row.waitingSince)}">${date(row.waitingSince)}</time></small>
@@ -763,7 +766,8 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     { key: 'overdue', label: 'appointmentReferralsOverdue', csv: 'overdue_referrals', attention: 'appointment-overdue', show: !dueSoonOnly },
     { key: 'pendingBookings', label: 'bookingsAwaitingReply', csv: 'bookings_awaiting_reply', show: !status },
     { key: 'overdueBookings', label: 'overdueBookings', csv: 'overdue_bookings', show: !dueSoonOnly },
-    { key: 'dueSoon', label: 'appointmentReferralsDueSoon', csv: 'referrals_due_soon', attention: 'appointment-due-soon', show: dueSoonOnly }
+    { key: 'dueSoon', label: 'appointmentReferralsDueSoon', csv: 'referrals_due_soon', attention: 'appointment-due-soon', show: dueSoonOnly },
+    { key: 'dueSoonBookings', label: 'appointmentBookingsDueSoon', csv: 'bookings_due_soon', show: dueSoonOnly }
   ].filter(column => column.show)
   const values = row => columns.map(({ key }) => row[key])
   const totals = Object.fromEntries(columns.map(({ key }) => [key, rows.reduce((sum, row) => sum + row[key], 0)]))
