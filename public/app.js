@@ -709,13 +709,26 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     const href = queueHash({ service, attention, sort: 'oldest', ownership: settings.ownership })
     return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service || 'allServices'))} · ${display} ${t(label)}">${display}</a>`
   }
+  const deadlineLink = (service, dueAt, overdue) => {
+    const display = date(dueAt)
+    const attention = overdue ? 'appointment-overdue' : 'appointment'
+    const href = queueHash({ service, attention, sort: 'oldest', ownership: settings.ownership })
+    const label = [t(service || 'allServices'), t('appointmentEarliestReplyDue'), display]
+    if (overdue) label.push(t('overdueReplyBadge'))
+    return `<div class="reply-deadline">
+      <a class="button text" href="#${escape(href)}" aria-label="${escape(label.join(' · '))}">
+        <time data-backlog-reply-due datetime="${escape(dueAt)}">${display}</time>
+      </a>
+      ${overdue ? `<span class="escalation-tag" aria-hidden="true" data-backlog-overdue>${t('overdueReplyBadge')}</span>` : ''}
+    </div>`
+  }
   const serviceRecord = (service, [pending, overdue, pendingBookings, overdueBookings], dueAt) => [
     escape(t(service || 'allServices')), ...visibleCounts([
       count(service, 'appointment', pending, 'appointmentReferralsAwaitingReply'),
       count(service, 'appointment-overdue', overdue, 'appointmentReferralsOverdue'),
       number(pendingBookings), number(overdueBookings)
     ]),
-    `<time data-backlog-reply-due datetime="${escape(dueAt)}">${date(dueAt)}</time>`
+    deadlineLink(service, dueAt, overdue > 0)
   ]
   const records = rows.length ? [serviceRecord('', totals, earliestReplyDueAt),
     ...rows.map(row => serviceRecord(row.service, values(row), row.earliestReplyDueAt))] : []

@@ -476,7 +476,8 @@ async function journey(lang, width, height) {
   if (lang === 'en' && !small) await verifyCsvDownload(exportAppointmentCsv, appointmentCsv)
   assert.equal(await page(`${query(staffAppointmentQueue)}.textContent`),
     await page("new Intl.NumberFormat(document.documentElement.lang).format(1)"))
-  await click(staffAppointmentQueue)
+  const serviceDeadline = `${serviceSummary} ${appointmentServiceLayout} a:has([data-backlog-reply-due])[href*="service=cardiology"]`
+  await click(serviceDeadline)
   await visible(appointmentReply)
   assert.equal(await page("document.querySelector('#queue-filters [name=service]').value"), 'cardiology')
   await visible(`${appointmentLayout} [data-appointment-question]`)
@@ -921,6 +922,11 @@ async function backlogOrdering() {
   assert.equal(await page('location.hash'), '#' + route)
   assert.deepEqual(await csvServices(), ['cardiology', 'neurology'])
   await checkpoint('appointment-backlog-ordering')
+  const overdueDeadline = '.appointment-service-summary .table-scroll a:has([data-backlog-reply-due])[href*="service=cardiology"]'
+  await visible(overdueDeadline + ' + [data-backlog-overdue]')
+  assert.ok((await page(`${query(overdueDeadline)}.getAttribute('aria-label')`)).includes('Overdue'))
+  await click(overdueDeadline)
+  await wait("location.hash === '#queue?service=cardiology&ownership=unassigned&attention=appointment-overdue&sort=oldest' && document.querySelector('#view[aria-busy=false] #queue-filters')")
 }
 
 try {
