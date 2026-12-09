@@ -48,10 +48,16 @@ JOIN referral_messages first_pending ON first_pending.rowid=(
     AND ${afterLastReply}
   ORDER BY m.created,m.rowid LIMIT 1
 )`
-const pendingAppointmentQuestion = `EXISTS (
-  SELECT 1 FROM referral_messages m JOIN referral_message_appointments context ON context.message=m.id
-  WHERE m.referral=r.id AND m.author=r.patient AND ${afterLastReply}
+const bookingHasNoReply = `NOT EXISTS (
+  SELECT 1 FROM referral_messages reply
+  JOIN referral_message_appointments reply_context ON reply_context.message=reply.id
+  WHERE reply.referral=r.id AND reply.author<>r.patient
+    AND reply_context.appointment=context.appointment AND (reply.created,reply.rowid)>(m.created,m.rowid)
 )`
+export const pendingBookingMessages = `FROM referral_messages m
+  JOIN referral_message_appointments context ON context.message=m.id
+  WHERE m.referral=r.id AND m.author=r.patient AND ${bookingHasNoReply}`
+const pendingAppointmentQuestion = `EXISTS (SELECT 1 ${pendingBookingMessages})`
 const hour = 60 * 60 * 1000
 
 function responseCutoff(hours, now = Date.now()) {
@@ -100,17 +106,17 @@ export function replyQueueCounts(db, user, responseHours) {
   allow(user, ...careStaff)
   const cutoff = responseCutoff(responseHours)
   const services = db.prepare(`SELECT r.service,COUNT(*) AS waitingForReply,
-    COUNT(CASE WHEN ${pendingAppointmentQuestion} THEN 1 END) AS appointmentQuestions,
     COUNT(CASE WHEN first_pending.created<=? THEN 1 END) AS overdueReplies,
     COUNT(CASE WHEN first_pending.created<=? AND ${ownershipFilter.mine} THEN 1 END) AS myOverdueReplies
     FROM referrals r ${ownershipJoin} ${latestMessageJoin} ${unansweredMessageJoin}
     WHERE r.facility=? AND latest.author=r.patient
     GROUP BY r.service ORDER BY overdueReplies DESC,r.service`).all(cutoff, cutoff, user.id, user.facility)
 
-  const summary = { waitingForReply: 0, appointmentQuestions: 0, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] }
+  const { appointmentQuestions } = db.prepare(`SELECT COUNT(*) AS appointmentQuestions FROM referrals r
+    WHERE r.facility=? AND ${pendingAppointmentQuestion}`).get(user.facility)
+  const summary = { waitingForReply: 0, appointmentQuestions, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] }
   for (const row of services) {
     summary.waitingForReply += row.waitingForReply
-    summary.appointmentQuestions += row.appointmentQuestions
     summary.overdueReplies += row.overdueReplies
     summary.myOverdueReplies += row.myOverdueReplies
     if (row.overdueReplies) summary.overdueByService.push({ service: row.service, count: row.overdueReplies })
@@ -351,21 +357,33 @@ export function queue(db, user, query, responseHours) {
   if (ownership) constraints.push(ownershipFilter[ownership])
   if (ownership === 'mine') parameters.push(user.id)
   const cutoff = awaitingReply ? responseCutoff(responseHours) : null
-  if (awaitingReply) constraints.push('latest.author=r.patient')
-  if (appointmentOnly) constraints.push(pendingAppointmentQuestion)
+  if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
   if (overdueOnly) {
     constraints.push('first_pending.created<=?')
     parameters.push(cutoff)
   }
   const filter = constraints.join(' AND ')
-  const updated = awaitingReply ? 'first_pending.created' : 'r.updated'
+  const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created' : 'r.updated'
+  const lastPatientMessage = appointmentOnly ? 'booking_pending.lastMessage' : 'latest.created'
+  const replyJoins = appointmentOnly
+    ? `JOIN (
+        SELECT r.id, MIN(m.created) AS firstMessage, MAX(m.created) AS lastMessage,
+          COUNT(DISTINCT context.appointment) AS pendingBookings
+        FROM referrals r
+        JOIN referral_messages m ON m.referral=r.id AND m.author=r.patient
+        JOIN referral_message_appointments context ON context.message=m.id
+        WHERE r.facility=? AND ${bookingHasNoReply}
+        GROUP BY r.id
+      ) booking_pending ON booking_pending.id=r.id`
+    : awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''
+  if (appointmentOnly) parameters.unshift(user.facility)
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
-    ${awaitingReply ? `,latest.created AS lastPatientMessage,first_pending.created AS waitingSince,
-      COALESCE(o.version,0) AS ownershipVersion,${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion` : ''}
+    ${awaitingReply ? `,${lastPatientMessage} AS lastPatientMessage,${updated} AS waitingSince,
+      COALESCE(o.version,0) AS ownershipVersion,${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion${appointmentOnly ? ',booking_pending.pendingBookings' : ''}` : ''}
     FROM referrals r ${staff ? ownershipJoin : ''}
-    ${awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''} WHERE ${filter}
+    ${replyJoins} WHERE ${filter}
     ORDER BY ${order},r.id LIMIT 13 OFFSET ?`).all(...parameters, (page - 1) * 12)
   const pageRows = rows.slice(0, 12)
   if (awaitingReply) {
@@ -435,7 +453,7 @@ export function changeReferralOwnership(db, user, id, input) {
     }
     if (current.version !== version) throw new HttpError(409, 'ownership_conflict')
     if (claiming && !db.prepare(`SELECT 1 FROM referrals r ${latestMessageJoin}
-      WHERE r.id=? AND latest.author=r.patient`).get(id)) {
+      WHERE r.id=? AND (latest.author=r.patient OR ${pendingAppointmentQuestion})`).get(id)) {
       throw new HttpError(409, 'claim_reply_resolved')
     }
     if (assignee && !db.prepare(`SELECT 1 FROM users WHERE id=? AND facility=? AND ${activeCareStaff}`).get(assignee, user.facility)) {

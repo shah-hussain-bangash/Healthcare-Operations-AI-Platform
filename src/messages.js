@@ -1,6 +1,6 @@
 import { findReferralAppointment } from './appointments.js'
 import { audit, transaction } from './database.js'
-import { allow, findReferral, HttpError, referralId } from './referrals.js'
+import { allow, findReferral, HttpError, pendingBookingMessages, referralId } from './referrals.js'
 
 const roles = ['patient', 'coordinator', 'reviewer']
 const limit = 20
@@ -41,22 +41,13 @@ export function messageList(db, user, id, query) {
     const latest = messagePage === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN m.author=? THEN 'patient' ELSE 'careTeam' END AS sender
       FROM referral_messages m LEFT JOIN referral_message_appointments context ON context.message=m.id
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(referral.patient, ...scope)?.sender
-    const pendingAppointments = !selected && page === 1 && user.role !== 'patient' && latest === 'patient'
-      ? db.prepare(`WITH last_reply AS (
-          SELECT created,rowid FROM referral_messages WHERE referral=? AND author<>?
-          ORDER BY created DESC,rowid DESC LIMIT 1
-        ), pending AS (
-          SELECT a.id,s.starts,a.status,m.created,m.rowid AS position,
-            ROW_NUMBER() OVER (PARTITION BY a.id ORDER BY m.created DESC,m.rowid DESC) AS rank
-          FROM referral_messages m
-          JOIN referral_message_appointments context ON context.message=m.id
-          JOIN appointments a ON a.id=context.appointment JOIN appointment_slots s ON s.id=a.slot
-          WHERE m.referral=? AND m.author=? AND NOT EXISTS (
-            SELECT 1 FROM last_reply WHERE (last_reply.created,last_reply.rowid)>(m.created,m.rowid)
-          )
-        )
-        SELECT id,starts,status FROM pending WHERE rank=1 ORDER BY created DESC,position DESC`)
-        .all(id, referral.patient, id, referral.patient)
+    const pendingAppointments = !selected && page === 1 && user.role !== 'patient'
+      ? db.prepare(`SELECT a.id,s.starts,a.status FROM appointments a
+          JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
+          JOIN referral_messages latest_question ON latest_question.rowid=(
+            SELECT m.rowid ${pendingBookingMessages} AND context.appointment=a.id
+            ORDER BY m.created DESC,m.rowid DESC LIMIT 1)
+          WHERE r.id=? ORDER BY latest_question.created DESC,latest_question.rowid DESC`).all(id)
       : []
     const latestBooking = pendingAppointments[0]
     audit(db, user, 'referral_messages_viewed', id)

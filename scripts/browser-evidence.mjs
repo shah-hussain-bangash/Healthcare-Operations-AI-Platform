@@ -338,6 +338,12 @@ async function journey(lang, width, height) {
   await fill(replyAppointment, appointmentId)
   await fill('#message-form textarea', message)
   await submit('#message-form')
+  const pendingBookings = `${appointmentLayout} [data-pending-bookings]`
+  await wait(`document.querySelector(${quote(pendingBookings)})?.textContent ===
+    new Intl.NumberFormat(document.documentElement.lang).format(1) && !document.querySelector('#dialog').open`)
+  await openDialog(appointmentReply, `#message-form [data-message-appointment="${newAppointment}"]`)
+  await fill('#message-form textarea', lang === 'ar' ? 'المدخل الجديد بجانب الاستقبال.' : 'The new entrance is beside reception.')
+  await submit('#message-form')
   await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&
     !document.querySelector(${quote(appointmentReply)}) && !document.querySelector('#dialog').open`)
   await signOut()
@@ -392,6 +398,8 @@ async function journey(lang, width, height) {
   await close()
   await visible(appointmentFilter + '[aria-pressed=true]')
   if (!(lang === 'ar' && small)) {
+    await visible(`[data-inbox-action=open][data-appointment="${newAppointment}"][data-read="0"]`)
+    await click(markAppointmentReplies)
     await visible('#view .empty')
     await click(unreadToggle)
     await visible(unreadToggle + '[aria-pressed=false]')

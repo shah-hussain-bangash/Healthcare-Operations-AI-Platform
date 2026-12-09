@@ -352,7 +352,9 @@ function table(rows, filters = null, selected = null) {
   const timestamp = row => {
     if (replyQueue) return `<div class="reply-deadline">
       <time datetime="${escape(row.replyDueAt)}">${date(row.replyDueAt)}</time>
-      ${row.appointmentQuestion ? `<span class="badge submitted" data-appointment-question>${t('appointmentQuestion')}</span>` : ''}
+      ${row.appointmentQuestion ? `<span class="badge submitted" data-appointment-question>
+        ${appointmentOnly ? `<span data-pending-bookings>${number(row.pendingBookings)}</span> · ${t('bookingsAwaitingReply')}` : t('appointmentQuestion')}
+      </span>` : ''}
       ${row.replyOverdue ? `<span class="escalation-tag" data-reply-overdue>${t('overdueReplyBadge')}</span>` : ''}
       <small class="muted">${t('lastPatientMessage')} · <time datetime="${escape(row.lastPatientMessage)}">${date(row.lastPatientMessage)}</time></small>
     </div>`
@@ -1501,11 +1503,14 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
   if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
 
   const threadPage = thread.page ?? page
-  const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' &&
-    isReplyQueue(currentQueueFilters().attention)
-  const replyTo = fromReplyQueue && threadPage === 1 ? thread.rows[0]?.id : undefined
+  const attention = currentQueueFilters().attention
+  const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' && isReplyQueue(attention)
+  const fromAppointmentQueue = fromReplyQueue && attention === 'appointment'
+  const pendingBookings = thread.pendingAppointments ?? []
+  const replyTo = fromReplyQueue && threadPage === 1 && (!fromAppointmentQueue || pendingBookings.length)
+    ? thread.rows[0]?.id : undefined
   const context = thread.appointment ?? (replyTo ? thread.pendingAppointment : null)
-  const replyBookings = replyTo ? thread.pendingAppointments ?? [] : []
+  const replyBookings = replyTo ? pendingBookings : []
   const chooseBooking = replyBookings.length > 1
   modal(title, `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
@@ -1521,6 +1526,7 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
       ${button('previous', 'secondary', `data-thread-page="${threadPage - 1}" ${threadPage === 1 ? 'disabled' : ''}`)}
       ${button('next', 'secondary', `data-thread-page="${threadPage + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
     </div>` : ''}
+    ${fromAppointmentQueue && threadPage === 1 && !pendingBookings.length ? `<p class="muted">${t('appointmentQuestionsEmpty')}</p>` : ''}
     ${!fromReplyQueue || replyTo ? `<form id="message-form" class="stack">
       ${chooseBooking ? `<label>${t('replyAppointment')} <bdi>(${escape(timeZone())})</bdi>
         <select name="replyAppointment" required>
