@@ -457,7 +457,7 @@ details .stack { margin-top: .65rem; }
 .inbox-header p, .inbox-panel .card-head p { margin-block-start: .24rem; }
 .inbox-toolbar, .inbox-filters, .inbox-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .inbox-toolbar { justify-content: space-between; padding: 0 1.15rem .8rem; }
-.inbox-toolbar [aria-pressed="true"] { color: #104c44; background: #e7f5ee; border-color: #82a99d; }
+.inbox-toolbar :is([aria-pressed="true"], [aria-current="page"]) { color: #104c44; background: #e7f5ee; border-color: #82a99d; }
 .inbox-list { margin: 0; padding: 0; list-style: none; }
 .inbox-row { border-block-start: 1px solid var(--line); padding: .82rem 1.15rem; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: .8rem; align-items: start; }
 .inbox-row.inbox-unread { background: #f3faf7; }

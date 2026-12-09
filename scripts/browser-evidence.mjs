@@ -381,10 +381,17 @@ async function journey(lang, width, height) {
   await wait(`Date.parse(${query(snapshotTime)}?.dateTime) > Date.parse(${quote(previousSnapshot)})`)
   assert.equal(await page("document.querySelector('.staff-metrics').dataset.refreshProbe"), 'preserved')
   assert.ok(await page(`document.activeElement.matches(${quote(refreshSnapshot)})`))
+  await go('overview?replyDays=7', staffAppointmentQueue)
   const assignedScope = '[data-appointment-scope=mine]'
   const facilityScope = '[data-appointment-scope=facility]'
   await click(assignedScope)
-  await visible(assignedScope + '[aria-pressed=true]')
+  await visible(assignedScope + '[aria-current=page]')
+  assert.equal(await page('location.hash'), '#overview?replyDays=7&appointmentScope=mine')
+  const longerReport = 'a[href="#overview?replyDays=90&appointmentScope=mine"]'
+  await visible(longerReport)
+  await click(longerReport)
+  await wait("location.hash === '#overview?replyDays=90&appointmentScope=mine' && document.querySelector('#view[aria-busy=false]')")
+  await visible(assignedScope + '[aria-current=page]')
   await visible(serviceSummary + ' .empty')
   assert.equal(await page(`${query(exportAppointmentCsv)}.download`), 'careops-appointment-questions-assigned-to-me.csv')
   const assignedCsv = await page(`decodeURIComponent(${query(exportAppointmentCsv)}.href.split(',')[1])`)
@@ -392,10 +399,10 @@ async function journey(lang, width, height) {
   assert.equal(await page(`Boolean(${query(staffAppointmentQueue)})`), false)
   await click(refreshSnapshot)
   await wait(`${query(refreshSnapshot)}?.getAttribute('aria-disabled') === null`)
-  await visible(assignedScope + '[aria-pressed=true]')
+  await visible(assignedScope + '[aria-current=page]')
   const unassignedScope = '[data-appointment-scope=unassigned]'
   await click(unassignedScope)
-  await visible(unassignedScope + '[aria-pressed=true]')
+  await visible(unassignedScope + '[aria-current=page]')
   const unassignedQueue = `${serviceSummary} ${appointmentServiceLayout} a[href="#queue?service=cardiology&ownership=unassigned&attention=appointment&sort=oldest"]`
   await visible(unassignedQueue)
   assert.equal(await page(`${query(exportAppointmentCsv)}.download`), 'careops-appointment-questions-unassigned.csv')
@@ -405,9 +412,13 @@ async function journey(lang, width, height) {
   await click(unassignedQueue)
   await visible(`${appointmentLayout} [data-claim-referral="${referral}"]`)
   assert.equal(await page("document.querySelector('#queue-filters [name=ownership]').value"), 'unassigned')
-  await go('overview', staffAppointmentQueue)
-  await visible(facilityScope + '[aria-pressed=true]')
-  await visible(facilityScope + '[aria-pressed=true]')
+  await page('history.back()')
+  await visible(unassignedScope + '[aria-current=page]')
+  assert.equal(await page('location.hash'), '#overview?replyDays=90&appointmentScope=unassigned')
+  await visible(unassignedQueue)
+  await click(facilityScope)
+  await visible(facilityScope + '[aria-current=page]')
+  assert.equal(await page('location.hash'), '#overview?replyDays=90')
   await visible(staffAppointmentQueue)
 
   const appointmentCsv = await page(`(() => {

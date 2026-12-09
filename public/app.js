@@ -475,7 +475,12 @@ function timingMetrics(timing) {
 }
 
 function overviewHash(filters) {
-  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+  const current = new URLSearchParams(location.hash.split('?')[1])
+  const currentScope = location.hash.split('?')[0] === '#overview' ? appointmentReportScope(current) : 'facility'
+  const appointmentScope = filters.appointmentScope ?? currentScope
+  const params = new URLSearchParams(Object.entries({
+    ...filters, appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope
+  }).filter(([, value]) => value))
   return 'overview' + (params.size ? '?' + params : '')
 }
 
@@ -639,7 +644,7 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${operationsStaff() ? operationsCenter(operations) + replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
+    ${operationsStaff() ? operationsCenter(operations, appointmentReportScope(dates)) + replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
     ${aging ? agingPanel(aging, filters, replyFilters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
@@ -664,9 +669,15 @@ const appointmentScopes = {
   }
 }
 
+function appointmentReportScope(params) {
+  const scope = params.get('appointmentScope')
+  return Object.hasOwn(appointmentScopes, scope) ? scope : 'facility'
+}
+
 function appointmentQuestionsByService(operations, scope = 'facility') {
   const { appointmentQuestionsAsOf, responseHours } = operations
   const settings = appointmentScopes[scope]
+  const overviewFilters = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1]))
   const rows = operations[settings.rows]
   const snapshot = [appointmentQuestionsAsOf, responseHours]
   const values = row => [row.pending, row.overdue, row.pendingBookings, row.overdueBookings]
@@ -698,8 +709,9 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     </div>
     <div class="inbox-toolbar">
       <div class="inbox-filters" role="group" aria-label="${t('appointmentQuestionScope')}">
-        ${Object.entries(appointmentScopes).map(([value, settings]) =>
-          button(settings.label, 'secondary', `data-appointment-scope="${value}" aria-pressed="${scope === value}"`)).join('')}
+        ${Object.entries(appointmentScopes).map(([value, settings]) => `<a class="button secondary"
+          href="#${escape(overviewHash({ ...overviewFilters, appointmentScope: value }))}"
+          data-appointment-scope="${value}"${scope === value ? ' aria-current="page"' : ''}>${t(settings.label)}</a>`).join('')}
       </div>
     </div>
     ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue',
@@ -711,7 +723,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   </section>`
 }
 
-function operationsCenter(operations) {
+function operationsCenter(operations, appointmentScope) {
   if (!operations) return `<section class="card operations-center">
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
@@ -755,7 +767,7 @@ function operationsCenter(operations) {
           ${queueLink('waitlist', t('waitlistWithSlots'), scheduling.matching)}
         </ul>
       </section>
-      ${appointmentQuestionsByService(operations)}
+      ${appointmentQuestionsByService(operations, appointmentScope)}
     </div>
   </section>`
 }
@@ -763,7 +775,7 @@ function operationsCenter(operations) {
 async function refreshAppointmentSnapshot(control) {
   const panel = control.closest('.appointment-service-summary')
   if (panel.getAttribute('aria-busy') === 'true') return
-  const scope = control.dataset.appointmentScope ?? panel.dataset.appointmentReportScope
+  const scope = panel.dataset.appointmentReportScope
   const center = panel.closest('.operations-center')
   control.setAttribute('aria-disabled', 'true')
   panel.setAttribute('aria-busy', 'true')
@@ -775,9 +787,8 @@ async function refreshAppointmentSnapshot(control) {
     for (const count of center.querySelectorAll('[data-appointment-count]')) {
       count.textContent = number(operations[count.dataset.appointmentCount])
     }
-    const focusTarget = control.dataset.appointmentScope ? '[data-appointment-scope][aria-pressed=true]' : '[data-refresh-appointment-snapshot]'
-    if (restoreFocus) center.querySelector(focusTarget)?.focus({ preventScroll: true })
-    if (!control.dataset.appointmentScope) notify(t('appointmentSnapshotRefreshed'))
+    if (restoreFocus) center.querySelector('[data-refresh-appointment-snapshot]')?.focus({ preventScroll: true })
+    notify(t('appointmentSnapshotRefreshed'))
   } catch (error) {
     if (panel.isConnected) showError(error)
   } finally {
@@ -1909,7 +1920,7 @@ app.addEventListener('click', async event => {
       await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
-    } else if (control.matches('[data-refresh-appointment-snapshot], [data-appointment-scope]')) {
+    } else if (control.matches('[data-refresh-appointment-snapshot]')) {
       await refreshAppointmentSnapshot(control)
     } else if (control.matches('[data-missed-replies]')) {
       const { days, service, through } = control.dataset
