@@ -482,9 +482,11 @@ function overviewHash(filters) {
   const current = new URLSearchParams(route === '#overview' ? query : '')
   const appointmentScope = filters.appointmentScope ?? appointmentReportScope(current)
   const appointmentStatus = filters.appointmentStatus ?? current.get('appointmentStatus')
+  const appointmentOrder = filters.appointmentOrder ?? current.get('appointmentOrder')
   const params = new URLSearchParams(Object.entries({
     ...filters, appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope,
-    appointmentStatus: appointmentStatus === 'overdue' ? appointmentStatus : ''
+    appointmentStatus: appointmentStatus === 'overdue' ? appointmentStatus : '',
+    appointmentOrder: appointmentOrder === 'deadline' ? appointmentOrder : ''
   }).filter(([, value]) => value))
   return 'overview' + (params.size ? '?' + params : '')
 }
@@ -684,7 +686,11 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   const settings = appointmentScopes[scope]
   const overviewFilters = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1]))
   const overdueOnly = overviewFilters.appointmentStatus === 'overdue'
-  const rows = overdueOnly ? operations[settings.rows].filter(row => row.overdue > 0) : operations[settings.rows]
+  const deadlineFirst = overviewFilters.appointmentOrder === 'deadline'
+  const scopedRows = operations[settings.rows]
+  const filteredRows = overdueOnly ? scopedRows.filter(row => row.overdue > 0) : scopedRows
+  const rows = deadlineFirst ? filteredRows.toSorted((left, right) => left.earliestReplyDueAt.localeCompare(right.earliestReplyDueAt))
+    : filteredRows
   const snapshot = [appointmentQuestionsAsOf, responseHours]
   const headings = ['appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue', 'bookingsAwaitingReply', 'overdueBookings']
   const csvHeadings = ['referrals_awaiting_reply', 'overdue_referrals', 'bookings_awaiting_reply', 'overdue_bookings']
@@ -741,6 +747,11 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
         ${[['', 'appointmentBacklogAll'], ['overdue', 'appointmentBacklogOverdue']].map(([value, label]) => `<a class="button secondary"
           href="#${escape(overviewHash({ ...overviewFilters, appointmentStatus: value }))}"
           data-appointment-status="${value || 'all'}"${overdueOnly === Boolean(value) ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+      </div>
+      <div class="inbox-filters" role="group" aria-label="${t('appointmentBacklogOrder')}">
+        ${[['', 'appointmentBacklogVolume'], ['deadline', 'appointmentEarliestReplyDue']].map(([value, label]) => `<a class="button secondary"
+          href="#${escape(overviewHash({ ...overviewFilters, appointmentOrder: value }))}"
+          data-appointment-order="${value || 'volume'}"${deadlineFirst === Boolean(value) ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </div>
     </div>
     ${activityRecords(['service', ...visibleCounts(headings), 'appointmentEarliestReplyDue'], records, 0,

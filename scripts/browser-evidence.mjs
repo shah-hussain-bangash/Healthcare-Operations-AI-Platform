@@ -880,12 +880,58 @@ async function replyQueuePagination() {
   await checkpoint('reply-queue-pagination')
 }
 
+async function backlogOrdering() {
+  await page(`(() => {
+    const fetchNormally = window.fetch
+    window.fetch = async (url, options) => {
+      const response = await fetchNormally(url, options)
+      if (url !== '/api/operations' || !response.ok) return response
+      const data = await response.json()
+      const snapshot = Date.parse(data.appointmentQuestionsAsOf)
+      data.unassignedAppointmentQuestionsByService = [
+        { service: 'cardiology', pending: 3, overdue: 3, pendingBookings: 3, overdueBookings: 3,
+          earliestReplyDueAt: new Date(snapshot - 3600_000).toISOString() },
+        { service: 'neurology', pending: 1, overdue: 1, pendingBookings: 1, overdueBookings: 1,
+          earliestReplyDueAt: new Date(snapshot - 7200_000).toISOString() }
+      ]
+      return Response.json(data)
+    }
+  })()`)
+  const route = 'overview?replyDays=7&appointmentScope=unassigned&appointmentStatus=overdue'
+  const volumeSort = '[data-appointment-order=volume]'
+  const deadlineSort = '[data-appointment-order=deadline]'
+  const csvLink = '[data-appointment-questions-csv]'
+  const csvServices = () => page(`decodeURIComponent(${query(csvLink)}.href.split(',')[1])
+    .trimEnd().split('\\r\\n').slice(2).map(row => row.split(',')[3])`)
+  await go(route, volumeSort + '[aria-current=page]')
+  assert.deepEqual(await csvServices(), ['cardiology', 'neurology'])
+  await click(deadlineSort)
+  await visible(deadlineSort + '[aria-current=page]')
+  assert.equal(await page('location.hash'), '#' + route + '&appointmentOrder=deadline')
+  const serviceLinks = '.appointment-service-summary .table-scroll tbody a[href*="service="]'
+  assert.ok((await page(`${query(serviceLinks)}.hash`)).includes('service=neurology'))
+  assert.deepEqual(await csvServices(), ['neurology', 'cardiology'])
+  const refresh = '[data-refresh-appointment-snapshot]'
+  await click(refresh)
+  await wait(`${query(refresh)}?.getAttribute('aria-disabled') === null`)
+  await visible(deadlineSort + '[aria-current=page]')
+  assert.deepEqual(await csvServices(), ['neurology', 'cardiology'])
+  await click(volumeSort)
+  await visible(volumeSort + '[aria-current=page]')
+  assert.equal(await page('location.hash'), '#' + route)
+  assert.deepEqual(await csvServices(), ['cardiology', 'neurology'])
+  await checkpoint('appointment-backlog-ordering')
+}
+
 try {
   await command('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Dubai' })
   const scenarios = [['en', 1440, 1000], ['ar', 390, 844], ['ar', 1440, 1000], ['en', 390, 844]]
   if (mode === 'walkthrough') await journey('en', 1440, 900)
   else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
-  if (mode === 'journey') await replyQueuePagination()
+  if (mode === 'journey') {
+    await replyQueuePagination()
+    await backlogOrdering()
+  }
 } finally {
   socket.close()
 }
