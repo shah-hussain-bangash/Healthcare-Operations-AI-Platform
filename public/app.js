@@ -691,10 +691,11 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   const visibleCounts = columns => overdueOnly ? [columns[1], columns[3]] : columns
   const values = row => [row.pending, row.overdue, row.pendingBookings, row.overdueBookings]
   const totals = rows.reduce((result, row) => values(row).map((value, index) => result[index] + value), [0, 0, 0, 0])
+  const earliestReplyDueAt = rows.map(row => row.earliestReplyDueAt).sort()[0] ?? ''
   const csv = [
-    ['as_of_utc', 'reply_target_hours', 'scope', 'service', ...visibleCounts(csvHeadings)],
-    [...snapshot, settings.csvTotal, '', ...visibleCounts(totals)],
-    ...rows.map(row => [...snapshot, settings.csvService, row.service, ...visibleCounts(values(row))])
+    ['as_of_utc', 'reply_target_hours', 'scope', 'service', ...visibleCounts(csvHeadings), 'earliest_reply_due_utc'],
+    [...snapshot, settings.csvTotal, '', ...visibleCounts(totals), earliestReplyDueAt],
+    ...rows.map(row => [...snapshot, settings.csvService, row.service, ...visibleCounts(values(row)), row.earliestReplyDueAt])
   ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
     const display = number(value)
@@ -702,14 +703,16 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
     const href = queueHash({ service, attention, sort: 'oldest', ownership: settings.ownership })
     return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service || 'allServices'))} · ${display} ${t(label)}">${display}</a>`
   }
-  const serviceRecord = (service, [pending, overdue, pendingBookings, overdueBookings]) => [
+  const serviceRecord = (service, [pending, overdue, pendingBookings, overdueBookings], dueAt) => [
     escape(t(service || 'allServices')), ...visibleCounts([
       count(service, 'appointment', pending, 'appointmentReferralsAwaitingReply'),
       count(service, 'appointment-overdue', overdue, 'appointmentReferralsOverdue'),
       number(pendingBookings), number(overdueBookings)
-    ])
+    ]),
+    `<time data-backlog-reply-due datetime="${escape(dueAt)}">${date(dueAt)}</time>`
   ]
-  const records = rows.length ? [serviceRecord('', totals), ...rows.map(row => serviceRecord(row.service, values(row)))] : []
+  const records = rows.length ? [serviceRecord('', totals, earliestReplyDueAt),
+    ...rows.map(row => serviceRecord(row.service, values(row), row.earliestReplyDueAt))] : []
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title"
     aria-describedby="appointment-service-target appointment-service-counts" data-appointment-report-scope="${scope}">
     <div class="card-head">
@@ -740,7 +743,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
           data-appointment-status="${value || 'all'}"${overdueOnly === Boolean(value) ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </div>
     </div>
-    ${activityRecords(['service', ...visibleCounts(headings)], records, 0,
+    ${activityRecords(['service', ...visibleCounts(headings), 'appointmentEarliestReplyDue'], records, 0,
       overdueOnly ? 'overdueAppointmentQuestionsEmpty' : settings.empty)}
   </section>`
 }

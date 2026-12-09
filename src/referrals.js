@@ -138,19 +138,25 @@ export function replyQueueCounts(db, user, responseHours) {
       JOIN referrals r ON r.id=booking_pending.id ${ownershipJoin}
     )
     SELECT service,assignment,COUNT(*) AS pending,COUNT(CASE WHEN overdueBookings>0 THEN 1 END) AS overdue,
-      SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings
+      SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings,
+      MIN(firstMessage) AS waitingSince
     FROM appointment_work GROUP BY service,assignment`).all(user.id, cutoff, user.facility)
   const byService = new Map()
   const assignedAppointmentQuestionsByService = []
   const unassignedAppointmentQuestionsByService = []
-  for (const { assignment, ...row } of appointmentServices) {
+  for (const { assignment, waitingSince, ...counts } of appointmentServices) {
+    const { replyDueAt } = replyDeadline(waitingSince, responseHours, cutoff)
+    const row = { ...counts, earliestReplyDueAt: replyDueAt }
     if (assignment === 'mine') assignedAppointmentQuestionsByService.push(row)
     if (assignment === 'unassigned') unassignedAppointmentQuestionsByService.push(row)
-    const service = byService.get(row.service) ?? { service: row.service, pending: 0, overdue: 0, pendingBookings: 0, overdueBookings: 0 }
+    const service = byService.get(row.service) ?? {
+      service: row.service, pending: 0, overdue: 0, pendingBookings: 0, overdueBookings: 0, earliestReplyDueAt: replyDueAt
+    }
     service.pending += row.pending
     service.overdue += row.overdue
     service.pendingBookings += row.pendingBookings
     service.overdueBookings += row.overdueBookings
+    if (replyDueAt < service.earliestReplyDueAt) service.earliestReplyDueAt = replyDueAt
     byService.set(row.service, service)
   }
   const byPriority = (left, right) => right.overdue - left.overdue || right.pending - left.pending || left.service.localeCompare(right.service)
