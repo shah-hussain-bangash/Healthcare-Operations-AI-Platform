@@ -58,13 +58,17 @@ export const pendingBookingMessages = `FROM referral_messages m
   JOIN referral_message_appointments context ON context.message=m.id
   WHERE m.referral=r.id AND m.author=r.patient AND ${bookingHasNoReply}`
 const pendingAppointmentQuestion = `EXISTS (SELECT 1 ${pendingBookingMessages})`
-const pendingBookingsByReferral = `SELECT r.id,r.service, MIN(m.created) AS firstMessage, MAX(m.created) AS lastMessage,
-    COUNT(DISTINCT context.appointment) AS pendingBookings
-  FROM referrals r
-  JOIN referral_messages m ON m.referral=r.id AND m.author=r.patient
-  JOIN referral_message_appointments context ON context.message=m.id
-  WHERE r.facility=? AND ${bookingHasNoReply}
-  GROUP BY r.id,r.service`
+const pendingBookingsByReferral = `SELECT id,service,MIN(firstMessage) AS firstMessage,MAX(lastMessage) AS lastMessage,
+    COUNT(*) AS pendingBookings,COUNT(CASE WHEN firstMessage<=? THEN 1 END) AS overdueBookings
+  FROM (
+    SELECT r.id,r.service,MIN(m.created) AS firstMessage,MAX(m.created) AS lastMessage
+    FROM referrals r
+    JOIN referral_messages m ON m.referral=r.id AND m.author=r.patient
+    JOIN referral_message_appointments context ON context.message=m.id
+    WHERE r.facility=? AND ${bookingHasNoReply}
+    GROUP BY r.id,r.service,context.appointment
+  )
+  GROUP BY id,service`
 const hour = 60 * 60 * 1000
 
 function responseCutoff(hours, now = Date.now()) {
@@ -128,17 +132,21 @@ export function replyQueueCounts(db, user, responseHours) {
     GROUP BY r.service ORDER BY overdueReplies DESC,r.service`).all(cutoff, cutoff, user.id, user.facility)
 
   const appointmentQuestionsByService = db.prepare(`SELECT service,COUNT(*) AS pending,
-    COUNT(CASE WHEN firstMessage<=? THEN 1 END) AS overdue
+    COUNT(CASE WHEN overdueBookings>0 THEN 1 END) AS overdue,
+    SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings
     FROM (${pendingBookingsByReferral})
     GROUP BY service ORDER BY overdue DESC,pending DESC,service`).all(cutoff, user.facility)
   const summary = {
     waitingForReply: 0, appointmentQuestions: 0, overdueAppointmentQuestions: 0, appointmentQuestionsByService,
+    pendingAppointmentBookings: 0, overdueAppointmentBookings: 0,
     appointmentQuestionsAsOf: new Date(now).toISOString(), responseHours,
     overdueReplies: 0, myOverdueReplies: 0, overdueByService: []
   }
   for (const row of appointmentQuestionsByService) {
     summary.appointmentQuestions += row.pending
     summary.overdueAppointmentQuestions += row.overdue
+    summary.pendingAppointmentBookings += row.pendingBookings
+    summary.overdueAppointmentBookings += row.overdueBookings
   }
   for (const row of services) {
     summary.waitingForReply += row.waitingForReply
@@ -393,7 +401,7 @@ export function queue(db, user, query, responseHours) {
   const replyJoins = appointmentOnly
     ? `JOIN (${pendingBookingsByReferral}) booking_pending ON booking_pending.id=r.id`
     : awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''
-  if (appointmentOnly) parameters.unshift(user.facility)
+  if (appointmentOnly) parameters.unshift(cutoff, user.facility)
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}

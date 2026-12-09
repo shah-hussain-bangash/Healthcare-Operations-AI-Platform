@@ -650,11 +650,15 @@ async function overviewView() {
 
 
 function appointmentQuestionsByService(operations) {
-  const { appointmentQuestionsByService: rows, appointmentQuestions, overdueAppointmentQuestions, appointmentQuestionsAsOf, responseHours } = operations
+  const { appointmentQuestionsByService: rows, appointmentQuestions, overdueAppointmentQuestions,
+    pendingAppointmentBookings, overdueAppointmentBookings, appointmentQuestionsAsOf, responseHours } = operations
+  const snapshot = [appointmentQuestionsAsOf, responseHours]
   const csv = [
-    ['as_of_utc', 'reply_target_hours', 'scope', 'service', 'referrals_awaiting_reply', 'overdue_referrals'],
-    [appointmentQuestionsAsOf, responseHours, 'facility', '', appointmentQuestions, overdueAppointmentQuestions],
-    ...rows.map(({ service, pending, overdue }) => [appointmentQuestionsAsOf, responseHours, 'service', service, pending, overdue])
+    ['as_of_utc', 'reply_target_hours', 'scope', 'service', 'referrals_awaiting_reply', 'overdue_referrals',
+      'bookings_awaiting_reply', 'overdue_bookings'],
+    [...snapshot, 'facility', '', appointmentQuestions, overdueAppointmentQuestions,
+      pendingAppointmentBookings, overdueAppointmentBookings],
+    ...rows.map(row => [...snapshot, 'service', row.service, row.pending, row.overdue, row.pendingBookings, row.overdueBookings])
   ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
     const display = number(value)
@@ -667,9 +671,11 @@ function appointmentQuestionsByService(operations) {
       <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions.csv"
         href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
     </div>
-    ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue'], rows.map(row => [
+    ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue',
+      'bookingsAwaitingReply', 'overdueBookings'], rows.map(row => [
       escape(t(row.service)), count(row.service, 'appointment', row.pending, 'appointmentReferralsAwaitingReply'),
-      count(row.service, 'appointment-overdue', row.overdue, 'appointmentReferralsOverdue')
+      count(row.service, 'appointment-overdue', row.overdue, 'appointmentReferralsOverdue'),
+      number(row.pendingBookings), number(row.overdueBookings)
     ]), 0, 'noAppointmentQuestionsByService')}
   </section>`
 }
