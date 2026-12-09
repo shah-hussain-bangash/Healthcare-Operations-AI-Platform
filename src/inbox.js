@@ -26,6 +26,12 @@ const activity = `
   )
 `
 
+const bookingReplyJoins = `LEFT JOIN referral_message_appointments context
+    ON kind='referral_message_sent' AND context.audit_event=inbox.auditId
+  LEFT JOIN appointments booked ON booked.id=context.appointment AND booked.referral=inbox.referral
+  LEFT JOIN appointment_slots slot ON slot.id=booked.slot`
+const hasBookingReply = 'slot.starts IS NOT NULL'
+
 function preferences(db, user) {
   const record = db.prepare('SELECT appointment_reminders FROM patient_inbox_preferences WHERE patient=?').get(user.id)
   return { appointmentReminders: record ? Boolean(record.appointment_reminders) : true }
@@ -48,22 +54,22 @@ export function inbox(db, user, query) {
   }
   const settings = preferences(db, user)
   const scope = activityScope(user, settings, Date.now())
-  const unread = db.prepare(activity + 'SELECT COUNT(*) AS count FROM inbox WHERE hasRead=0').get(...scope).count
+  const counts = db.prepare(activity + `SELECT COUNT(*) AS unread,
+      COUNT(CASE WHEN ${hasBookingReply} THEN 1 END) AS unreadAppointmentReplies,
+      MAX(CASE WHEN ${hasBookingReply} THEN auditId END) AS appointmentRepliesThrough
+    FROM inbox ${bookingReplyJoins} WHERE hasRead=0`).get(...scope)
   const where = filter === 'unread' ? 'WHERE hasRead=0'
-    : filter === 'appointment' ? 'WHERE slot.starts IS NOT NULL' : ''
+    : filter === 'appointment' ? 'WHERE ' + hasBookingReply : ''
   const rows = db.prepare(activity + `SELECT inbox.id,inbox.referral,inbox.service,kind,inbox.created,inbox.starts,hasRead,
       context.appointment,context.message,slot.starts AS appointmentStarts
-    FROM inbox LEFT JOIN referral_message_appointments context
-      ON kind='referral_message_sent' AND context.audit_event=inbox.auditId
-    LEFT JOIN appointments booked ON booked.id=context.appointment AND booked.referral=inbox.referral
-    LEFT JOIN appointment_slots slot ON slot.id=booked.slot
+    FROM inbox ${bookingReplyJoins}
     ${where}
     ORDER BY (inbox.starts IS NULL),inbox.starts ASC,inbox.created DESC,
       ${filter === 'appointment' ? 'inbox.auditId DESC,' : ''}inbox.id DESC LIMIT 13 OFFSET ?`)
     .all(...scope, (page - 1) * 12)
   const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, ...row }) =>
     appointmentStarts ? { ...row, bookingReply: { appointment, message, starts: appointmentStarts } } : row)
-  return { rows: entries, unread, hasNext: rows.length > 12, ...settings }
+  return { rows: entries, ...counts, hasNext: rows.length > 12, ...settings }
 }
 
 function patientConversationRows(db, user, status, limit, offset = 0) {
@@ -120,11 +126,13 @@ export function updateInbox(db, user, input) {
       .run(user.id, Number(input.appointmentReminders))
     return preferences(db, user)
   }
-  if (!['read', 'read_all', 'read_replies'].includes(input.action) ||
+  const validThrough = Number.isSafeInteger(input.through) && input.through > 0
+  if (!['read', 'read_all', 'read_replies', 'read_appointment_replies'].includes(input.action) ||
+      (input.action === 'read_appointment_replies' && !validThrough) ||
       (input.action === 'read' && (typeof input.id !== 'string' || input.id.length > 60)) ||
       (input.action === 'read_replies' && (
         typeof input.referral !== 'string' || !referralId.test(input.referral) ||
-        !Number.isSafeInteger(input.through) || input.through < 1 ||
+        !validThrough ||
         (input.appointment !== undefined && (typeof input.appointment !== 'string' || !referralId.test(input.appointment)))))) {
     throw new HttpError(400, 'invalid_input')
   }
@@ -149,6 +157,10 @@ export function updateInbox(db, user, input) {
       db.prepare(activity + `INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox
         WHERE hasRead=0 AND referral=? AND kind='referral_message_sent' AND auditId<=? ${bookingFilter}`)
         .run(...scope, user.id, readAt, input.referral, input.through, ...(booking ? [booking] : []))
+    } else if (input.action === 'read_appointment_replies') {
+      db.prepare(activity + `INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,inbox.id,?
+        FROM inbox ${bookingReplyJoins} WHERE hasRead=0 AND ${hasBookingReply} AND auditId<=?`)
+        .run(...scope, user.id, readAt, input.through)
     } else {
       db.prepare(activity + 'INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox WHERE hasRead=0')
         .run(...scope, user.id, readAt)

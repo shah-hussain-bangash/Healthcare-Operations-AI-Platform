@@ -59,15 +59,21 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
 
   async function view() {
     const data = await request('/api/inbox?' + new URLSearchParams({ page, filter }))
+    const bookingFilter = filter === 'appointment'
     return `<p class="page-intro">${t('inboxIntro')}</p>
       <section class="card inbox-panel"><div class="card-head inbox-header">
         <div><h2>${t('latestUpdates')}</h2><p class="muted">${unreadText(data.unread)}</p></div>
-        <button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t(filter === 'appointment' ? 'markAllUpdatesRead' : 'markAllRead')}</button>
+        ${bookingFilter ? `<button type="button" class="button secondary" data-inbox-action="read-appointment-replies"
+          data-through="${escape(data.appointmentRepliesThrough ?? '')}" ${data.unreadAppointmentReplies ? '' : 'disabled'}>${t('markAppointmentRepliesRead')}</button>`
+          : `<button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t('markAllRead')}</button>`}
       </div>
       <div class="inbox-toolbar">
         <div class="inbox-filters" role="group" aria-label="${t('inboxFilter')}">
           ${filters.map(([key, label]) => `<button type="button" class="button secondary" aria-pressed="${filter === key}"
-            data-inbox-action="filter" data-value="${key}">${t(label)}</button>`).join('')}
+            data-inbox-action="filter" data-value="${key}"${key === 'appointment' && data.unreadAppointmentReplies
+              ? ` aria-label="${t(label)} · ${number(data.unreadAppointmentReplies)} ${t('unreadLabel')}"` : ''}>
+            ${t(label)}${key === 'appointment' && data.unreadAppointmentReplies
+              ? ` <span class="badge submitted" data-unread-appointment-count>${number(data.unreadAppointmentReplies)}</span>` : ''}</button>`).join('')}
         </div>
         <button type="button" aria-pressed="${data.appointmentReminders}" class="button secondary"
           data-inbox-action="settings" data-value="${!data.appointmentReminders}">${t('appointmentReminders')}</button>
@@ -82,7 +88,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
   }
 
   async function handle(control) {
-    const { inboxAction, value, event, kind, referral, read, appointment, message } = control.dataset
+    const { inboxAction, value, event, kind, referral, read, appointment, message, through } = control.dataset
     control.disabled = true
     try {
       if (inboxAction === 'open') {
@@ -100,6 +106,10 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         await request('/api/inbox', { action: 'read_all' })
         page = 1
       }
+      if (inboxAction === 'read-appointment-replies') {
+        await request('/api/inbox', { action: 'read_appointment_replies', through: Number(through) })
+        page = 1
+      }
       if (inboxAction === 'filter') { filter = value; page = 1 }
       if (inboxAction === 'page') page += Number(value)
       if (inboxAction === 'settings') {
@@ -107,7 +117,8 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         page = 1
       }
       await render()
-      const focus = inboxAction === 'filter' ? '[data-inbox-action=filter][aria-pressed=true]' : '#main'
+      const focus = ['filter', 'read-appointment-replies'].includes(inboxAction)
+        ? '[data-inbox-action=filter][aria-pressed=true]' : '#main'
       document.querySelector(focus)?.focus()
     } finally {
       control.disabled = false

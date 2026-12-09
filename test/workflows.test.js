@@ -1011,6 +1011,24 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.ok(rows.every(row => row.bookingReply && row.kind === 'referral_message_sent'))
   assert.equal(rows.find(row => row.id === rescheduledNotice.id).hasRead, 1)
   assert.ok(rows.some(row => row.hasRead === 0))
+  assert.equal(newest.unreadAppointmentReplies, 21)
+  assert.equal(older.unreadAppointmentReplies, 21)
+  assert.ok(newest.unread > newest.unreadAppointmentReplies)
+  const readAllReplies = { action: 'read_appointment_replies', through: newest.appointmentRepliesThrough }
+  await post('/api/inbox', reviewer, readAllReplies, 403)
+  await post('/api/inbox', patient, { ...readAllReplies, through: 0 }, 400)
+  await post(messages, reviewer, { id: randomUUID(), text: 'New appointment reply', appointment: move.id }, 201)
+  await post(messages, reviewer, { id: randomUUID(), text: 'General referral reply' }, 201)
+  await post('/api/inbox', harborPatient, readAllReplies)
+  assert.equal((await call(appointmentInbox, patient)).json.unreadAppointmentReplies, 22)
+  await post('/api/inbox', patient, readAllReplies)
+  await post('/api/inbox', patient, readAllReplies)
+  const afterBulkRead = (await call(appointmentInbox, patient)).json
+  assert.equal(afterBulkRead.unreadAppointmentReplies, 1)
+  assert.equal(afterBulkRead.unread, newest.unread - newest.unreadAppointmentReplies + 2)
+  assert.ok(afterBulkRead.appointmentRepliesThrough > newest.appointmentRepliesThrough)
+  assert.equal((await bookingSummary(move.id)).unreadReplies, 1)
+  assert.equal((await bookingSummary(appointment.id)).unreadReplies, undefined)
 })
 
 test('referral threads persist messages and restrict access to the patient and facility care team', async t => {
