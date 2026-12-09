@@ -333,10 +333,20 @@ async function journey(lang, width, height) {
   await wait("!document.querySelector('#dialog [data-full-referral-thread]')")
   await close()
   const notice = `[data-inbox-action=open][data-appointment="${appointmentId}"][data-read="0"]`
-  await go('inbox', notice)
+  const appointmentShortcut = '.inbox-panel a[href="#inbox?filter=appointment"]'
+  await go('overview', appointmentShortcut)
+  await visible(appointmentShortcut + ' [data-unread-appointment-count]')
+  await click(appointmentShortcut)
   const appointmentFilter = '[data-inbox-action=filter][data-value=appointment]'
-  await click(appointmentFilter)
   await visible(appointmentFilter + '[aria-pressed=true]')
+  assert.equal(await page('location.hash'), '#inbox?filter=appointment')
+  const allUpdates = '[data-inbox-action=filter][data-value=all]'
+  await click(allUpdates)
+  await visible(allUpdates + '[aria-pressed=true]')
+  assert.equal(await page('location.hash'), '#inbox')
+  await page('history.back()')
+  await visible(appointmentFilter + '[aria-pressed=true]')
+  assert.equal(await page('location.hash'), '#inbox?filter=appointment')
   await visible(appointmentFilter + ' [data-unread-appointment-count]')
   await visible('[data-inbox-action=read-appointment-replies]:enabled')
   await visible(notice)
@@ -360,6 +370,8 @@ async function journey(lang, width, height) {
   assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
   const conversation = `#patient-conversations ${small ? '.activity-list' : '.table-scroll'} [data-referral-messages="${referral}"]`
   await go('overview', conversation)
+  await visible(appointmentShortcut)
+  assert.equal(await page(`Boolean(document.querySelector(${quote(appointmentShortcut + ' [data-unread-appointment-count]')}))`), false)
   await click('#patient-conversations a[href="#conversations"]')
   await visible('#all-conversations')
   await click('#all-conversations a[href="#conversations?status=replied"]')

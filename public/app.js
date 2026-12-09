@@ -1696,7 +1696,6 @@ app.addEventListener('click', async event => {
       auditFilterKey = ''
       exchangeFilters = { status: '', page: 1 }
       schedule.reset()
-      inboxUI.reset()
       history.replaceState(null, '', '/signin')
       render()
     } else if (control.dataset.inboxAction) {
