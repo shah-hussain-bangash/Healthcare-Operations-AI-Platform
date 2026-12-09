@@ -1794,12 +1794,18 @@ function bookingQuestion(heading, question) {
     <blockquote class="entered" dir="auto">${escape(question.text)}</blockquote>`
 }
 
+function bookingReplyPriority(booking) {
+  return booking.replyOverdue ? 'overdueReplyBadge' : booking.replyDueSoon ? 'appointmentBacklogDueSoon' : ''
+}
+
 function bookingReplyDetails(booking) {
   if (!booking?.replyDueAt) return ''
   const { question } = booking
+  const priority = bookingReplyPriority(booking)
   return `<p class="muted" data-booking-reply-deadline="${escape(booking.id)}">
     ${t('replyDeadline')} · <time datetime="${escape(booking.replyDueAt)}">${date(booking.replyDueAt)}</time>
-    ${booking.replyOverdue ? `<span class="escalation-tag">${t('overdueReplyBadge')}</span>` : ''}</p>
+    ${priority ? `<span class="${booking.replyOverdue ? 'escalation-tag' : 'badge submitted'}"
+      data-booking-reply-priority>${t(priority)}</span>` : ''}</p>
     <div class="booking-reply-question" data-booking-question="${escape(booking.id)}">
       ${bookingQuestion('latestUnansweredBookingMessage', question)}
     </div>`
@@ -1863,7 +1869,12 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
       ${chooseBooking ? `<label>${t('replyAppointment')} <bdi>(${escape(timeZone())})</bdi>
         <select name="replyAppointment" required>
           ${option('', t('chooseReplyAppointment'), selectedBooking)}
-          ${replyBookings.map(booking => option(booking.id, `${date(booking.starts)} · ${t(booking.status)}${booking.replyOverdue ? ' · ' + t('overdueReplyBadge') : ''}`, selectedBooking)).join('')}
+          ${replyBookings.map(booking => {
+            const priority = bookingReplyPriority(booking)
+            const label = [date(booking.starts), t(booking.status)]
+            if (priority) label.push(t(priority))
+            return option(booking.id, label.join(' · '), selectedBooking)
+          }).join('')}
         </select></label><div data-selected-booking-details aria-live="polite">
           ${bookingReplyDetails(replyBookings.find(booking => booking.id === selectedBooking))}</div>`
         : context ? messageAppointment(context) + bookingReplyDetails(replyBookings[0]) : ''}

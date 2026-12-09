@@ -84,6 +84,13 @@ export function replyDeadline(waitingSince, responseHours, cutoff = responseCuto
   }
 }
 
+export function appointmentReplyDeadline(waitingSince, responseHours, now) {
+  const cutoff = responseCutoff(responseHours, now)
+  const dueSoonCutoff = responseCutoff(responseHours - appointmentDueSoonHours, now)
+  return { ...replyDeadline(waitingSince, responseHours, cutoff),
+    replyDueSoon: waitingSince > cutoff && waitingSince <= dueSoonCutoff }
+}
+
 const ownershipFilter = { mine: 'owner.id=?', unassigned: 'owner.id IS NULL', escalated: 'o.escalated=1' }
 
 function scope(user, prefix = '') {

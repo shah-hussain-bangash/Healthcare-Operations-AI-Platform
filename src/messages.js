@@ -1,6 +1,6 @@
 import { findReferralAppointment } from './appointments.js'
 import { audit, transaction } from './database.js'
-import { allow, findReferral, HttpError, pendingBookingMessages, referralId, replyDeadline } from './referrals.js'
+import { allow, appointmentReplyDeadline, findReferral, HttpError, pendingBookingMessages, referralId } from './referrals.js'
 
 const roles = ['patient', 'coordinator', 'reviewer']
 const limit = 20
@@ -44,6 +44,7 @@ export function messageList(db, user, id, query, responseHours) {
     const latest = messagePage === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN m.author=? THEN 'patient' ELSE 'careTeam' END AS sender
       FROM referral_messages m LEFT JOIN referral_message_appointments context ON context.message=m.id
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(referral.patient, ...scope)?.sender
+    const now = Date.now()
     const pendingAppointments = !selected && page === 1 && user.role !== 'patient'
       ? db.prepare(`SELECT a.id,s.starts,a.status,
           latest_question.id AS questionId,latest_question.text AS questionText,latest_question.created AS questionCreated,
@@ -55,7 +56,7 @@ export function messageList(db, user, id, query, responseHours) {
             ORDER BY m.created DESC,m.rowid DESC LIMIT 1)
           WHERE r.id=? ORDER BY latest_question.created DESC,latest_question.rowid DESC`).all(id)
         .map(({ questionId, questionText, questionCreated, ...row }) => ({
-          ...row, ...replyDeadline(row.waitingSince, responseHours),
+          ...row, ...appointmentReplyDeadline(row.waitingSince, responseHours, now),
           question: { id: questionId, text: questionText, created: questionCreated }
         }))
       : []

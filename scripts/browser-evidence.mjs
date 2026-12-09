@@ -537,6 +537,15 @@ async function journey(lang, width, height) {
   await fill(replyAppointment, newAppointment)
   await page(`document.querySelector(${quote(replyAppointment)}).dispatchEvent(new Event('change', { bubbles: true }))`)
   await visible(secondDeadline)
+  const secondPriority = `[data-booking-reply-deadline="${newAppointment}"] [data-booking-reply-priority]`
+  if (Number(hours) <= 2) {
+    await visible(secondPriority)
+    const dueSoonLabel = lang === 'ar' ? 'المستحقة قريبًا' : 'Due soon'
+    assert.equal(await page(`${query(secondPriority)}.textContent`), dueSoonLabel)
+    assert.ok(await page(`${query(replyAppointment)}.selectedOptions[0].textContent.endsWith(${quote(dueSoonLabel)})`))
+  } else {
+    assert.equal(await page(`Boolean(${query(secondPriority)})`), false)
+  }
   const firstQuestion = `[data-booking-question="${appointmentId}"] blockquote`
   const secondQuestion = `[data-booking-question="${newAppointment}"] blockquote`
   assert.equal(await page(`document.querySelector(${quote(secondQuestion)}).textContent`), newBookingQuestion)

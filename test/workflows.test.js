@@ -990,6 +990,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(bookingDeadlines.get(appointment.id).waitingSince, overdueBooking.waitingSince)
   assert.equal(bookingDeadlines.get(appointment.id).replyDueAt, overdueBooking.replyDueAt)
   assert.equal(bookingDeadlines.get(appointment.id).replyOverdue, true)
+  assert.equal(bookingDeadlines.get(appointment.id).replyDueSoon, false)
   assert.deepEqual(bookingDeadlines.get(appointment.id).question, {
     id: question.id, text: question.text, created: earlierQuestion
   })
@@ -997,6 +998,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(bookingDeadlines.get(move.id).question.text, secondQuestion.text)
 
   assert.equal(bookingDeadlines.get(move.id).replyOverdue, false)
+  assert.equal(bookingDeadlines.get(move.id).replyDueSoon, true)
   assert.equal(bookingDeadlines.get(move.id).replyDueAt,
     new Date(Date.parse(bookingDeadlines.get(move.id).waitingSince) + 2 * 3600_000).toISOString())
 
