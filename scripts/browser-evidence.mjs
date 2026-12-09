@@ -372,7 +372,15 @@ async function journey(lang, width, height) {
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
   await go('overview', staffAppointmentQueue)
   const exportAppointmentCsv = '[data-appointment-questions-csv]'
+  const refreshSnapshot = '[data-refresh-appointment-snapshot]'
+  const snapshotTime = '[data-appointment-snapshot]'
   await visible(exportAppointmentCsv)
+  const previousSnapshot = await page(`${query(snapshotTime)}.dateTime`)
+  await page("document.querySelector('.staff-metrics').dataset.refreshProbe = 'preserved'")
+  await click(refreshSnapshot)
+  await wait(`Date.parse(${query(snapshotTime)}?.dateTime) > Date.parse(${quote(previousSnapshot)})`)
+  assert.equal(await page("document.querySelector('.staff-metrics').dataset.refreshProbe"), 'preserved')
+  assert.ok(await page(`document.activeElement.matches(${quote(refreshSnapshot)})`))
   const appointmentCsv = await page(`(() => {
     const link = ${query(exportAppointmentCsv)}
     return { filename: link.download, csv: decodeURIComponent(link.href.split(',')[1]) }
@@ -382,6 +390,8 @@ async function journey(lang, width, height) {
   assert.equal(columns, 'as_of_utc,reply_target_hours,scope,service,referrals_awaiting_reply,overdue_referrals,bookings_awaiting_reply,overdue_bookings')
   const [snapshot, hours] = facilityRow.split(',')
   assert.ok(Number.isFinite(Date.parse(snapshot)))
+  assert.equal(snapshot, await page(`${query(snapshotTime)}.dateTime`))
+
   assert.ok(Number.isInteger(Number(hours)) && Number(hours) > 0)
   assert.equal(facilityRow, `${snapshot},${hours},facility,,1,0,2,0`)
   assert.equal(serviceRow, `${snapshot},${hours},service,cardiology,1,0,2,0`)

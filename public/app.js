@@ -667,9 +667,17 @@ function appointmentQuestionsByService(operations) {
     return `<a class="button text" href="#${escape(href)}" aria-label="${escape(t(service))} · ${display} ${t(label)}">${display}</a>`
   }
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title">
-    <div class="card-head"><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3>
-      <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions.csv"
-        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
+    <div class="card-head">
+      <div><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3>
+        <p class="muted">${t('appointmentSnapshotTime')} ·
+          <time data-appointment-snapshot datetime="${escape(appointmentQuestionsAsOf)}">${date(appointmentQuestionsAsOf)}</time>
+          <bdi>(${escape(timeZone())})</bdi></p>
+      </div>
+      <div class="schedule-actions">
+        ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-appointment-snapshot')}
+        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions.csv"
+          href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
+      </div>
     </div>
     ${activityRecords(['service', 'appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue',
       'bookingsAwaitingReply', 'overdueBookings'], rows.map(row => [
@@ -686,8 +694,8 @@ function operationsCenter(operations) {
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
   const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
-  const queueLink = (target, title, value) => `<li><a href="#${target}"><span>${title}</span>
-    <strong class="task-count">${number(value)}</strong>${icon('arrow')}</a></li>`
+  const queueLink = (target, title, value, snapshotCount) => `<li><a href="#${target}"><span>${title}</span>
+    <strong class="task-count"${snapshotCount ? ` data-appointment-count="${snapshotCount}"` : ''}>${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
     <h2 id="operations-center-title">${t('operationsCenter')}</h2>
     <div class="operations-grid">
@@ -705,8 +713,8 @@ function operationsCenter(operations) {
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
-          ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions)}
-          ${queueLink(queueHash({ attention: 'appointment-overdue', sort: 'oldest' }), t('overdueAppointmentQuestions'), overdueAppointmentQuestions)}
+          ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions, 'appointmentQuestions')}
+          ${queueLink(queueHash({ attention: 'appointment-overdue', sort: 'oldest' }), t('overdueAppointmentQuestions'), overdueAppointmentQuestions, 'overdueAppointmentQuestions')}
           ${queueLink(queueHash({ attention: 'overdue', sort: 'oldest' }), t('overdueReplyQueue'), overdueReplies)}
           ${queueLink(queueHash({ ownership: 'mine', attention: 'overdue', sort: 'oldest' }), t('myOverdueReplyQueue'), myOverdueReplies)}
           ${Number.isInteger(unassignedCorrective)
@@ -727,6 +735,30 @@ function operationsCenter(operations) {
       ${appointmentQuestionsByService(operations)}
     </div>
   </section>`
+}
+
+async function refreshAppointmentSnapshot(control) {
+  if (control.getAttribute('aria-disabled') === 'true') return
+  const panel = control.closest('.appointment-service-summary')
+  const center = panel.closest('.operations-center')
+  control.setAttribute('aria-disabled', 'true')
+  panel.setAttribute('aria-busy', 'true')
+  try {
+    const operations = await request('/api/operations')
+    if (!panel.isConnected) return
+    const restoreFocus = panel.contains(document.activeElement)
+    panel.outerHTML = appointmentQuestionsByService(operations)
+    for (const count of center.querySelectorAll('[data-appointment-count]')) {
+      count.textContent = number(operations[count.dataset.appointmentCount])
+    }
+    if (restoreFocus) center.querySelector('[data-refresh-appointment-snapshot]')?.focus({ preventScroll: true })
+    notify(t('appointmentSnapshotRefreshed'))
+  } catch (error) {
+    if (panel.isConnected) showError(error)
+  } finally {
+    control.removeAttribute('aria-disabled')
+    panel.removeAttribute('aria-busy')
+  }
 }
 
 function patientNextStep(actions, appointment) {
@@ -1852,6 +1884,8 @@ app.addEventListener('click', async event => {
       await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
+    } else if (control.matches('[data-refresh-appointment-snapshot]')) {
+      await refreshAppointmentSnapshot(control)
     } else if (control.matches('[data-missed-replies]')) {
       const { days, service, through } = control.dataset
       await openMissedReplyDetails({ days, service, through })
