@@ -1,6 +1,6 @@
 import { icon } from './icons.js'
 import { ar, en } from './copy.js'
-import { capabilityArea, capabilityAreas, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageStates, selectCapabilities } from './catalog.js'
+import { capabilityArea, capabilityAreas, capabilityCoverage, catalogFilters, catalogSourcePages, catalogURL, coverageCounts, coverageFilters, selectCapabilities } from './catalog.js'
 import { facilityDirectory } from './directory.js'
 import { patientComplaints } from './complaints.js'
 import { safetyIncidents } from './incidents.js'
@@ -1149,21 +1149,23 @@ function currentCatalogFilters() {
   return catalogFilters(new URLSearchParams(location.hash.split('?')[1]))
 }
 
-function coverageTiles(entries, area = '') {
+function coverageTiles(entries, area, coverage) {
   const counts = coverageCounts(entries)
-  return `<div class="catalog-stats">${coverageStates.map(key =>
-    `<a href="${escape(catalogURL({ area, coverage: key }))}">${badge(key)}<strong>${number(counts[key])}</strong></a>`).join('')}</div>`
+  const totals = { ...counts, remaining: counts.partial + counts.planned }
+  return `<div class="catalog-stats">${coverageFilters.map(key =>
+    `<a href="${escape(catalogURL({ area, coverage: key }))}" data-catalog-coverage="${key}"${key === coverage ? ' aria-current="page"' : ''}>
+      ${badge(key)}<strong>${number(totals[key])}</strong></a>`).join('')}</div>`
 }
 
 
 
-function capabilitySummary(entries, area) {
+function capabilitySummary(entries, { area, coverage }) {
   const group = area ? entries.filter(entry => capabilityArea(entry.id) === area) : entries
   return `<section class="card capability-summary">
     <div class="card-head"><div><h2>${t(area || 'capabilityCoverage')}</h2>
       <p class="muted">${number(group.length)} ${t('entries')}</p></div>
       <a class="button secondary" href="/api/capabilities/source" target="_blank" rel="noopener">${t('openRequirements')}</a></div>
-    ${coverageTiles(group, area)}
+    ${coverageTiles(group, area, coverage)}
   </section>`
 }
 
@@ -1171,6 +1173,7 @@ async function catalogView() {
   const entries = await loadCatalog()
   const filters = currentCatalogFilters()
   const found = selectCapabilities(entries, filters)
+  const remainingCounts = filters.coverage === 'remaining' ? coverageCounts(found) : null
   const size = filters.size === 'all' ? Math.max(1, found.length) : Number(filters.size)
   const page = Math.min(filters.page, Math.max(1, Math.ceil(found.length / size)))
   const offset = (page - 1) * size
@@ -1178,14 +1181,14 @@ async function catalogView() {
   const pageLabels = catalogSourcePages(entries).map(group => option(group.page,
     `${t('page')} ${number(group.page)} · ${number(group.first)}–${number(group.last)}`, Number(filters.source))).join('')
   return `<p class="page-intro">${t('catalogIntro')}</p>
-    ${capabilitySummary(entries, filters.area)}
+    ${capabilitySummary(entries, filters)}
     <section class="card capability-results">
       <form class="filters catalog-library-filters" id="catalog-filters">
         <label>${t('catalogSearch')}<input name="q" type="search" value="${escape(filters.q)}" maxlength="140"></label>
         <label>${t('capabilityAreaLabel')}<select name="area">${option('', t('allCapabilityAreas'), filters.area)}
           ${capabilityAreas.map(area => option(area, t(area), filters.area)).join('')}</select></label>
         <label>${t('coverage')}<select name="coverage">${option('', t('allCoverage'), filters.coverage)}
-          ${coverageStates.map(key => option(key, t(key), filters.coverage)).join('')}</select></label>
+          ${coverageFilters.map(key => option(key, t(key), filters.coverage)).join('')}</select></label>
         <label>${t('sourcePage')}<select name="source">${option('', t('allSourcePages'), filters.source)}${pageLabels}</select></label>
         <label>${t('rowsPerPage')}<select name="size">${option('all', t('showAllRows'), filters.size)}
           ${option('24', number(24), filters.size)}${option('48', number(48), filters.size)}</select></label>
@@ -1193,6 +1196,9 @@ async function catalogView() {
           <a class="button text" href="${catalogURL()}">${t('resetFilters')}</a></div>
       </form>
       <div class="catalog-note" role="status"><strong>${number(found.length)} ${t('entries')}</strong>
+        ${remainingCounts ? `<span data-catalog-remaining-breakdown>
+          ${t('partial')} ${number(remainingCounts.partial)} · ${t('planned')} ${number(remainingCounts.planned)}
+        </span>` : ''}
         ${found.length > size ? `<span>${t('catalogRows')} ${number(offset + 1)}–${number(offset + visible.length)}</span>` : ''}
         ${lang === 'ar' ? `<span>${t('sourceTitles')}</span>` : ''}</div>
       ${visible.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">${t('title')}</th>

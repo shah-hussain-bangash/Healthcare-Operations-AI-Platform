@@ -102,6 +102,8 @@ The browser workspace and translations are in `public/`. The HTTP API, persisten
 
 CareOps is a portfolio application exercised with synthetic records. The capability catalog indexes **490 requirements** and records each item's implementation status. Approved receiver testing, independent Arabic and usability reviews, and operational acceptance remain open. The readiness register records the remaining work and its dependencies. [Capability coverage][coverage] · [Readiness register][readiness]
 
+In the staff workspace, choose **Capability catalog → Remaining to implement** to see requirements with partial coverage or planned work. Choose an area to narrow the list.
+
 To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. To regenerate the catalog, run `npm run catalog:generate` with Python 3 and Poppler.
 
 [portfolio-pr]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/pull/23

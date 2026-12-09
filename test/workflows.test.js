@@ -1765,6 +1765,12 @@ test('capability inventory preserves all 490 numbered entries', () => {
   const entryLink = catalogURL({ q: '#٤٩٠', size: 'all' })
   assert.deepEqual(search(entryLink.split('?')[1]).map(entry => entry.id), [490])
   assert.deepEqual(search('coverage=supported').map(entry => entry.id), [2, 17, 22, 23, 27, 28, 115, 116, 117, 118, 119, 141, 268, 427])
+  assert.deepEqual(coverageCounts(search('coverage=remaining')), { supported: 0, partial: 18, planned: 458 })
+  assert.deepEqual(search('coverage=remaining&area=patientAccess'),
+    areas.get('patientAccess').filter(entry => capabilityCoverage(entry.id).status !== 'supported'))
+  assert.deepEqual(search('coverage=remaining&source=10&q=%23490').map(entry => entry.id), [490])
+  assert.deepEqual(search('coverage=remaining&q=%2327'), [])
+  assert.equal(catalogURL({ coverage: 'remaining', size: '24', page: 2 }), '#capabilities?coverage=remaining&size=24&page=2')
   assert.equal(search('source=10&coverage=planned').length, 49)
   assert.deepEqual(search('area=qualityPublicHealth&coverage=supported&q=%23427').map(entry => entry.id), [427])
   assert.equal(search('q=ArabIC').some(entry => entry.id === 11), true)

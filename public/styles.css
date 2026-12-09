@@ -432,6 +432,7 @@ details .stack { margin-top: .65rem; }
   border-radius: .65rem; text-decoration: none;
 }
 .capability-summary .catalog-stats > a:hover { background: #edf3fc; border-color: #a5badd; }
+.capability-summary .catalog-stats > a[aria-current="page"] { background: #e7f5ee; border-color: #82a99d; }
 .catalog-area-label { color: var(--muted); font-size: .94rem; }
 .catalog-area-label { display: block; margin-block-start: .22rem; }
 .catalog-detail-area { justify-self: start; }

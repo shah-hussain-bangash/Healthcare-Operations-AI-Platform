@@ -1,4 +1,5 @@
 export const coverageStates = ['supported', 'partial', 'planned']
+export const coverageFilters = [...coverageStates, 'remaining']
 
 // Requirement IDs follow the source specification. Each belongs to one area.
 const areaRequirements = {
@@ -143,10 +144,16 @@ export function selectCapabilities(entries, filters) {
   const exactId = /^#?(\d+)$/.exec(query)
   return entries.filter(entry =>
     (!query || (exactId ? entry.id === Number(exactId[1]) : entry.title.toLocaleLowerCase().includes(query))) &&
-    (!filters.coverage || capabilityCoverage(entry.id).status === filters.coverage) &&
+    matchesCoverage(entry, filters.coverage) &&
     (!filters.area || capabilityArea(entry.id) === filters.area) &&
     (!filters.source || entry.page === Number(filters.source))
   )
+}
+
+function matchesCoverage(entry, coverage) {
+  if (!coverage) return true
+  const { status } = capabilityCoverage(entry.id)
+  return coverage === 'remaining' ? status === 'partial' || status === 'planned' : status === coverage
 }
 
 const pageSizes = ['all', '24', '48']
@@ -159,7 +166,7 @@ export function catalogFilters(params) {
   const size = params.get('size') ?? ''
   return {
     q: (params.get('q') ?? '').slice(0, 140),
-    coverage: coverageStates.includes(coverage) ? coverage : '',
+    coverage: coverageFilters.includes(coverage) ? coverage : '',
     area: capabilityAreas.includes(area) ? area : '',
     source: /^[1-9][0-9]{0,2}$/.test(source) ? source : '',
     size: pageSizes.includes(size) ? size : pageSizes[0],

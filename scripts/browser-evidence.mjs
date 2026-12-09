@@ -1045,6 +1045,31 @@ async function shareBacklog() {
   await checkpoint('share-appointment-backlog')
 }
 
+async function catalogRemaining() {
+  const remainingTile = '[data-catalog-coverage=remaining]'
+  const resultRows = '.capability-results tbody tr'
+  await go('capabilities', remainingTile)
+  assert.equal(await page(`${query(remainingTile + ' strong')}.textContent`), '476')
+  await click(remainingTile)
+  await visible(remainingTile + '[aria-current=page]')
+  assert.equal(await page("document.querySelector('#catalog-filters [name=coverage]').value"), 'remaining')
+  assert.equal(await page(`document.querySelectorAll(${quote(resultRows)}).length`), 476)
+  assert.equal(await page(`document.querySelectorAll(${quote(resultRows + ' .supported')}).length`), 0)
+  await fill('#catalog-filters [name=area]', 'patientAccess')
+  await fill('#catalog-filters [name=size]', '24')
+  await submit('#catalog-filters')
+  await wait("location.hash.includes('area=patientAccess') && document.querySelector('#view[aria-busy=false] .capability-results tbody')")
+  assert.equal(await page(`${query(remainingTile + ' strong')}.textContent`), '50')
+  assert.equal(await page(`document.querySelectorAll(${quote(resultRows)}).length`), 24)
+  await click('.capability-results [data-page=next]')
+  await wait("location.hash.includes('page=2') && document.querySelector('#view[aria-busy=false]')")
+  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+  await click('[data-language]')
+  await visible(remainingTile + '[aria-current=page]')
+  assert.equal(await page(`${query(remainingTile + ' .badge')}.textContent`), 'المتبقي للتنفيذ')
+  await checkpoint('capability-catalog-remaining')
+}
+
 try {
   await command('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Dubai' })
   const scenarios = [['en', 1440, 1000], ['ar', 390, 844], ['ar', 1440, 1000], ['en', 390, 844]]
@@ -1054,6 +1079,7 @@ try {
     await replyQueuePagination()
     await backlogOrdering()
     await shareBacklog()
+    await catalogRemaining()
   }
 } finally {
   socket.close()
