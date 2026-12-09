@@ -367,6 +367,10 @@ async function journey(lang, width, height) {
   const appointmentReply = `${appointmentLayout} [data-referral-messages="${referral}"]`
   const overdueAppointmentQueue = '.operations-center a[href="#queue?attention=appointment-overdue&sort=oldest"]'
   await go('overview', overdueAppointmentQueue)
+  if (lang === 'en' && !small) {
+    await wait("document.querySelector('.overview-team-image')?.naturalWidth > 0")
+    await checkpoint('en-staff-dashboard-current', true)
+  }
   await click(overdueAppointmentQueue)
   await wait("location.hash.includes('attention=appointment-overdue') && document.querySelector('#view[aria-busy=false] .queue-results .empty')")
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
@@ -418,6 +422,7 @@ async function journey(lang, width, height) {
   const unassignedCsv = await page(`decodeURIComponent(${query(exportAppointmentCsv)}.href.split(',')[1])`)
   assert.ok(unassignedCsv.includes(',unassigned,,1,0,2,0'))
   assert.ok(unassignedCsv.includes(',unassigned_service,cardiology,1,0,2,0'))
+  if (lang === 'en' && !small) await checkpoint('en-staff-appointment-backlog', true, serviceSummary)
   await click(allUnassignedQueue)
   await visible(`${appointmentLayout} [data-claim-referral="${referral}"]`)
   assert.equal(await page("document.querySelector('#queue-filters [name=ownership]').value"), 'unassigned')
@@ -977,6 +982,8 @@ async function shareBacklog() {
   await visible(context)
   const contextLabels = () => page(`Array.from(${query(context)}.querySelectorAll('li'), item => item.textContent)`)
   assert.deepEqual(await contextLabels(), ['Cardiology', 'Unassigned', 'Overdue only', 'Earliest reply deadline'])
+  await wait("document.querySelector('.sign-photo')?.naturalWidth > 0")
+  await checkpoint('en-shared-backlog-signin', true)
   await click('[data-language]')
   await visible(context)
   assert.deepEqual(await contextLabels(), ['أمراض القلب', 'غير مسندة', 'المتأخرة فقط', 'أقرب موعد نهائي للرد'])

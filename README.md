@@ -6,9 +6,24 @@ CareOps follows a referral from service discovery and intake to review, booking,
 
 [Watch the 47-second demo (.mp4)](docs/evidence/after/careops-referral-walkthrough.mp4) · [Run the portfolio demo](#run-the-portfolio-demo) · [Architecture](#architecture) · [Verification](#verification) · [Review the source changes][portfolio-pr]
 
-![Updated CareOps dashboard with a clinical team photo, referral and appointment shortcuts, and live work queues](docs/evidence/after/en-staff-operations-overview.jpg)
+![CareOps staff dashboard showing referral and appointment shortcuts, the current referral breakdown, and work queues](docs/evidence/after/en-staff-dashboard-current.jpg)
 
-*Captured from the refreshed staff overview in the portfolio preview. The referral, appointment, and waitlist counts come from the synthetic demo database.*
+*Captured from the current CareOps portfolio build with synthetic referrals and appointments.*
+
+## Staff appointment backlog
+
+Staff can review waiting and overdue appointment replies by specialty, switch between facility-wide and individual ownership views, and sort services by their earliest reply deadline. The dashboard links to the corresponding referral queue and exports the selected view as CSV.
+
+![CareOps staff appointment backlog showing unassigned referrals, two bookings awaiting reply, the earliest deadline, and CSV and share controls](docs/evidence/after/en-staff-appointment-backlog.jpg)
+
+<details>
+<summary>Shared backlog link and sign-in</summary>
+
+A shared link carries the specialty, ownership, reply status, and sort settings. Staff can confirm those settings before signing in and open the same view afterward.
+
+![CareOps staff sign-in with the shared cardiology backlog set to unassigned, overdue only, and earliest reply deadline](docs/evidence/after/en-shared-backlog-signin.jpg)
+
+</details>
 
 ## See the workflow
 
@@ -49,7 +64,7 @@ Open [CareOps sign-in](http://localhost:3000/signin) and keep the terminal runni
 | --- | --- |
 | **Patient** | Browse a service, submit a referral, answer a request for information, book an appointment or join a waitlist, and manage consent. |
 | **Coordinator** | Open the referral queue, assign a record, request information, and coordinate appointment slots. |
-| **Reviewer** | Approve the referral, start consent-gated exchange, and follow the delivery into the audit log. |
+| **Reviewer** | Approve a referral, review appointment reply deadlines, and follow consent-gated delivery into the audit log. |
 | **Auditor** | Review facility activity and search audit history by reference. |
 
 The local demo simulates delivery within CareOps. [Step-by-step walkthrough][walkthrough]
@@ -78,7 +93,7 @@ The browser workspace and translations are in `public/`. The HTTP API, persisten
 
 | Check | Observed result |
 | --- | --- |
-| Application tests and CI | **20 tests passed**. GitHub Actions verified catalog regeneration, the Docker build, and startup as a non-root user. [Application revision CI][ci] |
+| Application tests and CI | **27 tests passed**. GitHub Actions verified catalog regeneration, the Docker build, and startup as a non-root user. [Application revision CI][ci] |
 | Browser journeys | **Four synthetic end-to-end journeys passed** across English and Arabic on desktop and mobile. The audit log was also checked at 320 px with Extra large text. [Audit and browser evidence][audit] |
 | FHIR and recovery | A local HTTPS fixture returned the existing receipt after a restore and retry, leaving one receiver record. Withdrawn consent blocked the retry until a fresh grant. [Recovery evidence][recovery] |
 | Runtime image | The Linux amd64 Distroless image measured **156 MB**, down from **234 MB**. In the recorded Trivy database snapshot the new image had zero critical and zero high findings, with 30 medium and 14 low. [Scan comparison][container] |
@@ -98,6 +113,6 @@ To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. 
 [recovery]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#sqlite-recovery-follow-up
 [container]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#container-hardening-follow-up
 [audit]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#audit-history-filtering
-[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/47991926924
-[coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/capability-coverage.md
+[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/48299952079
+[coverage]: docs/capability-coverage.md
 [readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/readiness.md
