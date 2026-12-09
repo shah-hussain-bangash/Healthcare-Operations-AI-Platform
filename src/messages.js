@@ -41,16 +41,24 @@ export function messageList(db, user, id, query) {
     const latest = messagePage === 1 ? rows[0]?.sender : db.prepare(`SELECT CASE WHEN m.author=? THEN 'patient' ELSE 'careTeam' END AS sender
       FROM referral_messages m LEFT JOIN referral_message_appointments context ON context.message=m.id
       WHERE m.referral=?${appointmentFilter} ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(referral.patient, ...scope)?.sender
-    const pendingAppointment = !selected && page === 1 && user.role !== 'patient' && latest === 'patient'
-      ? db.prepare(`SELECT a.id,s.starts FROM referral_messages m
+    const pendingAppointments = !selected && page === 1 && user.role !== 'patient' && latest === 'patient'
+      ? db.prepare(`WITH last_reply AS (
+          SELECT created,rowid FROM referral_messages WHERE referral=? AND author<>?
+          ORDER BY created DESC,rowid DESC LIMIT 1
+        ), pending AS (
+          SELECT a.id,s.starts,a.status,m.created,m.rowid AS position,
+            ROW_NUMBER() OVER (PARTITION BY a.id ORDER BY m.created DESC,m.rowid DESC) AS rank
+          FROM referral_messages m
           JOIN referral_message_appointments context ON context.message=m.id
           JOIN appointments a ON a.id=context.appointment JOIN appointment_slots s ON s.id=a.slot
           WHERE m.referral=? AND m.author=? AND NOT EXISTS (
-            SELECT 1 FROM referral_messages reply WHERE reply.referral=m.referral AND reply.author<>m.author
-              AND (reply.created,reply.rowid)>(m.created,m.rowid)
+            SELECT 1 FROM last_reply WHERE (last_reply.created,last_reply.rowid)>(m.created,m.rowid)
           )
-          ORDER BY m.created DESC,m.rowid DESC LIMIT 1`).get(id, referral.patient)
-      : null
+        )
+        SELECT id,starts,status FROM pending WHERE rank=1 ORDER BY created DESC,position DESC`)
+        .all(id, referral.patient, id, referral.patient)
+      : []
+    const latestBooking = pendingAppointments[0]
     audit(db, user, 'referral_messages_viewed', id)
     return {
       service: referral.service,
@@ -58,7 +66,9 @@ export function messageList(db, user, id, query) {
         appointment ? { ...row, appointment: { id: appointment, starts } } : row),
       hasNext: rows.length > limit, latestSender: latest ?? null,
       ...(message !== null ? { page: messagePage } : {}),
-      ...(pendingAppointment ? { pendingAppointment } : {}),
+      ...(latestBooking ? {
+        pendingAppointment: { id: latestBooking.id, starts: latestBooking.starts }, pendingAppointments
+      } : {}),
       ...(selected ? { appointment: { id: selected.id, starts: selected.starts } } : {})
     }
   })

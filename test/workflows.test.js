@@ -940,9 +940,14 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.deepEqual(pending.map(row => row.id), [first])
   assert.equal(pending[0].appointmentQuestion, 1)
   assert.equal((await call(generalQueue, reviewer)).json.rows.find(row => row.id === second).appointmentQuestion, 0)
+  const secondQuestion = { id: randomUUID(), text: 'Where is the rescheduled appointment?', appointment: move.id }
+  await post(messages, patient, secondQuestion, 201)
   const staffThread = (await call(messages, reviewer)).json
-  assert.deepEqual(staffThread.pendingAppointment, context)
-  const reply = { id: randomUUID(), text: 'Check in at reception.', inReplyTo: staffThread.rows[0].id, appointment: staffThread.pendingAppointment.id }
+  assert.equal(staffThread.pendingAppointment.id, move.id)
+  assert.deepEqual(staffThread.pendingAppointments.map(({ id, status }) => [id, status]),
+    [[move.id, 'cancelled'], [appointment.id, 'rescheduled']])
+  assert.equal((await call(messages, patient)).json.pendingAppointments, undefined)
+  const reply = { id: randomUUID(), text: 'Check in at reception.', inReplyTo: staffThread.rows[0].id, appointment: appointment.id }
   await post(messages, reviewer, reply, 201)
   await post(messages, reviewer, reply, 201)
   const bookingThread = (await call(messages + selected, patient)).json
@@ -950,8 +955,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal(bookingThread.latestSender, 'careTeam')
   assert.equal((await call(messages + selected + '&page=2', patient)).json.latestSender, 'careTeam')
   const anotherBooking = (await call(messages + '?appointment=' + move.id, patient)).json
-  assert.deepEqual(anotherBooking.rows, [])
-  assert.equal(anotherBooking.latestSender, null)
+  assert.deepEqual(anotherBooking.rows.map(row => row.id), [secondQuestion.id])
+  assert.equal(anotherBooking.latestSender, 'patient')
   assert.equal((await operations(reviewer)).appointmentQuestions, 0)
   await post(messages, patient, { id: randomUUID(), text: 'General referral question' }, 201)
   assert.deepEqual((await call(appointmentQueue, reviewer)).json.rows, [])

@@ -1505,6 +1505,8 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
     isReplyQueue(currentQueueFilters().attention)
   const replyTo = fromReplyQueue && threadPage === 1 ? thread.rows[0]?.id : undefined
   const context = thread.appointment ?? (replyTo ? thread.pendingAppointment : null)
+  const replyBookings = replyTo ? thread.pendingAppointments ?? [] : []
+  const chooseBooking = replyBookings.length > 1
   modal(title, `
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
     ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender, Boolean(thread.appointment))}</p>` : ''}
@@ -1520,7 +1522,11 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
       ${button('next', 'secondary', `data-thread-page="${threadPage + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
     </div>` : ''}
     ${!fromReplyQueue || replyTo ? `<form id="message-form" class="stack">
-      ${context ? messageAppointment(context) : ''}
+      ${chooseBooking ? `<label>${t('replyAppointment')} <bdi>(${escape(timeZone())})</bdi>
+        <select name="replyAppointment" required>
+          ${option('', t('chooseReplyAppointment'), '')}
+          ${replyBookings.map(booking => option(booking.id, `${date(booking.starts)} · ${t(booking.status)}`)).join('')}
+        </select></label>` : context ? messageAppointment(context) : ''}
       <label>${t('messageText')}<textarea name="text" required maxlength="1500" rows="4" dir="auto"></textarea></label>
       <button class="button primary" type="submit">${t('sendMessage')}</button>
     </form>` : ''}
@@ -1531,9 +1537,11 @@ async function openMessages(id, page = 1, appointment, focusMessage) {
   dialog.querySelector('#message-form')?.addEventListener('submit', event => {
     event.preventDefault()
     const form = event.currentTarget
-    const text = new FormData(form).get('text')
+    const data = new FormData(form)
+    const text = data.get('text')
+    const replyAppointment = chooseBooking ? data.get('replyAppointment') : context?.id
     commit(form, async () => {
-      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo, appointment: context?.id })
+      await request('/api/referrals/' + id + '/messages', { id: messageId, text, inReplyTo: replyTo, appointment: replyAppointment })
       try {
         if (frame === renderId && dialog.open && form.isConnected) {
           const filters = currentQueueFilters()

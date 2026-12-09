@@ -292,15 +292,30 @@ async function journey(lang, width, height) {
   assert.ok((await page("document.querySelector('#view').textContent")).includes('Asia/Dubai'))
   await checkpoint(label + '-journey-booked', lang === 'ar' && small)
   await scene('04-booking')
-  const bookingMessage = `${small ? '.schedule-list' : '.table-scroll'} [data-referral-messages="${referral}"][data-appointment]`
+  const bookingLayout = small ? '.schedule-list' : '.table-scroll'
+  const anyBookingMessage = `${bookingLayout} [data-referral-messages="${referral}"][data-appointment]`
   const appointmentQuestion = lang === 'ar' ? 'أين أسجل الوصول للموعد؟' : 'Where should I check in for my appointment?'
-  await openDialog(bookingMessage, '#message-form [data-message-appointment]')
+  await openDialog(anyBookingMessage, '#message-form [data-message-appointment]')
   const appointmentId = await page("document.querySelector('#message-form [data-message-appointment]').dataset.messageAppointment")
+  const bookingMessage = `${anyBookingMessage}[data-appointment="${appointmentId}"]`
   await fill('#message-form textarea', appointmentQuestion)
   await submit('#message-form')
   const appointmentContext = `.message-list [data-message-appointment="${appointmentId}"]`
   await visible(appointmentContext)
   await checkpoint(label + '-appointment-message')
+  await close()
+  await openDialog(`${bookingLayout} [data-schedule-action=reschedule][data-previous="${appointmentId}"]`,
+    '.schedule-form select[name=slot]')
+  const newSlot = await page("document.querySelector('#dialog select[name=slot]').options[1].value")
+  await fill('#dialog select[name=slot]', newSlot)
+  await submit('#dialog .schedule-form')
+  const newBookingMessage = `${anyBookingMessage}:not([data-appointment="${appointmentId}"])`
+  await visible(newBookingMessage)
+  await openDialog(newBookingMessage, '#message-form [data-message-appointment]')
+  const newAppointment = await page("document.querySelector('#message-form [data-message-appointment]').dataset.messageAppointment")
+  await fill('#message-form textarea', lang === 'ar' ? 'هل تغيّر المدخل؟' : 'Did the entrance change for the new booking?')
+  await submit('#message-form')
+  await visible(`.message-list [data-message-appointment="${newAppointment}"]`)
   await signOut()
 
   await signIn('reviewer')
@@ -315,7 +330,12 @@ async function journey(lang, width, height) {
   await openDialog(appointmentReply, appointmentContext)
   assert.ok(await page(`document.querySelector('.message-list').textContent.includes(${quote(appointmentQuestion)})`))
   await checkpoint(label + '-staff-appointment-question')
-  await visible(`#message-form [data-message-appointment="${appointmentId}"]`)
+  const replyAppointment = '#message-form select[name=replyAppointment]'
+  await visible(replyAppointment)
+  assert.equal(await page(`document.querySelector(${quote(replyAppointment)}).value`), '')
+  await visible(appointmentContext)
+  assert.ok(await page(`Array.from(document.querySelector(${quote(replyAppointment)}).options).some(option => option.value === ${quote(newAppointment)})`))
+  await fill(replyAppointment, appointmentId)
   await fill('#message-form textarea', message)
   await submit('#message-form')
   await wait(`location.hash.includes('attention=appointment') && document.querySelector('#view[aria-busy=false]') &&
