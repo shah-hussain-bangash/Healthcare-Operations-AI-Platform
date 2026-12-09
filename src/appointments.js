@@ -44,10 +44,12 @@ export function listAppointments(db, user, query) {
   const patient = user.role === 'patient'
   const filter = query.get('reply') ?? ''
   const period = query.get('period') ?? ''
+  const appointment = query.get('appointment') ?? ''
   if (!['', 'waiting', 'unread'].includes(filter) || !['', 'upcoming', 'history'].includes(period)) {
     throw new HttpError(400, 'invalid_filter')
   }
-  if (filter || period) allow(user, 'patient')
+  if (filter || period || appointment) allow(user, 'patient')
+  if (appointment) checkedId(appointment)
   const offset = page(query)
   const time = Date.now()
   const startsAfter = new Date(time).toISOString()
@@ -59,12 +61,15 @@ export function listAppointments(db, user, query) {
     FROM appointments a JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
     ${patient ? 'LEFT JOIN appointment_unread u ON u.appointment=a.id' : ''}
     WHERE s.facility=? ${patient ? 'AND r.patient=?' : ''}
+    ${appointment ? 'AND a.id=?' : ''}
     ${filter === 'waiting' ? 'AND ' + pending : filter === 'unread' ? 'AND u.unreadReplies>0' : ''}
     ${period === 'upcoming' ? 'AND (' + upcoming + ')' : period === 'history' ? 'AND NOT (' + upcoming + ')' : ''}
     ORDER BY CASE WHEN ${upcoming} THEN s.starts END ASC NULLS LAST,
       s.starts DESC, a.id LIMIT ? OFFSET ?`)
-    .all(...unread.parameters, user.facility, ...(patient ? [user.id] : []), ...(period ? [startsAfter] : []),
+    .all(...unread.parameters, user.facility, ...(patient ? [user.id] : []),
+      ...(appointment ? [appointment] : []), ...(period ? [startsAfter] : []),
       startsAfter, pageSize + 1, offset)
+  if (appointment && !rows.length) throw new HttpError(404, 'not_found')
   const list = result(rows)
   if (patient) {
     list.rows = list.rows.map(({ unreadReplies, unreadThrough, ...row }) =>

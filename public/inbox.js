@@ -51,7 +51,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       const booking = row.bookingReply
       const title = t(booking ? 'inboxAppointmentReply' : label)
       const destination = row.kind === 'referral_message_sent' ? (booking ? 'appointmentMessages' : 'referralMessages')
-        : appointmentEvents.has(row.kind) ? 'appointments' : 'details'
+        : row.reminderAppointment ? 'viewAppointmentDetails' : appointmentEvents.has(row.kind) ? 'appointments' : 'details'
       return `<li class="inbox-row${row.hasRead ? '' : ' inbox-unread'}">
         <span class="inbox-icon ${tone}" aria-hidden="true">${icon}</span>
         <div class="inbox-entry"><h3>${title}${row.hasRead ? '' : ` <span class="inbox-new">${t('unreadLabel')}</span>`}</h3>
@@ -61,7 +61,8 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         <div class="inbox-actions">
           <button type="button" class="button text" data-inbox-action="open" data-event="${escape(row.id)}"
             data-kind="${escape(row.kind)}" data-referral="${escape(row.referral)}" data-read="${row.hasRead}"
-            ${booking ? `data-appointment="${escape(booking.appointment)}" data-message="${escape(booking.message)}"` : ''}>
+            ${booking ? `data-appointment="${escape(booking.appointment)}" data-message="${escape(booking.message)}"`
+              : row.reminderAppointment ? `data-appointment="${escape(row.reminderAppointment)}"` : ''}>
             ${t(destination)}</button>
           ${!compact && !row.hasRead ? `<button type="button" class="button secondary" data-inbox-action="read"
             data-event="${escape(row.id)}">${t('markRead')}</button>` : ''}
@@ -142,6 +143,9 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
           })
         }
         if (location.hash !== hash || !control.isConnected) return
+        if (kind === 'appointment_reminder' && appointment) {
+          return go('appointments?' + new URLSearchParams({ appointment }))
+        }
         if (appointmentEvents.has(kind)) return go('appointments')
         await render()
         if (location.hash !== hash) return

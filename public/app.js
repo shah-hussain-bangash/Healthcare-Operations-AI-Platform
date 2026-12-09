@@ -2059,6 +2059,7 @@ async function render() {
     if (route === 'overview' && new URLSearchParams(location.hash.split('?')[1]).get('section') === 'appointment-backlog') {
       view.querySelector('#appointment-service-title')?.focus()
     }
+    if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()
   } catch (error) {
     if (frame !== renderId) return
     const key = ['invalid_filter', 'forbidden'].includes(error.message) ? error.message : 'server_error'

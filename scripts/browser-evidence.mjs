@@ -333,6 +333,16 @@ async function journey(lang, width, height) {
     const calendar = await page(`fetch(${query(calendarLink)}.href).then(response => response.text())`)
     assert.ok(calendar.startsWith('BEGIN:VCALENDAR\r\n'))
     await verifyDownload(calendarLink, 'careops-appointment.ics', calendar)
+    const reminder = `[data-inbox-action=open][data-kind=appointment_reminder][data-appointment="${appointmentId}"]`
+    await go('inbox', reminder)
+    await click(reminder)
+    await visible('#selected-appointment-title')
+    assert.equal(await page('location.hash'), '#appointments?appointment=' + appointmentId)
+    assert.equal(await page('document.activeElement.id'), 'selected-appointment-title')
+    assert.equal(await page(`document.querySelectorAll(${quote(bookingLayout + ' [data-referral-messages]')}).length`), 1)
+    await visible(calendarLink)
+    await click('.schedule-card .card-head a[href="#appointments"]')
+    await visible('[data-appointment-period=all][aria-current=page]')
   }
   await openDialog(`${bookingLayout} [data-schedule-action=reschedule][data-previous="${appointmentId}"]`,
     '.schedule-form select[name=slot]')

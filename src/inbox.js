@@ -77,8 +77,11 @@ export function inbox(db, user, query) {
     ORDER BY (inbox.starts IS NULL),inbox.starts ASC,inbox.created DESC,
       ${bookingFilter ? 'inbox.auditId DESC,' : ''}inbox.id DESC LIMIT 13 OFFSET ?`)
     .all(...scope, (page - 1) * 12)
-  const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, ...row }) =>
-    appointmentStarts ? { ...row, bookingReply: { appointment, message, starts: appointmentStarts } } : row)
+  const entries = rows.slice(0, 12).map(({ appointment, message, appointmentStarts, ...row }) => {
+    if (appointmentStarts) return { ...row, bookingReply: { appointment, message, starts: appointmentStarts } }
+    if (row.kind === 'appointment_reminder') return { ...row, reminderAppointment: row.id.slice('appointment:'.length) }
+    return row
+  })
   return { rows: entries, ...counts, hasNext: rows.length > 12, ...settings, appointmentReminderWindows: reminderWindows }
 }
 

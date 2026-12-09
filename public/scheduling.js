@@ -7,10 +7,12 @@ function appointmentState() {
   const query = new URLSearchParams(location.hash.split('?')[1])
   const reply = query.get('reply')
   const period = query.get('period')
+  const appointment = query.get('appointment') ?? ''
   const page = Number(query.get('page') ?? 1)
   return {
     reply: appointmentFilters.some(([value]) => value === reply) ? reply : '',
     period: appointmentPeriods.some(([value]) => value === period) ? period : '',
+    appointment: /^[a-f0-9-]{36}$/.test(appointment) ? appointment : '',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
@@ -50,11 +52,16 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   }
 
   async function view(selected) {
-    const { reply, period, page: appointmentPage } = patient() ? appointmentState() : { reply: '', period: '', page: pages.appointments }
+    const { appointment, reply, period, page: appointmentPage } = patient() ? appointmentState()
+      : { appointment: '', reply: '', period: '', page: pages.appointments }
+    const appointmentQuery = new URLSearchParams(appointment ? { appointment } : { page: appointmentPage, reply, period })
     const read = (kind, path, allowed = true) => allowed && selected === kind
       ? request(path + '?page=' + pages[kind]) : null
     const [appointments, slots, waitlist] = await Promise.all([
-      selected === 'appointments' ? request('/api/appointments?' + new URLSearchParams({ page: appointmentPage, reply, period })) : null,
+      selected === 'appointments' ? request('/api/appointments?' + appointmentQuery).catch(error => {
+        if (appointment && error.message === 'not_found') return { rows: [], hasNext: false }
+        throw error
+      }) : null,
       read('slots', '/api/appointment-slots', staff()),
       read('waitlist', '/api/appointment-waitlist', staff() || patient())
     ])
@@ -75,19 +82,22 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       ...(staff() ? [['slots', 'slots', 'appointmentSlots']] : []),
       ...(staff() || patient() ? [['waitlist', 'waitlist', 'appointmentWaitlist']] : [])]
     return `
-      ${selected === 'appointments' ? `<p class="page-intro">${t(patient() ? 'appointmentsPatientIntro' : 'appointmentsStaffIntro')}</p>` : ''}
+      ${appointments && !appointment ? `<p class="page-intro">${t(patient() ? 'appointmentsPatientIntro' : 'appointmentsStaffIntro')}</p>` : ''}
       ${destinations.length > 1 ? `<nav class="schedule-tabs queue-tabs" aria-label="${t('appointments')}">
         ${destinations.map(([target, kind, label]) => `<a href="#${target}"${selected === kind ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav>` : ''}
       ${appointments || slots || waitlist ? appointmentZone() : ''}
-      ${appointments && patient() ? `<nav class="queue-tabs" aria-label="${t('appointmentPeriodFilter')}">
+      ${appointments && patient() && !appointment ? `<nav class="queue-tabs" aria-label="${t('appointmentPeriodFilter')}">
         ${appointmentPeriods.map(([value, label]) => `<a href="${appointmentsURL({ reply, period: value })}" data-appointment-period="${value || 'all'}"
           ${period === value ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav><nav class="queue-tabs" aria-label="${t('appointmentReplyFilter')}">
         ${appointmentFilters.map(([value, label]) => `<a href="${appointmentsURL({ reply: value, period })}"
           ${reply === value ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav>` : ''}
-      ${appointments ? section(appointmentPeriods.find(([value]) => period && period === value)?.[1] ?? 'appointmentHistory',
+      ${appointments && appointment ? section(null, rows, headings, 'appointments', false,
+        `<h2 id="selected-appointment-title" tabindex="-1">${t('appointmentDetails')}</h2>
+        <a class="button secondary" href="#appointments">${t('allAppointments')}</a>`, 1, 'appointmentUnavailable')
+        : appointments ? section(appointmentPeriods.find(([value]) => period && period === value)?.[1] ?? 'appointmentHistory',
         rows, headings, 'appointments', appointments.hasNext,
         patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '',
         appointmentPage, appointmentEmpty[reply] ?? periodEmpty[period]) : ''}
