@@ -379,11 +379,24 @@ async function journey(lang, width, height) {
   assert.equal(await page(`new Intl.NumberFormat(document.documentElement.lang).format(
     document.querySelectorAll(${quote(appointmentLayout + ' [data-appointment-question]')}).length
   )`), dueSoonCount)
+  const summaryLink = '[data-appointment-backlog-link]'
+  await click(summaryLink)
+  await visible('[data-appointment-status=due-soon][aria-current=page]')
+  assert.equal(await page('location.hash'), '#overview?section=appointment-backlog&appointmentStatus=due-soon')
+  const dueSoonCsvLink = '[data-appointment-questions-csv][download="careops-appointment-questions-due-soon.csv"]'
+  const [dueSoonHeader, dueSoonTotal] = await page(`decodeURIComponent(${query(dueSoonCsvLink)}.href.split(',')[1]).split('\\r\\n')`)
+  assert.equal(dueSoonHeader, 'as_of_utc,reply_target_hours,scope,service,referrals_due_soon,earliest_reply_due_utc')
+  const [countDueSoon, deadlineDueSoon] = dueSoonTotal.split(',').slice(4)
+  assert.equal(await page(`new Intl.NumberFormat(document.documentElement.lang).format(${Number(countDueSoon)})`), dueSoonCount)
+  if (Number(countDueSoon)) {
+    const firstDeadline = `${serviceSummary} ${appointmentServiceLayout} [data-backlog-reply-due]`
+    assert.equal(await page(`${query(firstDeadline)}.dateTime`), deadlineDueSoon)
+    assert.ok(await page(`${query(firstDeadline)}.closest('a').hash.includes('attention=appointment-due-soon')`))
+  }
   await go('overview', overdueAppointmentQueue)
   await click(overdueAppointmentQueue)
   await wait("location.hash.includes('attention=appointment-overdue') && document.querySelector('#view[aria-busy=false] .queue-results .empty')")
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
-  const summaryLink = '[data-appointment-backlog-link]'
   const summaryFocused = "document.activeElement.id === 'appointment-service-title'"
   await click(summaryLink)
   await wait(`location.hash === '#overview?section=appointment-backlog&appointmentStatus=overdue' && ${summaryFocused}`)

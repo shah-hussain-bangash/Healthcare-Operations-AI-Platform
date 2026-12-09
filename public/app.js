@@ -135,7 +135,7 @@ function sharedBacklogContext(backlog, hidden) {
   const labels = [
     params.get('appointmentService') || 'allServices',
     appointmentScopes[appointmentReportScope(params)].label,
-    params.get('appointmentStatus') === 'overdue' ? 'appointmentBacklogOverdue' : 'appointmentBacklogAll',
+    appointmentBacklogStatuses[params.get('appointmentStatus') ?? ''],
     params.get('appointmentOrder') === 'deadline' ? 'appointmentEarliestReplyDue' : 'appointmentBacklogVolume'
   ]
   return `<section class="sign-backlog-context" aria-labelledby="sign-backlog-title" data-sign-backlog-context${hidden ? ' hidden' : ''}>
@@ -539,7 +539,7 @@ function overviewHash(filters) {
   const appointmentService = filters.appointmentService ?? current.get('appointmentService')
   const params = new URLSearchParams(Object.entries({
     ...filters, appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope,
-    appointmentStatus: appointmentStatus === 'overdue' ? appointmentStatus : '',
+    appointmentStatus: Object.hasOwn(appointmentBacklogStatuses, appointmentStatus) ? appointmentStatus : '',
     appointmentOrder: appointmentOrder === 'deadline' ? appointmentOrder : '',
     appointmentService: services.includes(appointmentService) ? appointmentService : ''
   }).filter(([, value]) => value))
@@ -716,6 +716,12 @@ async function overviewView() {
 
 
 
+const appointmentBacklogStatuses = {
+  '': 'appointmentBacklogAll',
+  'due-soon': 'appointmentBacklogDueSoon',
+  overdue: 'appointmentBacklogOverdue'
+}
+
 const appointmentScopes = {
   facility: {
     label: 'appointmentScopeFacility', rows: 'appointmentQuestionsByService', empty: 'noAppointmentQuestionsByService',
@@ -740,26 +746,34 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   const { appointmentQuestionsAsOf, responseHours } = operations
   const settings = appointmentScopes[scope]
   const overviewFilters = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1]))
-  const overdueOnly = overviewFilters.appointmentStatus === 'overdue'
+  const status = Object.hasOwn(appointmentBacklogStatuses, overviewFilters.appointmentStatus) ? overviewFilters.appointmentStatus : ''
+  const overdueOnly = status === 'overdue'
+  const dueSoonOnly = status === 'due-soon'
   const deadlineFirst = overviewFilters.appointmentOrder === 'deadline'
   const selectedService = services.includes(overviewFilters.appointmentService) ? overviewFilters.appointmentService : ''
   const filteredRows = operations[settings.rows].filter(row =>
-    (!selectedService || row.service === selectedService) && (!overdueOnly || row.overdue > 0))
-  const rows = deadlineFirst ? filteredRows.toSorted((left, right) => left.earliestReplyDueAt.localeCompare(right.earliestReplyDueAt))
-    : filteredRows
+    (!selectedService || row.service === selectedService) && (!overdueOnly || row.overdue > 0) && (!dueSoonOnly || row.dueSoon > 0))
+  const deadline = row => dueSoonOnly ? row.earliestDueSoonAt : row.earliestReplyDueAt
+  const rows = deadlineFirst ? filteredRows.toSorted((left, right) => deadline(left).localeCompare(deadline(right)))
+    : dueSoonOnly ? filteredRows.toSorted((left, right) => right.dueSoon - left.dueSoon || deadline(left).localeCompare(deadline(right)))
+      : filteredRows
   const snapshot = [appointmentQuestionsAsOf, responseHours]
-  const headings = ['appointmentReferralsAwaitingReply', 'appointmentReferralsOverdue', 'bookingsAwaitingReply', 'overdueBookings']
-  const csvHeadings = ['referrals_awaiting_reply', 'overdue_referrals', 'bookings_awaiting_reply', 'overdue_bookings']
-  const visibleCounts = columns => overdueOnly ? [columns[1], columns[3]] : columns
-  const values = row => [row.pending, row.overdue, row.pendingBookings, row.overdueBookings]
-  const totals = rows.reduce((result, row) => values(row).map((value, index) => result[index] + value), [0, 0, 0, 0])
-  const earliestReplyDueAt = rows.map(row => row.earliestReplyDueAt).sort()[0] ?? ''
+  const columns = [
+    { key: 'pending', label: 'appointmentReferralsAwaitingReply', csv: 'referrals_awaiting_reply', attention: 'appointment', show: !status },
+    { key: 'overdue', label: 'appointmentReferralsOverdue', csv: 'overdue_referrals', attention: 'appointment-overdue', show: !dueSoonOnly },
+    { key: 'pendingBookings', label: 'bookingsAwaitingReply', csv: 'bookings_awaiting_reply', show: !status },
+    { key: 'overdueBookings', label: 'overdueBookings', csv: 'overdue_bookings', show: !dueSoonOnly },
+    { key: 'dueSoon', label: 'appointmentReferralsDueSoon', csv: 'referrals_due_soon', attention: 'appointment-due-soon', show: dueSoonOnly }
+  ].filter(column => column.show)
+  const values = row => columns.map(({ key }) => row[key])
+  const totals = Object.fromEntries(columns.map(({ key }) => [key, rows.reduce((sum, row) => sum + row[key], 0)]))
+  const earliestReplyDueAt = rows.map(deadline).sort()[0] ?? ''
   const csvRows = selectedService
-    ? [[...snapshot, settings.csvService, selectedService, ...visibleCounts(totals), earliestReplyDueAt]]
-    : [[...snapshot, settings.csvTotal, '', ...visibleCounts(totals), earliestReplyDueAt],
-      ...rows.map(row => [...snapshot, settings.csvService, row.service, ...visibleCounts(values(row)), row.earliestReplyDueAt])]
+    ? [[...snapshot, settings.csvService, selectedService, ...values(totals), earliestReplyDueAt]]
+    : [[...snapshot, settings.csvTotal, '', ...values(totals), earliestReplyDueAt],
+      ...rows.map(row => [...snapshot, settings.csvService, row.service, ...values(row), deadline(row)])]
   const csv = [
-    ['as_of_utc', 'reply_target_hours', 'scope', 'service', ...visibleCounts(csvHeadings), 'earliest_reply_due_utc'],
+    ['as_of_utc', 'reply_target_hours', 'scope', 'service', ...columns.map(column => column.csv), 'earliest_reply_due_utc'],
     ...csvRows
   ].map(columns => columns.join(',')).join('\r\n') + '\r\n'
   const count = (service, attention, value, label) => {
@@ -770,7 +784,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   }
   const deadlineLink = (service, dueAt, overdue) => {
     const display = date(dueAt)
-    const attention = overdue ? 'appointment-overdue' : 'appointment'
+    const attention = overdue ? 'appointment-overdue' : dueSoonOnly ? 'appointment-due-soon' : 'appointment'
     const href = queueHash({ service, attention, sort: 'oldest', ownership: settings.ownership })
     const label = [t(service || 'allServices'), t('appointmentEarliestReplyDue'), display]
     if (overdue) label.push(t('overdueReplyBadge'))
@@ -781,15 +795,12 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       ${overdue ? `<span class="escalation-tag" aria-hidden="true" data-backlog-overdue>${t('overdueReplyBadge')}</span>` : ''}
     </div>`
   }
-  const serviceRecord = (service, [pending, overdue, pendingBookings, overdueBookings], dueAt) => [
-    escape(t(service || 'allServices')), ...visibleCounts([
-      count(service, 'appointment', pending, 'appointmentReferralsAwaitingReply'),
-      count(service, 'appointment-overdue', overdue, 'appointmentReferralsOverdue'),
-      number(pendingBookings), number(overdueBookings)
-    ]),
-    deadlineLink(service, dueAt, overdue > 0)
+  const serviceRecord = (service, row, dueAt) => [
+    escape(t(service || 'allServices')),
+    ...columns.map(({ key, attention, label }) => attention ? count(service, attention, row[key], label) : number(row[key])),
+    deadlineLink(service, dueAt, !dueSoonOnly && row.overdue > 0)
   ]
-  const records = rows.map(row => serviceRecord(row.service, values(row), row.earliestReplyDueAt))
+  const records = rows.map(row => serviceRecord(row.service, row, deadline(row)))
   if (records.length && !selectedService) records.unshift(serviceRecord('', totals, earliestReplyDueAt))
   const serviceSuffix = selectedService ? '-' + selectedService : ''
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title"
@@ -803,13 +814,13 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       <div class="schedule-actions">
         ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-appointment-snapshot')}
         ${button('copyAppointmentBacklogLink', 'secondary', 'data-copy-appointment-backlog-link')}
-        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${settings.fileSuffix}${overdueOnly ? '-overdue' : ''}${serviceSuffix}.csv"
+        <a class="button secondary" data-appointment-questions-csv download="careops-appointment-questions${settings.fileSuffix}${status ? '-' + status : ''}${serviceSuffix}.csv"
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('replyPerformanceDownload')}</a>
       </div>
     </div>
     <div class="appointment-service-guide muted">
       <p id="appointment-service-target">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>
-      <p id="appointment-service-counts">${t('appointmentBacklogCountGuide')}</p>
+      <p id="appointment-service-counts">${t(dueSoonOnly ? 'dueSoonAppointmentQuestionsIntro' : 'appointmentBacklogCountGuide')}</p>
     </div>
     <div class="inbox-toolbar">
       <div class="inbox-filters" role="group" aria-label="${t('appointmentQuestionScope')}">
@@ -818,9 +829,9 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
           data-appointment-scope="${value}"${scope === value ? ' aria-current="page"' : ''}>${t(settings.label)}</a>`).join('')}
       </div>
       <div class="inbox-filters" role="group" aria-label="${t('appointmentBacklogStatus')}">
-        ${[['', 'appointmentBacklogAll'], ['overdue', 'appointmentBacklogOverdue']].map(([value, label]) => `<a class="button secondary"
+        ${Object.entries(appointmentBacklogStatuses).map(([value, label]) => `<a class="button secondary"
           href="#${escape(overviewHash({ ...overviewFilters, appointmentStatus: value }))}"
-          data-appointment-status="${value || 'all'}"${overdueOnly === Boolean(value) ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+          data-appointment-status="${value || 'all'}"${status === value ? ' aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </div>
       <div class="inbox-filters" role="group" aria-label="${t('appointmentBacklogOrder')}">
         ${[['', 'appointmentBacklogVolume'], ['deadline', 'appointmentEarliestReplyDue']].map(([value, label]) => `<a class="button secondary"
@@ -835,8 +846,8 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
       </select></label>
       <button class="button secondary" type="submit">${t('applyFilters')}</button>
     </form>
-    ${activityRecords(['service', ...visibleCounts(headings), 'appointmentEarliestReplyDue'], records, 0,
-      overdueOnly ? 'overdueAppointmentQuestionsEmpty' : selectedService ? 'appointmentQuestionsEmpty' : settings.empty)}
+    ${activityRecords(['service', ...columns.map(column => column.label), 'appointmentEarliestReplyDue'], records, 0,
+      dueSoonOnly ? 'dueSoonAppointmentQuestionsEmpty' : overdueOnly ? 'overdueAppointmentQuestionsEmpty' : selectedService ? 'appointmentQuestionsEmpty' : settings.empty)}
   </section>`
 }
 
@@ -1099,7 +1110,7 @@ async function queueView() {
     section: 'appointment-backlog',
     appointmentScope: Object.hasOwn(appointmentScopes, filters.ownership) ? filters.ownership : 'facility',
     appointmentService: filters.service,
-    appointmentStatus: filters.attention === 'appointment-overdue' ? 'overdue' : ''
+    appointmentStatus: filters.attention === 'appointment-overdue' ? 'overdue' : filters.attention === 'appointment-due-soon' ? 'due-soon' : ''
   }) : ''
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">
     <div class="queue-results">

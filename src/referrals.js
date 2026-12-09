@@ -142,26 +142,34 @@ export function replyQueueCounts(db, user, responseHours) {
     SELECT service,assignment,COUNT(*) AS pending,COUNT(CASE WHEN overdueBookings>0 THEN 1 END) AS overdue,
       SUM(pendingBookings) AS pendingBookings,SUM(overdueBookings) AS overdueBookings,
       COUNT(CASE WHEN firstMessage>? AND firstMessage<=? THEN 1 END) AS dueSoon,
+      MIN(CASE WHEN firstMessage>? AND firstMessage<=? THEN firstMessage END) AS dueSoonSince,
       MIN(firstMessage) AS waitingSince
-    FROM appointment_work GROUP BY service,assignment`).all(user.id, cutoff, user.facility, cutoff, dueSoonCutoff)
+    FROM appointment_work GROUP BY service,assignment`).all(user.id, cutoff, user.facility, cutoff, dueSoonCutoff, cutoff, dueSoonCutoff)
   const byService = new Map()
   const assignedAppointmentQuestionsByService = []
   const unassignedAppointmentQuestionsByService = []
   let appointmentQuestionsDueSoon = 0
-  for (const { assignment, waitingSince, dueSoon, ...counts } of appointmentServices) {
+  for (const { assignment, waitingSince, dueSoonSince, ...counts } of appointmentServices) {
+    const { dueSoon } = counts
     appointmentQuestionsDueSoon += dueSoon
     const { replyDueAt } = replyDeadline(waitingSince, responseHours, cutoff)
-    const row = { ...counts, earliestReplyDueAt: replyDueAt }
+    const earliestDueSoonAt = dueSoonSince ? replyDeadline(dueSoonSince, responseHours, cutoff).replyDueAt : null
+    const row = { ...counts, earliestReplyDueAt: replyDueAt, earliestDueSoonAt }
     if (assignment === 'mine') assignedAppointmentQuestionsByService.push(row)
     if (assignment === 'unassigned') unassignedAppointmentQuestionsByService.push(row)
     const service = byService.get(row.service) ?? {
-      service: row.service, pending: 0, overdue: 0, pendingBookings: 0, overdueBookings: 0, earliestReplyDueAt: replyDueAt
+      service: row.service, pending: 0, overdue: 0, pendingBookings: 0, overdueBookings: 0, dueSoon: 0,
+      earliestReplyDueAt: replyDueAt, earliestDueSoonAt: null
     }
     service.pending += row.pending
     service.overdue += row.overdue
     service.pendingBookings += row.pendingBookings
     service.overdueBookings += row.overdueBookings
+    service.dueSoon += dueSoon
     if (replyDueAt < service.earliestReplyDueAt) service.earliestReplyDueAt = replyDueAt
+    if (earliestDueSoonAt && (!service.earliestDueSoonAt || earliestDueSoonAt < service.earliestDueSoonAt)) {
+      service.earliestDueSoonAt = earliestDueSoonAt
+    }
     byService.set(row.service, service)
   }
   const byPriority = (left, right) => right.overdue - left.overdue || right.pending - left.pending || left.service.localeCompare(right.service)
