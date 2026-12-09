@@ -58,6 +58,13 @@ export const pendingBookingMessages = `FROM referral_messages m
   JOIN referral_message_appointments context ON context.message=m.id
   WHERE m.referral=r.id AND m.author=r.patient AND ${bookingHasNoReply}`
 const pendingAppointmentQuestion = `EXISTS (SELECT 1 ${pendingBookingMessages})`
+const pendingBookingsByReferral = `SELECT r.id, MIN(m.created) AS firstMessage, MAX(m.created) AS lastMessage,
+    COUNT(DISTINCT context.appointment) AS pendingBookings
+  FROM referrals r
+  JOIN referral_messages m ON m.referral=r.id AND m.author=r.patient
+  JOIN referral_message_appointments context ON context.message=m.id
+  WHERE r.facility=? AND ${bookingHasNoReply}
+  GROUP BY r.id`
 const hour = 60 * 60 * 1000
 
 function responseCutoff(hours, now = Date.now()) {
@@ -112,9 +119,10 @@ export function replyQueueCounts(db, user, responseHours) {
     WHERE r.facility=? AND latest.author=r.patient
     GROUP BY r.service ORDER BY overdueReplies DESC,r.service`).all(cutoff, cutoff, user.id, user.facility)
 
-  const { appointmentQuestions } = db.prepare(`SELECT COUNT(*) AS appointmentQuestions FROM referrals r
-    WHERE r.facility=? AND ${pendingAppointmentQuestion}`).get(user.facility)
-  const summary = { waitingForReply: 0, appointmentQuestions, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] }
+  const bookingCounts = db.prepare(`SELECT COUNT(*) AS appointmentQuestions,
+    COUNT(CASE WHEN firstMessage<=? THEN 1 END) AS overdueAppointmentQuestions
+    FROM (${pendingBookingsByReferral})`).get(cutoff, user.facility)
+  const summary = { waitingForReply: 0, ...bookingCounts, overdueReplies: 0, myOverdueReplies: 0, overdueByService: [] }
   for (const row of services) {
     summary.waitingForReply += row.waitingForReply
     summary.overdueReplies += row.overdueReplies
@@ -335,8 +343,8 @@ export function queue(db, user, query, responseHours) {
   const search = (query.get('q') || '').trim().toLowerCase()
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
-  const overdueOnly = attention === 'overdue'
-  const appointmentOnly = attention === 'appointment'
+  const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
+  const appointmentOnly = attention === 'appointment' || attention === 'appointment-overdue'
   const awaitingReply = attention === 'reply' || overdueOnly || appointmentOnly
   const staff = careStaff.includes(user.role)
   const sort = query.get('sort') || 'newest'
@@ -358,23 +366,15 @@ export function queue(db, user, query, responseHours) {
   if (ownership === 'mine') parameters.push(user.id)
   const cutoff = awaitingReply ? responseCutoff(responseHours) : null
   if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
+  const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created' : 'r.updated'
   if (overdueOnly) {
-    constraints.push('first_pending.created<=?')
+    constraints.push(updated + '<=?')
     parameters.push(cutoff)
   }
   const filter = constraints.join(' AND ')
-  const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created' : 'r.updated'
   const lastPatientMessage = appointmentOnly ? 'booking_pending.lastMessage' : 'latest.created'
   const replyJoins = appointmentOnly
-    ? `JOIN (
-        SELECT r.id, MIN(m.created) AS firstMessage, MAX(m.created) AS lastMessage,
-          COUNT(DISTINCT context.appointment) AS pendingBookings
-        FROM referrals r
-        JOIN referral_messages m ON m.referral=r.id AND m.author=r.patient
-        JOIN referral_message_appointments context ON context.message=m.id
-        WHERE r.facility=? AND ${bookingHasNoReply}
-        GROUP BY r.id
-      ) booking_pending ON booking_pending.id=r.id`
+    ? `JOIN (${pendingBookingsByReferral}) booking_pending ON booking_pending.id=r.id`
     : awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''
   if (appointmentOnly) parameters.unshift(user.facility)
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')

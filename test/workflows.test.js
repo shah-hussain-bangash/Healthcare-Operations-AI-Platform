@@ -811,7 +811,10 @@ test('only one staff member can claim an unanswered referral and its escalation 
 })
 
 test('approved referrals can book, reschedule, cancel and fill recovered slots through the waitlist', async t => {
-  const { call, login } = await demoClient(t)
+  const directory = mkdtempSync(join(tmpdir(), 'careops-appointment-deadlines-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const file = join(directory, 'demo.sqlite')
+  const { call, login } = await demoClient(t, file, { PATIENT_REPLY_TARGET_HOURS: '2' })
   const patient = { cookie: await login('patient') }
   const reviewer = { cookie: await login('reviewer') }
   const coordinator = { cookie: await login('coordinator') }
@@ -923,6 +926,11 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const thread = (await call(messages, reviewer)).json
   assert.equal(thread.rows.length, 1)
   assert.deepEqual(thread.rows[0].appointment, context)
+  const earlierQuestion = new Date(Date.now() - 3 * 3600_000).toISOString()
+  const db = openDatabase(file, 'demo')
+  try { db.prepare('UPDATE referral_messages SET created=? WHERE id=?').run(earlierQuestion, question.id) }
+  finally { db.close() }
+
 
   const appointmentQueue = '/api/referrals?attention=appointment'
   const generalQueue = '/api/referrals?attention=reply'
@@ -947,6 +955,19 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.deepEqual(staffThread.pendingAppointments.map(({ id, status }) => [id, status]),
     [[move.id, 'cancelled'], [appointment.id, 'rescheduled']])
   assert.equal((await call(appointmentQueue, reviewer)).json.rows[0].pendingBookings, 2)
+  const overdueAppointments = '/api/referrals?attention=appointment-overdue'
+  assert.equal((await operations(reviewer)).overdueAppointmentQuestions, 1)
+  assert.equal((await operations(other)).overdueAppointmentQuestions, 0)
+  await call(overdueAppointments, { ...patient, expected: 403 })
+  await call(overdueAppointments, { ...auditor, expected: 403 })
+  assert.deepEqual((await call(overdueAppointments, other)).json.rows, [])
+  assert.deepEqual((await call(overdueAppointments + '&service=neurology', reviewer)).json.rows, [])
+  const overdueBooking = (await call(overdueAppointments + '&service=cardiology&sort=oldest', reviewer)).json.rows[0]
+  assert.equal(overdueBooking.id, first)
+  assert.equal(overdueBooking.waitingSince, earlierQuestion)
+  assert.equal(overdueBooking.replyDueAt, new Date(Date.parse(earlierQuestion) + 2 * 3600_000).toISOString())
+  assert.equal(overdueBooking.replyOverdue, true)
+
   const replyStatus = async actor => Object.fromEntries((await call(appointments, actor)).json.rows
     .map(row => [row.id, row.awaitingReply]))
   assert.equal((await replyStatus(patient))[appointment.id], 1)
@@ -975,6 +996,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await operations(reviewer)).appointmentQuestions, 1)
   const stillPending = (await call(appointmentQueue, reviewer)).json.rows[0]
   assert.equal(stillPending.pendingBookings, 1)
+  assert.equal(stillPending.replyOverdue, false)
+  assert.equal((await operations(reviewer)).overdueAppointmentQuestions, 0)
+  assert.deepEqual((await call(overdueAppointments, reviewer)).json.rows, [])
+
   assert.equal((await replyStatus(patient))[appointment.id], 0)
   assert.equal((await replyStatus(patient))[move.id], 1)
   assert.deepEqual((await appointmentFilter(patient, 'waiting')).map(row => row.id), [move.id])

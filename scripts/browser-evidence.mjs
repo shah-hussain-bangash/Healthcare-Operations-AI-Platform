@@ -342,6 +342,11 @@ async function journey(lang, width, height) {
   const staffAppointmentQueue = '.operations-center a[href="#queue?attention=appointment&sort=oldest"]'
   const appointmentLayout = small ? '.referral-list' : '.referrals-table'
   const appointmentReply = `${appointmentLayout} [data-referral-messages="${referral}"]`
+  const overdueAppointmentQueue = '.operations-center a[href="#queue?attention=appointment-overdue&sort=oldest"]'
+  await go('overview', overdueAppointmentQueue)
+  await click(overdueAppointmentQueue)
+  await wait("location.hash.includes('attention=appointment-overdue') && document.querySelector('#view[aria-busy=false] .queue-results .empty')")
+  assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
   await go('overview', staffAppointmentQueue)
   await click(staffAppointmentQueue)
   await visible(appointmentReply)
