@@ -713,7 +713,7 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   return `<section class="card appointment-service-summary" aria-labelledby="appointment-service-title"
     aria-describedby="appointment-service-target appointment-service-counts" data-appointment-report-scope="${scope}">
     <div class="card-head">
-      <div><h3 id="appointment-service-title">${t('appointmentQuestionsByService')}</h3>
+      <div><h3 id="appointment-service-title" tabindex="-1">${t('appointmentQuestionsByService')}</h3>
         <p class="muted">${t('appointmentSnapshotTime')} ·
           <time data-appointment-snapshot datetime="${escape(appointmentQuestionsAsOf)}">${date(appointmentQuestionsAsOf)}</time>
           <bdi>(${escape(timeZone())})</bdi></p>
@@ -964,10 +964,17 @@ async function queueView() {
       : filters.attention === 'appointment' ? 'appointmentQuestionsIntro' : 'patientReplyQueueIntro')
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro : t('queueIntro')
   const close = escape(queueHash(filters))
+  const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
+    section: 'appointment-backlog',
+    appointmentScope: Object.hasOwn(appointmentScopes, filters.ownership) ? filters.ownership : 'facility',
+    appointmentStatus: filters.attention === 'appointment-overdue' ? 'overdue' : ''
+  }) : ''
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">
     <div class="queue-results">
       <p class="page-intro">${intro}</p>
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
+      ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
+        ${t('viewAppointmentBacklog')}</a></p>` : ''}
       <section class="card">${filtersBar(filters)}${table(rows, operationsStaff() ? filters : null, selected)}
         ${filters.page > 1 || hasNext ? pager(filters.page, hasNext) : ''}</section>
     </div>
@@ -1844,6 +1851,9 @@ async function render() {
     const content = await views[route]()
     if (frame !== renderId) return
     view.innerHTML = content
+    if (route === 'overview' && new URLSearchParams(location.hash.split('?')[1]).get('section') === 'appointment-backlog') {
+      view.querySelector('#appointment-service-title')?.focus()
+    }
   } catch (error) {
     if (frame !== renderId) return
     const key = ['invalid_filter', 'forbidden'].includes(error.message) ? error.message : 'server_error'

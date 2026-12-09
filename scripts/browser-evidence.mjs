@@ -370,6 +370,11 @@ async function journey(lang, width, height) {
   await click(overdueAppointmentQueue)
   await wait("location.hash.includes('attention=appointment-overdue') && document.querySelector('#view[aria-busy=false] .queue-results .empty')")
   assert.equal(await page("document.querySelector('#queue-filters [name=attention]').value"), 'appointment-overdue')
+  const summaryLink = '[data-appointment-backlog-link]'
+  const summaryFocused = "document.activeElement.id === 'appointment-service-title'"
+  await click(summaryLink)
+  await wait(`location.hash === '#overview?section=appointment-backlog&appointmentStatus=overdue' && ${summaryFocused}`)
+  await visible('[data-appointment-status=overdue][aria-current=page]')
   await go('overview', staffAppointmentQueue)
   const exportAppointmentCsv = '[data-appointment-questions-csv]'
   const refreshSnapshot = '[data-refresh-appointment-snapshot]'
@@ -417,6 +422,7 @@ async function journey(lang, width, height) {
   await visible(`${appointmentLayout} [data-claim-referral="${referral}"]`)
   assert.equal(await page("document.querySelector('#queue-filters [name=ownership]').value"), 'unassigned')
   assert.equal(await page("document.querySelector('#queue-filters [name=service]').value"), '')
+  assert.equal(await page(`${query(summaryLink)}.getAttribute('href')`), '#overview?section=appointment-backlog&appointmentScope=unassigned')
   await page('history.back()')
   await visible(unassignedScope + '[aria-current=page]')
   assert.equal(await page('location.hash'), '#overview?replyDays=90&appointmentScope=unassigned')
