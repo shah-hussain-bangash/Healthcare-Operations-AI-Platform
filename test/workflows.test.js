@@ -892,9 +892,16 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const waitingActions = (await call('/api/overview', patient)).json.referralActions
   assert.equal(waitingActions.waitlistReady, null)
   assert.equal(waitingActions.waitlistWaiting, true)
+  const selectedWaitlist = waitlist + '?referral=' + third
+  assert.deepEqual((await call(selectedWaitlist, patient)).json.rows.map(row => row.referral), [third])
+  assert.deepEqual((await call(waitlist + '?referral=' + second, patient)).json.rows, [])
+  assert.deepEqual((await call(selectedWaitlist, { cookie: await login('patient', 'harbor') })).json.rows, [])
+  await call(selectedWaitlist, { ...coordinator, expected: 403 })
+  await call(waitlist + '?referral=invalid', { ...patient, expected: 400 })
   assert.equal(blocked.available, 0)
   assert.ok(!(await call(slots + '?referral=' + third, patient)).json.rows.some(row => row.id === wrongService))
   await post(waitlist, patient, { action: 'leave', referral: third })
+  assert.deepEqual((await call(selectedWaitlist, patient)).json.rows, [])
   for (const slot of alternatives) await post(slots, coordinator, { action: 'reopen', id: slot.id })
 
   const move = { id: randomUUID(), action: 'reschedule', referral: first, slot: laterSlot, previous: appointment.id }

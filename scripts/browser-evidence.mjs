@@ -1067,7 +1067,10 @@ async function journey(lang, width, height) {
     await openDialog(`${bookingLayout} [data-schedule-action=book]`, '.schedule-form select[name=slot]')
     await openDialog('#dialog [data-schedule-action=join]', '.schedule-form button[type=submit]')
     await submit('#dialog .schedule-form')
-    await wait("!document.querySelector('#dialog').open && document.querySelector('#view[aria-busy=false]')")
+    await wait("document.activeElement.id === 'selected-waitlist-title'")
+    assert.equal(await page('location.hash'), '#waitlist?referral=' + referral)
+    await visible(`${bookingLayout} [data-schedule-action=leave][data-referral="${referral}"]`)
+    await visible('a[href="#waitlist"].button.secondary')
     const staffHeaders = { Origin: origin, 'Content-Type': 'application/json' }
     const staffSession = await fetch(origin + '/auth/demo', {
       method: 'POST', headers: staffHeaders, body: JSON.stringify({ role: 'coordinator', facility: 'meridian' })

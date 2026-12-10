@@ -2088,6 +2088,7 @@ async function render() {
       if (section === 'next-appointment') view.querySelector('#next-appointment-title')?.focus()
     }
     if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()
+    if (route === 'waitlist') view.querySelector('#selected-waitlist-title')?.focus()
   } catch (error) {
     if (frame !== renderId) return
     const key = ['invalid_filter', 'forbidden'].includes(error.message) ? error.message : 'server_error'

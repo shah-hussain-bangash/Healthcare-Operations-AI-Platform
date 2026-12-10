@@ -81,15 +81,17 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       : { appointment: '', inbox: '', dashboard: false, list: '', reply: '', period: '', page: pages.appointments }
     const listURL = appointmentsURL({ reply, period, page: appointmentPage })
     const appointmentQuery = new URLSearchParams(appointment ? { appointment } : { page: appointmentPage, reply, period })
-    const read = (kind, path, allowed = true) => allowed && selected === kind
-      ? request(path + '?page=' + pages[kind]) : null
+    const selectedReferral = selected === 'waitlist' && patient()
+      ? new URLSearchParams(location.hash.split('?')[1]).get('referral') : null
+    const waitlistReferral = /^[a-f0-9-]{36}$/i.test(selectedReferral ?? '') ? selectedReferral : ''
+    const waitlistQuery = new URLSearchParams(waitlistReferral ? { referral: waitlistReferral } : { page: pages.waitlist })
     const [appointments, slots, waitlist] = await Promise.all([
       selected === 'appointments' ? request('/api/appointments?' + appointmentQuery).catch(error => {
         if (appointment && error.message === 'not_found') return { rows: [], hasNext: false }
         throw error
       }) : null,
-      read('slots', '/api/appointment-slots', staff()),
-      read('waitlist', '/api/appointment-waitlist', staff() || patient())
+      selected === 'slots' && staff() ? request('/api/appointment-slots?page=' + pages.slots) : null,
+      selected === 'waitlist' && (staff() || patient()) ? request('/api/appointment-waitlist?' + waitlistQuery) : null
     ])
     const editable = role() !== 'auditor'
     const headings = ['reference', 'service', 'appointmentTime', 'status', ...(editable ? ['action'] : [])]
@@ -151,13 +153,16 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         })
       ]), ['service', 'appointmentTime', 'status', 'action'], 'slots', slots.hasNext,
       action('createSlot', { 'schedule-action': 'create-slot' })) : ''}
-      ${waitlist ? section(selected === 'waitlist' ? null : 'appointmentWaitlist', waitlist.rows.map(row => [
+      ${waitlist ? section(null, waitlist.rows.map(row => [
         reference(row.referral), t(row.service), date(row.joined), row.nextStart ? date(row.nextStart) : '—', status(row.available ? 'slotOpen' : 'waiting'),
         `<div class="schedule-actions">
           ${row.available ? action('bookAppointment', { 'schedule-action': 'book', referral: row.referral }) : ''}
           ${patient() ? action('leaveWaitlist', { 'schedule-action': 'leave', referral: row.referral }) : ''}
         </div>`
-      ]), ['reference', 'service', 'waitlistJoined', 'firstMatchingSlot', 'status', 'action'], 'waitlist', waitlist.hasNext) : ''}`
+      ]), ['reference', 'service', 'waitlistJoined', 'firstMatchingSlot', 'status', 'action'], 'waitlist', waitlist.hasNext,
+      waitlistReferral ? `<h2 id="selected-waitlist-title" tabindex="-1">${t('waitlistEntryDetails')}</h2>
+        <a class="button secondary" href="#waitlist">${t('allWaitlistEntries')}</a>` : '',
+      waitlistReferral ? 1 : pages.waitlist, waitlistReferral ? 'waitlistEntryUnavailable' : 'scheduleEmpty') : ''}`
   }
 
   function form(dialog, submit, onSuccess, onError) {
@@ -285,7 +290,19 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       case 'leave':
         return confirmation(scheduleAction === 'join' ? 'joinWaitlist' : 'leaveWaitlist',
           scheduleAction === 'join' ? 'joinWaitlistConfirm' : 'leaveWaitlistConfirm',
-          () => request('/api/appointment-waitlist', { action: scheduleAction, referral }))
+          () => request('/api/appointment-waitlist', { action: scheduleAction, referral }), saved => {
+            if (scheduleAction === 'join') {
+              const next = '#waitlist?' + new URLSearchParams({ referral: saved.id })
+              if (location.hash !== next) {
+                location.hash = next
+                return
+              }
+            } else if (location.hash.startsWith('#waitlist?')) {
+              location.hash = '#waitlist'
+              return
+            }
+            render()
+          })
       case 'close-slot':
       case 'reopen-slot':
         return confirmation(scheduleAction === 'close-slot' ? 'closeSlot' : 'openSlot',
