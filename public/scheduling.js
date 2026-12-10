@@ -16,6 +16,7 @@ function appointmentState() {
     period: appointmentPeriods.some(([value]) => value === period) ? period : '',
     appointment: /^[a-f0-9-]{36}$/.test(appointment) ? appointment : '',
     inbox: inboxReturnURL(query.get('returnTo')),
+    dashboard: query.get('returnTo') === '#overview',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
@@ -55,8 +56,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   }
 
   async function view(selected) {
-    const { appointment, inbox, reply, period, page: appointmentPage } = patient() ? appointmentState()
-      : { appointment: '', inbox: '', reply: '', period: '', page: pages.appointments }
+    const { appointment, inbox, dashboard, reply, period, page: appointmentPage } = patient() ? appointmentState()
+      : { appointment: '', inbox: '', dashboard: false, reply: '', period: '', page: pages.appointments }
     const appointmentQuery = new URLSearchParams(appointment ? { appointment } : { page: appointmentPage, reply, period })
     const read = (kind, path, allowed = true) => allowed && selected === kind
       ? request(path + '?page=' + pages[kind]) : null
@@ -101,6 +102,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         `<h2 id="selected-appointment-title" tabindex="-1">${t('appointmentDetails')}</h2>
         <div class="schedule-actions">
           ${inbox ? `<a class="button secondary" href="${escape(inbox)}" data-return-inbox>${t('backToInbox')}</a>` : ''}
+          ${dashboard ? `<a class="button secondary" href="#overview?section=next-appointment" data-return-dashboard>${t('backToDashboard')}</a>` : ''}
           <a class="button secondary" href="#appointments">${t('allAppointments')}</a>
         </div>`, 1, 'appointmentUnavailable')
         : appointments ? section(appointmentPeriods.find(([value]) => period && period === value)?.[1] ?? 'appointmentHistory',

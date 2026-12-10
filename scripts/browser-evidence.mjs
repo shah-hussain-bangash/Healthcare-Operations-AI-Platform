@@ -437,6 +437,14 @@ async function journey(lang, width, height) {
     await go('overview', nextBooking)
     await visible(nextBooking)
     await visible(`.next-appointment [data-appointment-calendar="${newAppointment}"]`)
+    await click('.next-appointment [data-dashboard-appointment]')
+    await visible('#selected-appointment-title')
+    assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')"), newAppointment)
+    await visible(`${bookingLayout} [data-appointment-calendar="${newAppointment}"]`)
+    assert.equal(await page(`Boolean(${query(bookingMessage)})`), false)
+    await click('[data-return-dashboard]')
+    await wait("document.activeElement.id === 'next-appointment-title'")
+    await visible(nextBooking)
   }
   await signOut()
 

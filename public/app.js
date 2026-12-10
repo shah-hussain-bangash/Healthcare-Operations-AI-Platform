@@ -971,6 +971,11 @@ async function copyAppointmentBacklogLink(control) {
   }
 }
 
+function dashboardAppointmentLink(appointment) {
+  const query = new URLSearchParams({ appointment: appointment.id, returnTo: '#overview' })
+  return `<a class="button primary" href="#appointments?${escape(query)}" data-dashboard-appointment>${t('viewAppointmentDetails')}</a>`
+}
+
 function patientNextStep(actions, appointment) {
   const needsInfo = actions?.needsInfo
   const bookable = actions?.bookable
@@ -984,7 +989,7 @@ function patientNextStep(actions, appointment) {
   } else if (appointment) {
     heading = t('nextStepAppointment')
     description = t(appointment.service)
-    action = `<a class="button primary" href="#appointments">${t('viewAppointmentDetails')}</a>`
+    action = dashboardAppointmentLink(appointment)
   } else if (bookable) {
     heading = t('nextStepBook')
     description = t(bookable.service)
@@ -1020,13 +1025,14 @@ function appointmentUnread(row) {
 
 function nextAppointmentCard(next, schedule, inbox) {
   return `<section class="card next-appointment">
-    <div class="card-head"><h2>${t('nextAppointment')}</h2></div>
+    <div class="card-head"><h2 id="next-appointment-title" tabindex="-1">${t('nextAppointment')}</h2></div>
     <div class="next-appointment-body">
       ${next ? `<div class="appointment-date"><span aria-hidden="true">▣</span>
         <div><h3>${t(next.service)}</h3><time datetime="${escape(next.starts)}">${date(next.starts)}</time>${appointmentZone()}</div></div>`
         : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
       ${inboxUI.nextReminder(next, inbox)}
       <div class="schedule-actions">
+        ${next ? dashboardAppointmentLink(next) : ''}
         <a class="button secondary" href="#appointments">${t('appointments')}</a>
         ${next ? appointmentCalendarLink(next) : ''}
         ${next ? button('appointmentMessages', 'secondary', `data-referral-messages="${escape(next.referral)}" data-appointment="${escape(next.id)}"`) : ''}
@@ -2057,8 +2063,10 @@ async function render() {
     const content = await views[route]()
     if (frame !== renderId) return
     view.innerHTML = content
-    if (route === 'overview' && new URLSearchParams(location.hash.split('?')[1]).get('section') === 'appointment-backlog') {
-      view.querySelector('#appointment-service-title')?.focus()
+    if (route === 'overview') {
+      const section = new URLSearchParams(location.hash.split('?')[1]).get('section')
+      if (section === 'appointment-backlog') view.querySelector('#appointment-service-title')?.focus()
+      if (section === 'next-appointment') view.querySelector('#next-appointment-title')?.focus()
     }
     if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()
   } catch (error) {
