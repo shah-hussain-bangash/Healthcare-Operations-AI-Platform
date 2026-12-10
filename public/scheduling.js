@@ -5,19 +5,27 @@ const appointmentPeriods = [['', 'allAppointments'], ['upcoming', 'upcomingAppoi
 const periodEmpty = { upcoming: 'noUpcomingAppointments', history: 'noAppointmentHistory' }
 const appointmentEmpty = { waiting: 'noAppointmentsAwaitingReply', unread: 'noAppointmentsWithUnreadReplies' }
 
-function appointmentState() {
-  const query = new URLSearchParams(location.hash.split('?')[1])
+function appointmentListState(query) {
   const reply = query.get('reply')
   const period = query.get('period')
-  const appointment = query.get('appointment') ?? ''
   const page = Number(query.get('page') ?? 1)
   return {
     reply: appointmentFilters.some(([value]) => value === reply) ? reply : '',
     period: appointmentPeriods.some(([value]) => value === period) ? period : '',
-    appointment: /^[a-f0-9-]{36}$/.test(appointment) ? appointment : '',
-    inbox: inboxReturnURL(query.get('returnTo')),
-    dashboard: query.get('returnTo') === '#overview',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
+  }
+}
+
+function appointmentState() {
+  const query = new URLSearchParams(location.hash.split('?')[1])
+  const appointment = query.get('appointment') ?? ''
+  const returnTo = query.get('returnTo')
+  return {
+    ...appointmentListState(query),
+    appointment: /^[a-f0-9-]{36}$/.test(appointment) ? appointment : '',
+    inbox: inboxReturnURL(returnTo),
+    dashboard: returnTo === '#overview',
+    list: appointmentListReturnURL(returnTo)
   }
 }
 
@@ -27,6 +35,13 @@ function appointmentsURL({ reply, period, page = 1 }) {
   if (period) query.set('period', period)
   if (page > 1) query.set('page', page)
   return '#appointments' + (query.size ? '?' + query : '')
+}
+
+function appointmentListReturnURL(hash) {
+  if (hash !== '#appointments' && !hash?.startsWith('#appointments?')) return ''
+  const query = new URLSearchParams(hash.split('?')[1])
+  if (query.has('appointment')) return ''
+  return appointmentsURL(appointmentListState(query))
 }
 
 export function appointmentDetailsURL(appointment, returnTo = '') {
@@ -62,8 +77,9 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   }
 
   async function view(selected) {
-    const { appointment, inbox, dashboard, reply, period, page: appointmentPage } = patient() ? appointmentState()
-      : { appointment: '', inbox: '', dashboard: false, reply: '', period: '', page: pages.appointments }
+    const { appointment, inbox, dashboard, list, reply, period, page: appointmentPage } = patient() ? appointmentState()
+      : { appointment: '', inbox: '', dashboard: false, list: '', reply: '', period: '', page: pages.appointments }
+    const listURL = appointmentsURL({ reply, period, page: appointmentPage })
     const appointmentQuery = new URLSearchParams(appointment ? { appointment } : { page: appointmentPage, reply, period })
     const read = (kind, path, allowed = true) => allowed && selected === kind
       ? request(path + '?page=' + pages[kind]) : null
@@ -79,7 +95,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     const headings = ['reference', 'service', 'appointmentTime', 'status', ...(editable ? ['action'] : [])]
     const rows = appointments?.rows.map(row => [
       reference(row.referral), t(row.service), patient() && !appointment
-        ? `<a href="${escape(appointmentDetailsURL(row.id))}"><time datetime="${escape(row.starts)}">${date(row.starts)}</time></a>`
+        ? `<a href="${escape(appointmentDetailsURL(row.id, listURL))}" data-appointment-details="${escape(row.id)}"><time datetime="${escape(row.starts)}">${date(row.starts)}</time></a>`
         : date(row.starts),
       status(row.status === 'scheduled' && !upcoming(row) ? 'pastAppointment' : row.status),
       ...(editable ? [`<div class="schedule-actions">
@@ -111,6 +127,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         <div class="schedule-actions">
           ${inbox ? `<a class="button secondary" href="${escape(inbox)}" data-return-inbox>${t('backToInbox')}</a>` : ''}
           ${dashboard ? `<a class="button secondary" href="#overview?section=next-appointment" data-return-dashboard>${t('backToDashboard')}</a>` : ''}
+          ${list && list !== '#appointments' ? `<a class="button secondary" href="${escape(list)}" data-return-appointments>${t('backToFilteredAppointments')}</a>` : ''}
           <a class="button secondary" href="#appointments">${t('allAppointments')}</a>
         </div>`, 1, 'appointmentUnavailable')
         : appointments ? section(appointmentPeriods.find(([value]) => period && period === value)?.[1] ?? 'appointmentHistory',
@@ -120,7 +137,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       ${appointments?.related?.length ? `<section class="card schedule-card">
         <div class="card-head"><h2>${t('rescheduleHistory')}</h2></div>
         <ul class="appointment-history-links">${appointments.related.map(row => `<li>
-          <a href="${escape(appointmentDetailsURL(row.id, dashboard ? '#overview' : inbox))}" data-related-appointment="${row.relation}">
+          <a href="${escape(appointmentDetailsURL(row.id, dashboard ? '#overview' : inbox || list))}" data-related-appointment="${row.relation}">
             ${t(row.relation === 'previous' ? 'previousAppointment' : 'replacementAppointment')}
             · <time datetime="${escape(row.starts)}">${date(row.starts)}</time>
           </a>
@@ -184,7 +201,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
           pages = { appointments: 1, slots: 1, waitlist: 1 }
           const origin = appointmentState()
           const fromDashboard = location.hash.split('?')[0] === '#overview' || origin.dashboard
-          const next = patient() ? appointmentDetailsURL(saved.id, fromDashboard ? '#overview' : origin.inbox) : '#appointments'
+          const returnTo = fromDashboard ? '#overview' : origin.inbox || origin.list || appointmentListReturnURL(location.hash)
+          const next = patient() ? appointmentDetailsURL(saved.id, returnTo) : '#appointments'
           if (location.hash !== next) location.hash = next
           else render()
         })
