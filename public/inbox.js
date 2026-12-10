@@ -4,10 +4,12 @@ const appointmentEvents = new Set([
 const filters = [
   ['all', 'allUpdates'],
   ['unread', 'unreadLabel'],
+  ['schedule', 'schedulingUpdatesFilter'],
   ['appointment', 'appointmentRepliesFilter']
 ]
 const filterEmpty = {
   unread: 'noUnreadUpdates',
+  schedule: 'noSchedulingUpdates',
   appointment: 'noAppointmentReplies',
   'appointment-unread': 'noUnreadAppointmentReplies'
 }
@@ -102,10 +104,11 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     const reminderTime = new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit: 'hour', unitDisplay: 'long' })
     return `<p class="page-intro">${t('inboxIntro')}</p>
       <section class="card inbox-panel"><div class="card-head inbox-header">
-        <div><h2>${t('latestUpdates')}</h2><p class="muted">${unreadText(data.unread)}</p></div>
+        <div><h2>${t(filter === 'schedule' ? 'schedulingUpdatesFilter' : 'latestUpdates')}</h2>
+          <p class="muted">${unreadText(filter === 'schedule' ? data.unreadSchedulingUpdates : data.unread)}</p></div>
         ${bookingFilter ? `<button type="button" class="button secondary" data-inbox-action="read-appointment-replies"
           data-through="${escape(data.appointmentRepliesThrough ?? '')}" ${data.unreadAppointmentReplies ? '' : 'disabled'}>${t('markAppointmentRepliesRead')}</button>`
-          : `<button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t('markAllRead')}</button>`}
+          : filter === 'schedule' ? '' : `<button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t('markAllRead')}</button>`}
       </div>
       <div class="inbox-toolbar">
         <div class="inbox-filters" role="group" aria-label="${t('inboxFilter')}">

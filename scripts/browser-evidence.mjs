@@ -348,11 +348,20 @@ async function journey(lang, width, height) {
     assert.equal(await page(`Boolean(${query(reminder)})`), false)
     await go('inbox', reminder)
     assert.equal(await page(`${query(reminder)}.dataset.read`), '1')
+    await click('[data-inbox-action=filter][data-value=schedule]')
+    await visible('#view[aria-busy=false] [data-value=schedule][aria-pressed=true]')
+    assert.deepEqual(await page("Array.from(document.querySelectorAll('.inbox-list [data-kind]'), item => item.dataset.kind)"),
+      ['appointment_reminder', 'appointment_booked'])
     const confirmation = `[data-inbox-action=open][data-kind=appointment_booked][data-appointment="${appointmentId}"]`
     await visible(confirmation)
     await click(confirmation)
     await visible('#selected-appointment-title')
     assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')"), appointmentId)
+    await click('[data-return-inbox]')
+    await visible('#view[aria-busy=false] [data-value=schedule][aria-pressed=true]')
+    assert.equal(await page('location.hash'), '#inbox?filter=schedule')
+    await click(confirmation)
+    await visible('#selected-appointment-title')
     await click('.schedule-card .card-head a[href="#appointments"]')
     await visible('[data-appointment-period=all][aria-current=page]')
   }

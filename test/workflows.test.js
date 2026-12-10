@@ -1757,6 +1757,10 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   assert.equal(state.rows[0].kind, 'appointment_reminder')
   assert.equal(state.rows[0].starts, start)
   assert.equal(state.rows[0].reminderAppointment, appointment)
+  const scheduling = await get(patient, '?filter=schedule')
+  assert.deepEqual(scheduling.rows.map(row => row.kind), ['appointment_reminder', 'appointment_booked', 'appointment_booked'])
+  assert.equal(scheduling.unreadSchedulingUpdates, 2)
+  assert.deepEqual((await get(outside, '?filter=schedule')).rows, [])
   assert.deepEqual(state.rows.find(row => row.kind === 'appointment_booked').appointmentChange, { id: appointment, starts: start })
   const appointmentDetails = '/api/appointments?appointment=' + appointment
   assert.deepEqual((await call(appointmentDetails, patient)).json.rows.map(row => [row.id, row.starts]), [[appointment, start]])
@@ -1792,7 +1796,10 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
   await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
   assert.equal((await call('/api/appointments?appointment=' + revised, patient)).json.rows[0].status, 'cancelled')
-  const updates = (await get()).rows
+  const filtered = await get(patient, '?filter=schedule')
+  const updates = filtered.rows
+  assert.deepEqual([...new Set(updates.map(row => row.kind))].sort(), ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled'])
+  assert.equal(filtered.unreadSchedulingUpdates, 3)
   assert.equal(updates.some(row => row.kind === 'appointment_reminder'), false)
   assert.deepEqual(updates.find(row => row.kind === 'appointment_booked').appointmentChange, { id: appointment, starts: start })
   assert.deepEqual(updates.find(row => row.kind === 'appointment_rescheduled').appointmentChange, { id: revised, starts: revisedStart })

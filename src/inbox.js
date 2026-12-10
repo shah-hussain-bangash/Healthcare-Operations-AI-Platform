@@ -4,6 +4,8 @@ import { allow, findReferral, HttpError, latestMessageJoin, referralId } from '.
 const day = 86400000
 const defaultReminderHours = 48
 const reminderWindows = [2, 24, defaultReminderHours]
+const scheduleEvents = "'appointment_booked','appointment_rescheduled','appointment_cancelled'"
+const isSchedulingUpdate = `kind IN (${scheduleEvents},'appointment_reminder')`
 const activity = `
   WITH current_patient(facility,patient,since,now,soon,reminders) AS (VALUES(?,?,?,?,?,?)),
   patient_referrals AS (
@@ -13,8 +15,7 @@ const activity = `
     SELECT 'audit:' || a.id AS id, r.id AS referral,r.service,a.action AS kind,a.occurred AS created,NULL AS starts,a.id AS auditId
     FROM patient_referrals r JOIN audit a ON a.referral=r.id AND a.facility=r.facility
     WHERE a.occurred>=r.since AND (
-      a.action IN ('information_requested','referral_approved','fhir_dispatch_delivered',
-        'appointment_booked','appointment_rescheduled','appointment_cancelled')
+      a.action IN ('information_requested','referral_approved','fhir_dispatch_delivered',${scheduleEvents})
       OR (a.action='referral_message_sent' AND a.actor<>r.patient)
     )
     UNION ALL
@@ -56,18 +57,21 @@ export function inbox(db, user, query) {
   allow(user, 'patient')
   const page = Number(query.get('page') ?? 1)
   const filter = query.get('filter') || 'all'
-  if (!['all', 'unread', 'appointment', 'appointment-unread'].includes(filter) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
+  if (!['all', 'unread', 'schedule', 'appointment', 'appointment-unread'].includes(filter) ||
+      !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
   const settings = preferences(db, user)
   const scope = activityScope(user, settings, Date.now())
   const counts = db.prepare(activity + `SELECT COUNT(*) AS unread,
+      COUNT(CASE WHEN ${isSchedulingUpdate} THEN 1 END) AS unreadSchedulingUpdates,
       COUNT(CASE WHEN ${hasBookingReply} THEN 1 END) AS unreadAppointmentReplies,
       MAX(CASE WHEN ${hasBookingReply} THEN auditId END) AS appointmentRepliesThrough
     FROM inbox ${bookingReplyJoins} WHERE hasRead=0`).get(...scope)
   const bookingFilter = filter === 'appointment' || filter === 'appointment-unread'
   const conditions = []
   if (bookingFilter) conditions.push(hasBookingReply)
+  if (filter === 'schedule') conditions.push(isSchedulingUpdate)
   if (filter === 'unread' || filter === 'appointment-unread') conditions.push('hasRead=0')
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
   const rows = db.prepare(activity + `SELECT inbox.id,inbox.referral,inbox.service,kind,inbox.created,inbox.starts,hasRead,
