@@ -29,6 +29,12 @@ function appointmentsURL({ reply, period, page = 1 }) {
   return '#appointments' + (query.size ? '?' + query : '')
 }
 
+export function appointmentDetailsURL(appointment, returnTo = '') {
+  const query = new URLSearchParams({ appointment })
+  if (returnTo) query.set('returnTo', returnTo)
+  return '#appointments?' + query
+}
+
 export function scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, appointmentCalendarLink,
   number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
   let pages = { appointments: 1, slots: 1, waitlist: 1 }
@@ -130,11 +136,13 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       event.preventDefault()
       const current = event.currentTarget
       const values = Object.fromEntries(new FormData(current))
+      const submittedFrame = frame()
       commit(current, async () => {
-        await submit(values)
+        const result = await submit(values)
+        if (submittedFrame !== frame() || !current.isConnected || !dialog.open) return
         dialog.close()
         notify(t('scheduleSaved'))
-        if (onSuccess) onSuccess()
+        if (onSuccess) onSuccess(result)
         else render()
       })
     })
@@ -161,9 +169,12 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         ${patient() && !previous ? `<p class="muted">${t('waitlistExplained')}</p>
           ${action('joinWaitlist', { 'schedule-action': 'join', referral })}` : ''}`)
       form(dialog, ({ slot }) => request('/api/appointments', { action: previous ? 'reschedule' : 'book', id, slot, referral, previous }),
-        () => {
+        saved => {
           pages = { appointments: 1, slots: 1, waitlist: 1 }
-          if (location.hash !== '#appointments') location.hash = 'appointments'
+          const origin = appointmentState()
+          const fromDashboard = location.hash.split('?')[0] === '#overview' || origin.dashboard
+          const next = patient() ? appointmentDetailsURL(saved.id, fromDashboard ? '#overview' : origin.inbox) : '#appointments'
+          if (location.hash !== next) location.hash = next
           else render()
         })
       for (const control of dialog.querySelectorAll('[data-slot-step]')) {

@@ -308,7 +308,10 @@ async function journey(lang, width, height) {
   const slot = await page("document.querySelector('#dialog select[name=slot]').options[1].value")
   await fill('#dialog select[name=slot]', slot)
   await submit('#dialog .schedule-form')
-  await wait("location.hash === '#appointments' && document.querySelector('.schedule-records')")
+  await visible('#selected-appointment-title')
+  const bookedId = await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')")
+  assert.ok(bookedId)
+  assert.equal(await page('document.activeElement.id'), 'selected-appointment-title')
   assert.ok((await page("document.querySelector('#view').textContent")).includes('Asia/Dubai'))
   await checkpoint(label + '-journey-booked', lang === 'ar' && small)
   await scene('04-booking')
@@ -317,6 +320,7 @@ async function journey(lang, width, height) {
   const appointmentQuestion = lang === 'ar' ? 'أين أسجل الوصول للموعد؟' : 'Where should I check in for my appointment?'
   await openDialog(anyBookingMessage, '#message-form [data-message-appointment]')
   const appointmentId = await page("document.querySelector('#message-form [data-message-appointment]').dataset.messageAppointment")
+  assert.equal(appointmentId, bookedId)
   const bookingMessage = `${anyBookingMessage}[data-appointment="${appointmentId}"]`
   const awaitingFirst = `${bookingLayout} [data-appointment-awaiting-reply="${appointmentId}"]`
   assert.equal(await page(`document.querySelector(${quote(awaitingFirst)}).hidden`), true)
@@ -395,8 +399,11 @@ async function journey(lang, width, height) {
   await submit('#dialog .schedule-form')
   const newBookingMessage = `${anyBookingMessage}:not([data-appointment="${appointmentId}"])`
   await visible(newBookingMessage)
+  await visible('#selected-appointment-title')
+  assert.equal(await page(`Boolean(${query(bookingMessage)})`), false)
   await openDialog(newBookingMessage, '#message-form [data-message-appointment]')
   const newAppointment = await page("document.querySelector('#message-form [data-message-appointment]').dataset.messageAppointment")
+  assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')"), newAppointment)
   const newBookingQuestion = lang === 'ar' ? 'هل تغيّر المدخل؟' : 'Did the entrance change for the new booking?'
   await fill('#message-form textarea', newBookingQuestion)
   await submit('#message-form')
@@ -406,7 +413,9 @@ async function journey(lang, width, height) {
   await visible(awaitingNew)
   await visible(`${bookingLayout} [data-appointment-calendar="${newAppointment}"]`)
   assert.equal(await page(`Boolean(${query(calendarLink)})`), false)
+  await click('.schedule-card .card-head a[href="#appointments"]')
   const waitingAppointments = 'a[href="#appointments?reply=waiting"]'
+  await visible(waitingAppointments)
   await click(waitingAppointments)
   await visible(waitingAppointments + '[aria-current="page"]')
   await visible(awaitingFirst)
