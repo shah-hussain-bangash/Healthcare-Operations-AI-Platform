@@ -764,6 +764,17 @@ async function journey(lang, width, height) {
     assert.ok(await page(`document.activeElement === ${query(windowSelect)}`))
     await go('inbox', windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '24')
+    const reminderSettings = '.dashboard-reminder-settings'
+    await go('overview', reminderSettings + ' summary')
+    await click(reminderSettings + ' summary')
+    await visible(windowSelect)
+    assert.equal(await page(`${query(windowSelect)}.value`), '24')
+    await fill(windowSelect, '48')
+    await submit(form)
+    await wait(`${query(reminderSettings)}?.open && document.activeElement === ${query(windowSelect)} && ${query(windowSelect)}.value === '48'`)
+    assert.equal(await page('location.hash'), '#overview')
+    await go('inbox', windowSelect)
+    assert.equal(await page(`${query(windowSelect)}.value`), '48')
   }
   await go('appointments', bookingMessage)
   assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)
