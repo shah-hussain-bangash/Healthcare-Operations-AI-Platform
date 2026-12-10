@@ -769,12 +769,22 @@ async function journey(lang, width, height) {
     await click(reminderSettings + ' summary')
     await visible(windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '24')
+    const reminderStatus = form + ' [name=appointmentReminders]'
+    assert.equal(await page(`${query(reminderStatus)}.checked`), true)
+    await click(reminderStatus)
     await fill(windowSelect, '48')
     await submit(form)
-    await wait(`${query(reminderSettings)}?.open && document.activeElement === ${query(windowSelect)} && ${query(windowSelect)}.value === '48'`)
+    await wait(`${query(reminderSettings)}?.open && document.activeElement === ${query(reminderStatus)} && !${query(reminderStatus)}.checked`)
     assert.equal(await page('location.hash'), '#overview')
     await go('inbox', windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '48')
+    const inboxReminderStatus = '[data-inbox-action=settings]'
+    await visible(inboxReminderStatus + '[aria-pressed=false]')
+    await click(inboxReminderStatus)
+    await visible(inboxReminderStatus + '[aria-pressed=true]')
+    await go('overview', reminderSettings + ' summary')
+    await click(reminderSettings + ' summary')
+    assert.equal(await page(`${query(reminderStatus)}.checked`), true)
   }
   await go('appointments', bookingMessage)
   assert.equal(await page(`Boolean(document.querySelector(${quote(bookingBadge)}))`), false)

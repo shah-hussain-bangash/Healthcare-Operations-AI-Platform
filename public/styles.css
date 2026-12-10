@@ -477,6 +477,7 @@ details .stack { margin-top: .65rem; }
 .filters.inbox-reminder-window { display: flex; flex-wrap: wrap; padding-block-start: 0; }
 .dashboard-reminder-settings { margin: 0 1.15rem .8rem; }
 .dashboard-reminder-settings .inbox-reminder-window { padding: .8rem 0 0; }
+.reminder-status { display: flex; align-items: center; align-self: center; gap: .5rem; }
 .inbox-toolbar :is([aria-pressed="true"], [aria-current="page"]) { color: #104c44; background: #e7f5ee; border-color: #82a99d; }
 .inbox-list { margin: 0; padding: 0; list-style: none; }
 .inbox-row { border-block-start: 1px solid var(--line); padding: .82rem 1.15rem; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: .8rem; align-items: start; }

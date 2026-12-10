@@ -81,14 +81,18 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     }).join('')}</ul>`
   }
 
-  function reminderWindow(data) {
+  function reminderWindow(data, includeStatus = false) {
     const reminderTime = new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit: 'hour', unitDisplay: 'long' })
     return `<form id="inbox-reminder-window" class="filters inbox-reminder-window">
+      ${includeStatus ? `<label class="reminder-status">
+        <input type="checkbox" name="appointmentReminders"${data.appointmentReminders ? ' checked' : ''}>
+        ${t('showAppointmentReminders')}
+      </label>` : ''}
       <label>${t('appointmentReminderWindow')}<select name="appointmentReminderHours">
         ${data.appointmentReminderWindows.map(hours => `<option value="${hours}"${hours === data.appointmentReminderHours ? ' selected' : ''}>
           ${reminderTime.format(hours)}</option>`).join('')}
       </select></label>
-      <button type="submit" class="button secondary">${t('saveReminderWindow')}</button>
+      <button type="submit" class="button secondary">${t(includeStatus ? 'saveReminderSettings' : 'saveReminderWindow')}</button>
     </form>`
   }
 
@@ -110,7 +114,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       </div>
       ${data ? `<details class="dashboard-reminder-settings">
         <summary>${t('appointmentReminders')}</summary>
-        ${reminderWindow(data)}
+        ${reminderWindow(data, true)}
       </details>${rows(data.rows.slice(0, 3), { compact: true })}` : ''}
     </section>`
   }
@@ -218,18 +222,21 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
   async function saveReminderWindow(form) {
     const hash = location.hash
     const { filter, page } = inboxState(hash)
-    const settings = form.closest('details')
+    const status = form.elements.appointmentReminders
     const hours = Number(form.elements.appointmentReminderHours.value)
-    await request('/api/inbox', { action: 'preferences', appointmentReminderHours: hours })
+    const preferences = { action: 'preferences', appointmentReminderHours: hours }
+    if (status) preferences.appointmentReminders = status.checked
+    await request('/api/inbox', preferences)
     if (location.hash !== hash || !form.isConnected) return
-    const nextHash = !settings && page > 1 ? inboxURL(filter) : hash
+    const nextHash = !status && page > 1 ? inboxURL(filter) : hash
     if (nextHash !== hash) history.replaceState(null, '', nextHash)
     await render()
     if (location.hash !== nextHash) return
-    const select = document.querySelector('#inbox-reminder-window select')
-    if (select?.closest('details')) select.closest('details').open = true
-    select?.focus()
-    notify(t('reminderWindowSaved'))
+    const saved = document.querySelector('#inbox-reminder-window')
+    const settings = saved?.closest('details')
+    if (settings) settings.open = true
+    saved?.querySelector(status ? 'input[name=appointmentReminders]' : 'select')?.focus()
+    notify(t(status ? 'reminderSettingsSaved' : 'reminderWindowSaved'))
   }
 
   return { view, summary, handle, saveReminderWindow }
