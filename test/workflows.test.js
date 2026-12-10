@@ -1814,7 +1814,9 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   await call(revisedDetails, { ...outside, expected: 404 })
   await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
   await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
-  assert.equal((await call(revisedDetails, patient)).json.rows[0].status, 'cancelled')
+  const cancelled = (await call(revisedDetails, patient)).json.rows[0]
+  assert.equal(cancelled.status, 'cancelled')
+  assert.equal(cancelled.canRebook, 1)
   const filtered = await get(patient, '?filter=schedule')
   const updates = filtered.rows
   assert.deepEqual([...new Set(updates.map(row => row.kind))].sort(), ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled'])
@@ -1827,6 +1829,8 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   assert.deepEqual(updates.filter(row => row.kind === 'appointment_cancelled').map(row => row.appointmentChange),
     [{ id: revised, starts: revisedStart }])
   assert.equal((await get(outside)).rows.some(row => row.referral === id), false)
+  await call('/api/appointments', { ...patient, data: { action: 'book', id: randomUUID(), referral: id, slot } })
+  assert.equal((await call(revisedDetails, patient)).json.rows[0].canRebook, 0)
 })
 
 test('legacy audit rows remain readable after the service directory migration', () => {

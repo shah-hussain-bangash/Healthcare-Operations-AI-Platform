@@ -1052,6 +1052,22 @@ async function journey(lang, width, height) {
     await visible('.activity-list')
     await checkpoint(label + '-exchange-extra-large')
   }
+  if (lang === 'en' && !small) {
+    await signOut()
+    await signIn('patient')
+    const cancel = `${bookingLayout} [data-schedule-action=cancel][data-appointment="${newAppointment}"]`
+    await go('appointments?period=upcoming', cancel)
+    await openDialog(cancel, '#dialog .schedule-form')
+    await submit('#dialog .schedule-form')
+    await visible(`${bookingLayout} .badge.cancelled`)
+    assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')"), newAppointment)
+    assert.equal(await page(`Boolean(${query(cancel)})`), false)
+    assert.equal(await page(`Boolean(${query(bookingLayout + ' [data-appointment-calendar]')})`), false)
+    await visible('[data-return-appointments][href="#appointments?period=upcoming"]')
+    await openDialog(`${bookingLayout} [data-schedule-action=book]`, '.schedule-form select[name=slot]')
+    await close()
+    await signOut()
+  }
 }
 
 async function replyQueuePagination() {

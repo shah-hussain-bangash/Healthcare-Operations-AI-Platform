@@ -101,6 +101,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       ...(editable ? [`<div class="schedule-actions">
         ${upcoming(row) ? action('reschedule', { 'schedule-action': 'reschedule', referral: row.referral, previous: row.id }) +
           action('cancelAppointment', { 'schedule-action': 'cancel', referral: row.referral, appointment: row.id }) : ''}
+        ${row.canRebook ? action('bookAnotherAppointment', { 'schedule-action': 'book', referral: row.referral }) : ''}
         ${patient() && upcoming(row) ? appointmentCalendarLink(row) : ''}
         ${patient() ? action('appointmentMessages', { 'referral-messages': row.referral, appointment: row.id }) + appointmentReplyStatus(row) + appointmentUnread(row)
           : upcoming(row) ? '' : '—'}
@@ -176,6 +177,15 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     })
   }
 
+  function showSavedAppointment(saved) {
+    const origin = appointmentState()
+    const fromDashboard = location.hash.split('?')[0] === '#overview' || origin.dashboard
+    const returnTo = fromDashboard ? '#overview' : origin.inbox || origin.list || appointmentListReturnURL(location.hash)
+    const next = patient() ? appointmentDetailsURL(saved.id, returnTo) : '#appointments'
+    if (location.hash !== next) location.hash = next
+    else render()
+  }
+
   async function booking(referral, previous, page = 1, id = crypto.randomUUID()) {
     const current = frame()
     const title = previous ? 'reschedule' : 'bookAppointment'
@@ -199,12 +209,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       form(dialog, ({ slot }) => request('/api/appointments', { action: previous ? 'reschedule' : 'book', id, slot, referral, previous }),
         saved => {
           pages = { appointments: 1, slots: 1, waitlist: 1 }
-          const origin = appointmentState()
-          const fromDashboard = location.hash.split('?')[0] === '#overview' || origin.dashboard
-          const returnTo = fromDashboard ? '#overview' : origin.inbox || origin.list || appointmentListReturnURL(location.hash)
-          const next = patient() ? appointmentDetailsURL(saved.id, returnTo) : '#appointments'
-          if (location.hash !== next) location.hash = next
-          else render()
+          showSavedAppointment(saved)
         })
       for (const control of dialog.querySelectorAll('[data-slot-step]')) {
         control.addEventListener('click', () => {
@@ -219,10 +224,10 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     }
   }
 
-  function confirmation(title, message, submit) {
+  function confirmation(title, message, submit, onSuccess) {
     const dialog = modal(title, `<form class="stack schedule-form"><p>${t(message)}</p>
       <button class="button primary" type="submit">${t(title)}</button></form>`)
-    form(dialog, submit)
+    form(dialog, submit, onSuccess)
   }
 
   function createSlot() {
@@ -258,7 +263,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         return createSlot()
       case 'cancel':
         return confirmation('cancelAppointment', 'cancelAppointmentConfirm',
-          () => request('/api/appointments', { action: 'cancel', referral, id: appointment }))
+          () => request('/api/appointments', { action: 'cancel', referral, id: appointment }),
+          patient() ? showSavedAppointment : undefined)
       case 'join':
       case 'leave':
         return confirmation(scheduleAction === 'join' ? 'joinWaitlist' : 'leaveWaitlist',

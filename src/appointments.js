@@ -58,6 +58,8 @@ export function listAppointments(db, user, query) {
   const upcoming = "a.status='scheduled' AND s.starts>?"
   const rows = db.prepare(unread.sql + `SELECT a.id,a.referral,a.status,s.starts,s.service
     ${patient ? `,${pending} AS awaitingReply,u.unreadReplies,u.unreadThrough` : ''}
+    ${appointment ? `,(a.status='cancelled' AND r.status='approved' AND NOT EXISTS
+      (SELECT 1 FROM appointments active WHERE active.referral=r.id AND active.status='scheduled')) AS canRebook` : ''}
     FROM appointments a JOIN appointment_slots s ON s.id=a.slot JOIN referrals r ON r.id=a.referral
     ${patient ? 'LEFT JOIN appointment_unread u ON u.appointment=a.id' : ''}
     WHERE s.facility=? ${patient ? 'AND r.patient=?' : ''}
