@@ -1084,8 +1084,27 @@ async function journey(lang, width, height) {
     await page(`${query(waitlistBook)}.dataset.preferredStart = ${quote(shownTime)}`)
     await openDialog(waitlistBook, '.schedule-form select[name=slot]')
     assert.equal(await page(`${query(timeSelector)}.value`), offeredSlot)
+    const staffHeaders = { Origin: origin, 'Content-Type': 'application/json' }
+    const staffSession = await fetch(origin + '/auth/demo', {
+      method: 'POST', headers: staffHeaders, body: JSON.stringify({ role: 'coordinator', facility: 'meridian' })
+    })
+    assert.equal(staffSession.status, 200)
+    staffHeaders.Cookie = staffSession.headers.get('set-cookie').split(';')[0]
+    const changeOfferedSlot = async action => {
+      const response = await fetch(origin + '/api/appointment-slots', {
+        method: 'POST', headers: staffHeaders, body: JSON.stringify({ id: offeredSlot, action })
+      })
+      assert.equal(response.status, 200)
+    }
+    await changeOfferedSlot('close')
+    await submit('#dialog .schedule-form')
+    await visible('#dialog[open] [data-schedule-refreshed]')
+    assert.equal(await page(`${query(timeSelector)}.value`), '')
+    assert.equal(await page(`Array.from(${query(timeSelector)}.options).some(option => option.value === ${quote(offeredSlot)})`), false)
+    await fill(timeSelector, newSlot)
     await submit('#dialog .schedule-form')
     await visible(`${bookingLayout} [data-appointment-calendar]`)
+    await changeOfferedSlot('reopen')
     await go('overview', '.next-appointment [data-dashboard-appointment]')
     assert.equal(await page(`Boolean(${query(waitlistOpening)})`), false)
     await signOut()

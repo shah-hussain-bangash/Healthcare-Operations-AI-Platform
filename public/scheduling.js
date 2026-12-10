@@ -160,15 +160,24 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       ]), ['reference', 'service', 'waitlistJoined', 'firstMatchingSlot', 'status', 'action'], 'waitlist', waitlist.hasNext) : ''}`
   }
 
-  function form(dialog, submit, onSuccess) {
+  function form(dialog, submit, onSuccess, onError) {
     dialog.querySelector('.schedule-form')?.addEventListener('submit', event => {
       event.preventDefault()
       const current = event.currentTarget
       const values = Object.fromEntries(new FormData(current))
       const submittedFrame = frame()
+      const isActive = () => submittedFrame === frame() && current.isConnected && dialog.open
       commit(current, async () => {
-        const result = await submit(values)
-        if (submittedFrame !== frame() || !current.isConnected || !dialog.open) return
+        let result
+        try {
+          result = await submit(values)
+        } catch (error) {
+          const recovery = isActive() && onError?.(error)
+          if (!recovery) throw error
+          await recovery.catch(loadError => notify(t(loadError.message), true))
+          return
+        }
+        if (!isActive()) return
         dialog.close()
         notify(t('scheduleSaved'))
         if (onSuccess) onSuccess(result)
@@ -186,7 +195,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     else render()
   }
 
-  async function booking(referral, previous, { page = 1, id = crypto.randomUUID(), preferredStart } = {}) {
+  async function booking(referral, previous, { page = 1, id = crypto.randomUUID(), preferredStart, refreshed = false } = {}) {
     const current = frame()
     const title = previous ? 'reschedule' : 'bookAppointment'
     const dialog = modal(title, `<p role="status">${t('loading')}</p>`)
@@ -197,6 +206,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       const preferredSlot = slots.rows.find(row => row.starts === preferredStart)
       modal(title, `
         ${appointmentZone()}
+        ${refreshed ? `<p role="alert" data-schedule-refreshed>${t('bookingOptionsRefreshed')}</p>` : ''}
         ${preferredStart && !preferredSlot && slots.rows.length
           ? `<p class="muted" data-waitlist-alternatives>${t('waitlistChooseAnotherTime')}</p>` : ''}
         ${slots.rows.length ? `<form class="stack schedule-form">
@@ -214,7 +224,9 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         saved => {
           pages = { appointments: 1, slots: 1, waitlist: 1 }
           showSavedAppointment(saved)
-        })
+        },
+        error => ['slot_unavailable', 'appointment_overlap'].includes(error.message)
+          ? booking(referral, previous, { id, refreshed: true }) : undefined)
       for (const control of dialog.querySelectorAll('[data-slot-step]')) {
         control.addEventListener('click', () => {
           booking(referral, previous, { page: page + Number(control.dataset.slotStep), id })
