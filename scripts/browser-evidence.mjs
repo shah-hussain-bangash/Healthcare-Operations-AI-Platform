@@ -1057,7 +1057,7 @@ async function journey(lang, width, height) {
     await signIn('patient')
     const cancel = `${bookingLayout} [data-schedule-action=cancel][data-appointment="${newAppointment}"]`
     await go('appointments?period=upcoming', cancel)
-    await openDialog(cancel, '#dialog .schedule-form')
+    await openDialog(cancel, '.schedule-form')
     await submit('#dialog .schedule-form')
     await visible(`${bookingLayout} .badge.cancelled`)
     assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')"), newAppointment)
