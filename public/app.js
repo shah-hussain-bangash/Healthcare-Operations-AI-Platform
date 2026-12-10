@@ -700,7 +700,7 @@ async function overviewView() {
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
     ${isPatient ? patientNextStep(data.referralActions, next) : ''}
-    ${isPatient ? patientWaitlistOpening(data.referralActions?.waitlistReady) : ''}
+    ${isPatient ? patientWaitlistSummary(data.referralActions) : ''}
     ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData, extra)}${updates}</div>
       <div id="patient-conversations">${recentConversations(data.recentConversations)}</div>` : ''}
     <div class="metrics${operationsStaff() ? ' staff-metrics' : ''}">
@@ -976,9 +976,16 @@ function dashboardAppointmentLink(appointment) {
   return `<a class="button primary" href="${escape(appointmentDetailsURL(appointment.id, '#overview'))}" data-dashboard-appointment>${t('viewAppointmentDetails')}</a>`
 }
 
-function patientWaitlistOpening(opening) {
+function patientWaitlistSummary(actions) {
+  const opening = actions?.waitlistReady
+  if (actions?.waitlistWaiting) {
+    return `<section class="card patient-waitlist-summary" data-patient-waitlist-waiting><div class="card-head">
+      <div><h2>${t('waitlistAwaitingOpening')}</h2><p class="muted">${t('waitlistAwaitingOpeningDetail')}</p></div>
+      <a class="button secondary" href="#waitlist">${t('appointmentWaitlist')}</a>
+    </div></section>`
+  }
   if (!opening) return ''
-  return `<section class="card" data-patient-waitlist-opening><div class="card-head">
+  return `<section class="card patient-waitlist-summary" data-patient-waitlist-opening><div class="card-head">
     <div><h2>${t('waitlistOpening')}</h2>
       <p>${t(opening.service)} · <time datetime="${escape(opening.nextStart)}">${date(opening.nextStart)}</time></p>
       ${appointmentZone()}

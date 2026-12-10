@@ -1068,6 +1068,27 @@ async function journey(lang, width, height) {
     await openDialog('#dialog [data-schedule-action=join]', '.schedule-form button[type=submit]')
     await submit('#dialog .schedule-form')
     await wait("!document.querySelector('#dialog').open && document.querySelector('#view[aria-busy=false]')")
+    const staffHeaders = { Origin: origin, 'Content-Type': 'application/json' }
+    const staffSession = await fetch(origin + '/auth/demo', {
+      method: 'POST', headers: staffHeaders, body: JSON.stringify({ role: 'coordinator', facility: 'meridian' })
+    })
+    assert.equal(staffSession.status, 200)
+    staffHeaders.Cookie = staffSession.headers.get('set-cookie').split(';')[0]
+    const changeSlot = async (id, action) => {
+      const response = await fetch(origin + '/api/appointment-slots', {
+        method: 'POST', headers: staffHeaders, body: JSON.stringify({ id, action })
+      })
+      assert.equal(response.status, 200)
+    }
+    const openSlots = await page(`fetch('/api/appointment-slots?referral=' + ${quote(referral)})
+      .then(response => response.json()).then(data => data.rows)`)
+    assert.ok(openSlots.length > 0)
+    for (const slot of openSlots) await changeSlot(slot.id, 'close')
+    const waitingLink = '[data-patient-waitlist-waiting] a[href="#waitlist"]'
+    await go('overview', waitingLink)
+    await click(waitingLink)
+    await visible(`[data-schedule-action=leave][data-referral="${referral}"]`)
+    for (const slot of openSlots) await changeSlot(slot.id, 'reopen')
     const waitlistOpening = '[data-patient-waitlist-opening]'
     const waitlistBook = `${waitlistOpening} [data-schedule-action=book][data-referral="${referral}"]`
     await go('overview', waitlistBook)
@@ -1084,19 +1105,7 @@ async function journey(lang, width, height) {
     await page(`${query(waitlistBook)}.dataset.preferredStart = ${quote(shownTime)}`)
     await openDialog(waitlistBook, '.schedule-form select[name=slot]')
     assert.equal(await page(`${query(timeSelector)}.value`), offeredSlot)
-    const staffHeaders = { Origin: origin, 'Content-Type': 'application/json' }
-    const staffSession = await fetch(origin + '/auth/demo', {
-      method: 'POST', headers: staffHeaders, body: JSON.stringify({ role: 'coordinator', facility: 'meridian' })
-    })
-    assert.equal(staffSession.status, 200)
-    staffHeaders.Cookie = staffSession.headers.get('set-cookie').split(';')[0]
-    const changeOfferedSlot = async action => {
-      const response = await fetch(origin + '/api/appointment-slots', {
-        method: 'POST', headers: staffHeaders, body: JSON.stringify({ id: offeredSlot, action })
-      })
-      assert.equal(response.status, 200)
-    }
-    await changeOfferedSlot('close')
+    await changeSlot(offeredSlot, 'close')
     await submit('#dialog .schedule-form')
     await visible('#dialog[open] [data-schedule-refreshed]')
     assert.equal(await page(`${query(timeSelector)}.value`), '')
@@ -1104,7 +1113,7 @@ async function journey(lang, width, height) {
     await fill(timeSelector, newSlot)
     await submit('#dialog .schedule-form')
     await visible(`${bookingLayout} [data-appointment-calendar]`)
-    await changeOfferedSlot('reopen')
+    await changeSlot(offeredSlot, 'reopen')
     await go('overview', '.next-appointment [data-dashboard-appointment]')
     assert.equal(await page(`Boolean(${query(waitlistOpening)})`), false)
     await signOut()

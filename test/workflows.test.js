@@ -889,7 +889,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(waitlist, patient, { action: 'join', referral: third })
   const blocked = (await call(waitlist, coordinator)).json.rows.find(row => row.referral === third)
   assert.equal(blocked.nextStart, null)
-  assert.equal((await call('/api/overview', patient)).json.referralActions.waitlistReady, null)
+  const waitingActions = (await call('/api/overview', patient)).json.referralActions
+  assert.equal(waitingActions.waitlistReady, null)
+  assert.equal(waitingActions.waitlistWaiting, true)
   assert.equal(blocked.available, 0)
   assert.ok(!(await call(slots + '?referral=' + third, patient)).json.rows.some(row => row.id === wrongService))
   await post(waitlist, patient, { action: 'leave', referral: third })
@@ -933,8 +935,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await call(waitlist, other)).json.rows.length, 0)
   await post(appointments, coordinator, competing)
   assert.deepEqual((await call('/api/operations', reviewer)).json.scheduling, { upcoming: 1, waiting: 0, matching: 0 })
-  const { bookable, waitlistReady } = (await call('/api/overview', patient)).json.referralActions
+  const { bookable, waitlistReady, waitlistWaiting } = (await call('/api/overview', patient)).json.referralActions
   assert.equal(waitlistReady, null)
+  assert.equal(waitlistWaiting, false)
   assert.ok(bookable)
   assert.notEqual(bookable.id, second)
   assert.ok((await call(slots + '?referral=' + bookable.id, patient)).json.rows.length)
