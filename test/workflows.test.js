@@ -936,6 +936,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(waitlist, patient, { action: 'join', referral: second })
   const waiting = (await call(waitlist, coordinator)).json.rows
   assert.deepEqual((await call(waitlist + '?availability=open', coordinator)).json.rows.map(row => row.referral), [second])
+  assert.deepEqual((await call(waitlist + '?availability=open&service=cardiology', coordinator)).json.rows.map(row => row.referral), [second])
+  assert.deepEqual((await call(waitlist + '?availability=open&service=neurology', coordinator)).json.rows, [])
+  await call(waitlist + '?service=unknown', { ...coordinator, expected: 400 })
   assert.deepEqual((await call(waitlist + '?availability=open', other)).json.rows, [])
   assert.deepEqual((await call(waitlist + '?availability=waiting', patient)).json.rows, [])
   assert.deepEqual((await call('/api/overview', patient)).json.referralActions.waitlistReady,

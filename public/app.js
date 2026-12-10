@@ -2100,6 +2100,10 @@ async function render() {
   if (route === 'complaints') complaints.bind(view)
   if (route === 'incidents') incidents.bind(view)
   if (route === 'qualityMeasures') quality.bind(view)
+  view.querySelector('#waitlist-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    schedule.filterWaitlist(event.currentTarget.elements.service.value)
+  })
   view.querySelector('#inbox-reminder-window')?.addEventListener('submit', event => {
     event.preventDefault()
     const form = event.currentTarget
