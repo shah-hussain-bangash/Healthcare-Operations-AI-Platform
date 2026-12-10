@@ -1091,7 +1091,20 @@ async function journey(lang, width, height) {
     await go('overview', waitingLink)
     await click(waitingLink)
     await visible(`[data-schedule-action=leave][data-referral="${referral}"]`)
+    const waitlistEntry = `${bookingLayout} [data-open-waitlist-entry="${referral}"]`
+    await click(waitlistEntry)
+    await visible('#selected-waitlist-title')
+    assert.equal(await page('location.hash'), '#waitlist?referral=' + referral)
+    assert.equal(await page(`Boolean(${query(bookingLayout + ' [data-schedule-action=book]')})`), false)
+    await click('.schedule-card .card-head a[href="#waitlist"]')
+    await visible(waitlistEntry)
     for (const slot of openSlots) await changeSlot(slot.id, 'reopen')
+    await click(waitlistEntry)
+    await visible('#selected-waitlist-title')
+    const timeSelector = '#dialog select[name=slot]'
+    await openDialog(`${bookingLayout} [data-schedule-action=book][data-referral="${referral}"]`, '.schedule-form select[name=slot]')
+    assert.equal(await page(`${query(timeSelector)}.value`), openSlots[0].id)
+    await close()
     const waitlistOpening = '[data-patient-waitlist-opening]'
     const waitlistBook = `${waitlistOpening} [data-schedule-action=book][data-referral="${referral}"]`
     await go('overview', waitlistBook)
@@ -1100,7 +1113,6 @@ async function journey(lang, width, height) {
     const offeredSlot = await page(`fetch('/api/appointment-slots?referral=' + ${quote(referral)})
       .then(response => response.json()).then(data => data.rows.find(row => row.starts === ${quote(shownTime)})?.id)`)
     assert.ok(offeredSlot)
-    const timeSelector = '#dialog select[name=slot]'
     await page(`${query(waitlistBook)}.dataset.preferredStart = '2099-01-01T08:00:00.000Z'`)
     await openDialog(waitlistBook, '[data-waitlist-alternatives]')
     assert.equal(await page(`${query(timeSelector)}.value`), '')

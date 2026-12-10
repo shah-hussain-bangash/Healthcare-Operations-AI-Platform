@@ -50,6 +50,10 @@ export function appointmentDetailsURL(appointment, returnTo = '') {
   return '#appointments?' + query
 }
 
+function waitlistEntryURL(referral) {
+  return '#waitlist?' + new URLSearchParams({ referral })
+}
+
 export function scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, appointmentCalendarLink,
   number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
   let pages = { appointments: 1, slots: 1, waitlist: 1 }
@@ -154,9 +158,18 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       ]), ['service', 'appointmentTime', 'status', 'action'], 'slots', slots.hasNext,
       action('createSlot', { 'schedule-action': 'create-slot' })) : ''}
       ${waitlist ? section(null, waitlist.rows.map(row => [
-        reference(row.referral), t(row.service), date(row.joined), row.nextStart ? date(row.nextStart) : '—', status(row.available ? 'slotOpen' : 'waiting'),
+        patient() && !waitlistReferral
+          ? `<a href="${escape(waitlistEntryURL(row.referral))}" data-open-waitlist-entry="${escape(row.referral)}"
+            aria-label="${t('viewWaitlistEntry')} #${escape(row.referral.slice(0, 8).toUpperCase())}">${reference(row.referral)}</a>`
+          : reference(row.referral),
+        t(row.service), date(row.joined),
+        row.nextStart ? `<time datetime="${escape(row.nextStart)}">${date(row.nextStart)}</time>` : '—',
+        status(row.available ? 'slotOpen' : 'waiting'),
         `<div class="schedule-actions">
-          ${row.available ? action('bookAppointment', { 'schedule-action': 'book', referral: row.referral }) : ''}
+          ${row.available ? action('bookAppointment', {
+            'schedule-action': 'book', referral: row.referral,
+            ...(patient() ? { 'preferred-start': row.nextStart } : {})
+          }) : ''}
           ${patient() ? action('leaveWaitlist', { 'schedule-action': 'leave', referral: row.referral }) : ''}
         </div>`
       ]), ['reference', 'service', 'waitlistJoined', 'firstMatchingSlot', 'status', 'action'], 'waitlist', waitlist.hasNext,
@@ -292,7 +305,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
           scheduleAction === 'join' ? 'joinWaitlistConfirm' : 'leaveWaitlistConfirm',
           () => request('/api/appointment-waitlist', { action: scheduleAction, referral }), saved => {
             if (scheduleAction === 'join') {
-              const next = '#waitlist?' + new URLSearchParams({ referral: saved.id })
+              const next = waitlistEntryURL(saved.id)
               if (location.hash !== next) {
                 location.hash = next
                 return
