@@ -1760,6 +1760,8 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   const scheduling = await get(patient, '?filter=schedule')
   assert.deepEqual(scheduling.rows.map(row => row.kind), ['appointment_reminder', 'appointment_booked', 'appointment_booked'])
   assert.equal(scheduling.unreadSchedulingUpdates, 2)
+  assert.deepEqual((await get(patient, '?filter=schedule-unread')).rows.map(row => row.kind),
+    ['appointment_reminder', 'appointment_booked'])
   assert.deepEqual((await get(outside, '?filter=schedule')).rows, [])
   assert.deepEqual(state.rows.find(row => row.kind === 'appointment_booked').appointmentChange, { id: appointment, starts: start })
   const appointmentDetails = '/api/appointments?appointment=' + appointment
@@ -1796,6 +1798,7 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   const afterBulkRead = await get(patient, '?filter=schedule')
   assert.equal(afterBulkRead.unreadSchedulingUpdates, 0)
   assert.ok(afterBulkRead.rows.every(row => row.hasRead === 1))
+  assert.deepEqual((await get(patient, '?filter=schedule-unread')).rows, [])
   assert.deepEqual((await get(patient, '?filter=unread')).rows.map(row => row.kind), ['referral_message_sent'])
   const revisedStart = new Date(Date.parse(start) + 3600000).toISOString()
   const revisedSlot = (await call('/api/appointment-slots', {
@@ -1811,6 +1814,8 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   const updates = filtered.rows
   assert.deepEqual([...new Set(updates.map(row => row.kind))].sort(), ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled'])
   assert.equal(filtered.unreadSchedulingUpdates, 2)
+  assert.deepEqual((await get(patient, '?filter=schedule-unread')).rows.map(row => row.kind).sort(),
+    ['appointment_cancelled', 'appointment_rescheduled'])
   assert.equal(updates.some(row => row.kind === 'appointment_reminder'), false)
   assert.deepEqual(updates.find(row => row.kind === 'appointment_booked').appointmentChange, { id: appointment, starts: start })
   assert.deepEqual(updates.find(row => row.kind === 'appointment_rescheduled').appointmentChange, { id: revised, starts: revisedStart })

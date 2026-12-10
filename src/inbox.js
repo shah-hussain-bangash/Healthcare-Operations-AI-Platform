@@ -57,7 +57,7 @@ export function inbox(db, user, query) {
   allow(user, 'patient')
   const page = Number(query.get('page') ?? 1)
   const filter = query.get('filter') || 'all'
-  if (!['all', 'unread', 'schedule', 'appointment', 'appointment-unread'].includes(filter) ||
+  if (!['all', 'unread', 'schedule', 'schedule-unread', 'appointment', 'appointment-unread'].includes(filter) ||
       !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
@@ -71,8 +71,8 @@ export function inbox(db, user, query) {
   const bookingFilter = filter === 'appointment' || filter === 'appointment-unread'
   const conditions = []
   if (bookingFilter) conditions.push(hasBookingReply)
-  if (filter === 'schedule') conditions.push(isSchedulingUpdate)
-  if (filter === 'unread' || filter === 'appointment-unread') conditions.push('hasRead=0')
+  if (filter === 'schedule' || filter === 'schedule-unread') conditions.push(isSchedulingUpdate)
+  if (['unread', 'schedule-unread', 'appointment-unread'].includes(filter)) conditions.push('hasRead=0')
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
   const rows = db.prepare(activity + `SELECT inbox.id,inbox.referral,inbox.service,kind,inbox.created,inbox.starts,hasRead,
       context.appointment,context.message,slot.starts AS appointmentStarts,

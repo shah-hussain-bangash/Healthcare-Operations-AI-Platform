@@ -10,6 +10,7 @@ const filters = [
 const filterEmpty = {
   unread: 'noUnreadUpdates',
   schedule: 'noSchedulingUpdates',
+  'schedule-unread': 'noUnreadSchedulingUpdates',
   appointment: 'noAppointmentReplies',
   'appointment-unread': 'noUnreadAppointmentReplies'
 }
@@ -36,7 +37,7 @@ function inboxState(hash) {
   const filter = query.get('filter')
   const page = Number(query.get('page') ?? 1)
   return {
-    filter: filter === 'appointment-unread' || filters.some(([key]) => key === filter) ? filter : 'all',
+    filter: Object.hasOwn(filterEmpty, filter) ? filter : 'all',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
@@ -100,15 +101,17 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     const data = await request('/api/inbox?' + new URLSearchParams({ page, filter }))
     const unreadBookingsOnly = filter === 'appointment-unread'
     const bookingFilter = filter === 'appointment' || unreadBookingsOnly
-    const category = bookingFilter ? 'appointment' : filter
+    const unreadSchedulingOnly = filter === 'schedule-unread'
+    const schedulingFilter = filter === 'schedule' || unreadSchedulingOnly
+    const category = bookingFilter ? 'appointment' : schedulingFilter ? 'schedule' : filter
     const reminderTime = new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit: 'hour', unitDisplay: 'long' })
     return `<p class="page-intro">${t('inboxIntro')}</p>
       <section class="card inbox-panel"><div class="card-head inbox-header">
-        <div><h2>${t(filter === 'schedule' ? 'schedulingUpdatesFilter' : 'latestUpdates')}</h2>
-          <p class="muted">${unreadText(filter === 'schedule' ? data.unreadSchedulingUpdates : data.unread)}</p></div>
+        <div><h2>${t(schedulingFilter ? 'schedulingUpdatesFilter' : 'latestUpdates')}</h2>
+          <p class="muted">${unreadText(schedulingFilter ? data.unreadSchedulingUpdates : data.unread)}</p></div>
         ${bookingFilter ? `<button type="button" class="button secondary" data-inbox-action="read-appointment-replies"
           data-through="${escape(data.appointmentRepliesThrough ?? '')}" ${data.unreadAppointmentReplies ? '' : 'disabled'}>${t('markAppointmentRepliesRead')}</button>`
-          : filter === 'schedule' ? `<button type="button" class="button secondary" data-inbox-action="read-scheduling-updates"
+          : schedulingFilter ? `<button type="button" class="button secondary" data-inbox-action="read-scheduling-updates"
             ${data.unreadSchedulingUpdates ? '' : 'disabled'}>${t('markSchedulingUpdatesRead')}</button>`
           : `<button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t('markAllRead')}</button>`}
       </div>
@@ -122,7 +125,9 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         </div>
         <div class="inbox-filters">
           ${bookingFilter ? `<button type="button" aria-pressed="${unreadBookingsOnly}" class="button secondary"
-            data-inbox-action="filter" data-booking-unread-toggle data-value="${unreadBookingsOnly ? 'appointment' : 'appointment-unread'}">${t('unreadAppointmentRepliesOnly')}</button>` : ''}
+            data-inbox-action="filter" data-inbox-unread-toggle data-booking-unread-toggle data-value="${unreadBookingsOnly ? 'appointment' : 'appointment-unread'}">${t('unreadAppointmentRepliesOnly')}</button>` : ''}
+          ${schedulingFilter ? `<button type="button" aria-pressed="${unreadSchedulingOnly}" class="button secondary"
+            data-inbox-action="filter" data-inbox-unread-toggle data-value="${unreadSchedulingOnly ? 'schedule' : 'schedule-unread'}">${t('unreadSchedulingUpdatesOnly')}</button>` : ''}
           <button type="button" aria-pressed="${data.appointmentReminders}" class="button secondary"
             data-inbox-action="settings" data-value="${!data.appointmentReminders}">${t('appointmentReminders')}</button>
         </div>
@@ -184,13 +189,14 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       if (inboxAction === 'filter' || inboxAction === 'page') {
         const next = inboxAction === 'filter' ? inboxURL(value) : inboxURL(filter, page + Number(value))
         if (next !== hash) history.pushState(null, '', next)
-      } else if (['read-all', 'read-appointment-replies', 'settings'].includes(inboxAction) && page > 1) {
+      } else if (page > 1 && (['read-all', 'read-appointment-replies', 'settings'].includes(inboxAction) ||
+          (filter === 'schedule-unread' && ['read', 'read-scheduling-updates'].includes(inboxAction)))) {
         history.replaceState(null, '', inboxURL(filter))
       }
       await render()
-      const focus = control.hasAttribute('data-booking-unread-toggle') ? '[data-booking-unread-toggle]'
+      const focus = control.hasAttribute('data-inbox-unread-toggle') ? '[data-inbox-unread-toggle]'
         : ['filter', 'read-appointment-replies', 'read-scheduling-updates'].includes(inboxAction)
-          ? '[data-inbox-action=filter][aria-pressed=true]:not([data-booking-unread-toggle])' : '#main'
+          ? '[data-inbox-action=filter][aria-pressed=true]:not([data-inbox-unread-toggle])' : '#main'
       document.querySelector(focus)?.focus()
     } finally {
       control.disabled = false
