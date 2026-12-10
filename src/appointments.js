@@ -125,11 +125,13 @@ export function schedulingSnapshot(db, user) {
   const { upcoming } = db.prepare(`SELECT COUNT(*) AS upcoming
     FROM appointment_slots s JOIN appointments a ON a.slot=s.id AND a.status='scheduled'
     WHERE s.facility=? AND s.starts>? AND s.starts<=?`).get(user.facility, startsAfter, through)
-  const waiting = db.prepare(`SELECT COUNT(*) AS total,
+  const waitlistByService = db.prepare(`SELECT r.service,COUNT(*) AS total,
     COUNT(CASE WHEN ${matchingSlot} THEN 1 END) AS matching
     FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral
-    WHERE r.facility=?`).get(startsAfter, user.facility)
-  return { upcoming, waiting: waiting.total, matching: waiting.matching }
+    WHERE r.facility=? GROUP BY r.service ORDER BY matching DESC,total DESC,r.service`).all(startsAfter, user.facility)
+  const waiting = waitlistByService.reduce((sum, row) => sum + row.total, 0)
+  const matching = waitlistByService.reduce((sum, row) => sum + row.matching, 0)
+  return { upcoming, waiting, matching, waitlistByService }
 }
 
 export function patientReferralActions(db, user) {

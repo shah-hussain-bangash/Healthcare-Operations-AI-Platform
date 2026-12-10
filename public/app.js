@@ -863,6 +863,25 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   </section>`
 }
 
+function waitlistServiceSummary(services) {
+  if (!services?.length) return ''
+  const count = (row, availability, total, label) => {
+    if (!total) return number(0)
+    const query = new URLSearchParams(availability ? { availability, service: row.service } : { service: row.service })
+    return `<a href="#waitlist?${escape(query)}" aria-label="${escape(t(row.service))} · ${number(total)} ${t(label)}">${number(total)}</a>`
+  }
+  const rows = services.map(row => [
+    escape(t(row.service)),
+    count(row, '', row.total, 'allWaitlistEntries'),
+    count(row, 'open', row.matching, 'waitlistAvailableTimes'),
+    count(row, 'waiting', row.total - row.matching, 'waitlistWaitingTimes')
+  ])
+  return `<section class="card waitlist-service-summary" aria-labelledby="waitlist-service-title">
+    <div class="card-head"><h3 id="waitlist-service-title">${t('waitlistByService')}</h3></div>
+    ${activityRecords(['service', 'allWaitlistEntries', 'waitlistAvailableTimes', 'waitlistWaitingTimes'], rows, 0)}
+  </section>`
+}
+
 function operationsCenter(operations, appointmentScope) {
   if (!operations) return `<section class="card operations-center">
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
@@ -909,6 +928,7 @@ function operationsCenter(operations, appointmentScope) {
           ${queueLink('waitlist?availability=open', t('waitlistWithSlots'), scheduling.matching)}
         </ul>
       </section>
+      ${waitlistServiceSummary(scheduling.waitlistByService)}
       ${appointmentQuestionsByService(operations, appointmentScope)}
     </div>
   </section>`

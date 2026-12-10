@@ -892,6 +892,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const waitingActions = (await call('/api/overview', patient)).json.referralActions
   assert.equal(waitingActions.waitlistReady, null)
   assert.equal(waitingActions.waitlistWaiting, true)
+  assert.deepEqual((await call('/api/operations', coordinator)).json.scheduling.waitlistByService,
+    [{ service: 'neurology', total: 1, matching: 0 }])
   const selectedWaitlist = waitlist + '?referral=' + third
   assert.deepEqual((await call(waitlist + '?availability=waiting', patient)).json.rows.map(row => row.referral), [third])
   assert.deepEqual((await call(waitlist + '?availability=open', reviewer)).json.rows, [])
@@ -946,11 +948,14 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await call('/api/overview', { cookie: await login('patient', 'harbor') })).json.referralActions.waitlistReady, null)
   assert.deepEqual(waiting.map(({ referral, available, nextStart }) => [referral, available, nextStart]),
     [[second, 1, start.toISOString()]])
-  assert.deepEqual((await call('/api/operations', coordinator)).json.scheduling, { upcoming: 0, waiting: 1, matching: 1 })
-  assert.deepEqual((await call('/api/operations', other)).json.scheduling, { upcoming: 0, waiting: 0, matching: 0 })
+  assert.deepEqual((await call('/api/operations', coordinator)).json.scheduling,
+    { upcoming: 0, waiting: 1, matching: 1, waitlistByService: [{ service: 'cardiology', total: 1, matching: 1 }] })
+  assert.deepEqual((await call('/api/operations', other)).json.scheduling,
+    { upcoming: 0, waiting: 0, matching: 0, waitlistByService: [] })
   assert.equal((await call(waitlist, other)).json.rows.length, 0)
   await post(appointments, coordinator, competing)
-  assert.deepEqual((await call('/api/operations', reviewer)).json.scheduling, { upcoming: 1, waiting: 0, matching: 0 })
+  assert.deepEqual((await call('/api/operations', reviewer)).json.scheduling,
+    { upcoming: 1, waiting: 0, matching: 0, waitlistByService: [] })
   const { bookable, waitlistReady, waitlistWaiting } = (await call('/api/overview', patient)).json.referralActions
   assert.equal(waitlistReady, null)
   assert.equal(waitlistWaiting, false)
