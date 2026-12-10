@@ -159,7 +159,7 @@ export function updateInbox(db, user, input) {
     return preferences(db, user)
   }
   const validThrough = Number.isSafeInteger(input.through) && input.through > 0
-  if (!['read', 'read_all', 'read_replies', 'read_appointment_replies'].includes(input.action) ||
+  if (!['read', 'read_all', 'read_replies', 'read_appointment_replies', 'read_scheduling_updates'].includes(input.action) ||
       (input.action === 'read_appointment_replies' && !validThrough) ||
       (input.action === 'read' && (typeof input.id !== 'string' || input.id.length > 60)) ||
       (input.action === 'read_replies' && (
@@ -194,7 +194,8 @@ export function updateInbox(db, user, input) {
         FROM inbox ${bookingReplyJoins} WHERE hasRead=0 AND ${hasBookingReply} AND auditId<=?`)
         .run(...scope, user.id, readAt, input.through)
     } else {
-      db.prepare(activity + 'INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox WHERE hasRead=0')
+      const category = input.action === 'read_scheduling_updates' ? ` AND ${isSchedulingUpdate}` : ''
+      db.prepare(activity + `INSERT OR IGNORE INTO patient_inbox_reads SELECT ?,id,? FROM inbox WHERE hasRead=0${category}`)
         .run(...scope, user.id, readAt)
     }
     return { ok: true }

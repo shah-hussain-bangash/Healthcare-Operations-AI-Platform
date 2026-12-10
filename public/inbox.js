@@ -108,7 +108,9 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
           <p class="muted">${unreadText(filter === 'schedule' ? data.unreadSchedulingUpdates : data.unread)}</p></div>
         ${bookingFilter ? `<button type="button" class="button secondary" data-inbox-action="read-appointment-replies"
           data-through="${escape(data.appointmentRepliesThrough ?? '')}" ${data.unreadAppointmentReplies ? '' : 'disabled'}>${t('markAppointmentRepliesRead')}</button>`
-          : filter === 'schedule' ? '' : `<button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t('markAllRead')}</button>`}
+          : filter === 'schedule' ? `<button type="button" class="button secondary" data-inbox-action="read-scheduling-updates"
+            ${data.unreadSchedulingUpdates ? '' : 'disabled'}>${t('markSchedulingUpdatesRead')}</button>`
+          : `<button type="button" class="button secondary" data-inbox-action="read-all" ${data.unread ? '' : 'disabled'}>${t('markAllRead')}</button>`}
       </div>
       <div class="inbox-toolbar">
         <div class="inbox-filters" role="group" aria-label="${t('inboxFilter')}">
@@ -169,6 +171,9 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       if (inboxAction === 'read-all') {
         await request('/api/inbox', { action: 'read_all' })
       }
+      if (inboxAction === 'read-scheduling-updates') {
+        await request('/api/inbox', { action: 'read_scheduling_updates' })
+      }
       if (inboxAction === 'read-appointment-replies') {
         await request('/api/inbox', { action: 'read_appointment_replies', through: Number(through) })
       }
@@ -184,7 +189,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       }
       await render()
       const focus = control.hasAttribute('data-booking-unread-toggle') ? '[data-booking-unread-toggle]'
-        : ['filter', 'read-appointment-replies'].includes(inboxAction)
+        : ['filter', 'read-appointment-replies', 'read-scheduling-updates'].includes(inboxAction)
           ? '[data-inbox-action=filter][aria-pressed=true]:not([data-booking-unread-toggle])' : '#main'
       document.querySelector(focus)?.focus()
     } finally {

@@ -1786,6 +1786,17 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   await call(path, { ...patient, data: { action: 'preferences', appointmentReminders: true } })
   assert.equal((await get()).rows[0].kind, 'appointment_reminder')
   assert.equal((await get()).appointmentReminderHours, 24)
+  await call(referral + '/messages', { ...staff, data: { id: randomUUID(), text: 'Unrelated referral update' }, expected: 201 })
+  const readScheduling = { action: 'read_scheduling_updates' }
+  await call(path, { ...staff, data: readScheduling, expected: 403 })
+  await call(path, { ...outside, data: readScheduling })
+  assert.equal((await get()).unreadSchedulingUpdates, 2)
+  await call(path, { ...patient, data: readScheduling })
+  await call(path, { ...patient, data: readScheduling })
+  const afterBulkRead = await get(patient, '?filter=schedule')
+  assert.equal(afterBulkRead.unreadSchedulingUpdates, 0)
+  assert.ok(afterBulkRead.rows.every(row => row.hasRead === 1))
+  assert.deepEqual((await get(patient, '?filter=unread')).rows.map(row => row.kind), ['referral_message_sent'])
   const revisedStart = new Date(Date.parse(start) + 3600000).toISOString()
   const revisedSlot = (await call('/api/appointment-slots', {
     ...staff, data: { action: 'create', service: 'general', starts: revisedStart }
@@ -1799,7 +1810,7 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   const filtered = await get(patient, '?filter=schedule')
   const updates = filtered.rows
   assert.deepEqual([...new Set(updates.map(row => row.kind))].sort(), ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled'])
-  assert.equal(filtered.unreadSchedulingUpdates, 3)
+  assert.equal(filtered.unreadSchedulingUpdates, 2)
   assert.equal(updates.some(row => row.kind === 'appointment_reminder'), false)
   assert.deepEqual(updates.find(row => row.kind === 'appointment_booked').appointmentChange, { id: appointment, starts: start })
   assert.deepEqual(updates.find(row => row.kind === 'appointment_rescheduled').appointmentChange, { id: revised, starts: revisedStart })

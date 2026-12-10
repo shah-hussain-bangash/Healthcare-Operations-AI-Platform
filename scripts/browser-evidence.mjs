@@ -354,6 +354,13 @@ async function journey(lang, width, height) {
       ['appointment_reminder', 'appointment_booked'])
     const confirmation = `[data-inbox-action=open][data-kind=appointment_booked][data-appointment="${appointmentId}"]`
     await visible(confirmation)
+    const readScheduling = '[data-inbox-action=read-scheduling-updates]'
+    await visible(readScheduling + ':enabled')
+    await click(readScheduling)
+    await wait(`${query(confirmation)}?.dataset.read === '1' && document.activeElement.dataset.value === 'schedule'`)
+    await visible('#view[aria-busy=false] ' + readScheduling + ':disabled')
+    assert.equal(await page('document.activeElement.dataset.value'), 'schedule')
+    assert.equal(await page(`${query(confirmation)}.dataset.read`), '1')
     await click(confirmation)
     await visible('#selected-appointment-title')
     assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')"), appointmentId)
