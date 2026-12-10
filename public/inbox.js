@@ -122,6 +122,18 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     </section>`
   }
 
+  function nextReminder(appointment, data) {
+    if (!appointment || !data) return ''
+    if (!data.appointmentReminders) return `<p class="muted">${t('nextReminderOff')}</p>`
+    if (data.rows.some(row => row.reminderAppointment === appointment.id)) {
+      return `<p><a href="${inboxURL('schedule')}" data-next-reminder-available>${t('nextReminderAvailable')}</a></p>`
+    }
+    const starts = Date.parse(appointment.starts) - data.appointmentReminderHours * 3600000
+    if (starts <= Date.now()) return ''
+    const time = `<time datetime="${new Date(starts).toISOString()}" data-next-reminder-time>${escape(date(starts))}</time>`
+    return `<p class="muted">${t('nextReminderFrom').replace('{time}', time)}</p>`
+  }
+
   async function view() {
     const { filter, page } = inboxState(location.hash)
     const data = await request('/api/inbox?' + new URLSearchParams({ page, filter }))
@@ -242,5 +254,5 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
     notify(t(status ? 'reminderSettingsSaved' : 'reminderWindowSaved'))
   }
 
-  return { view, summary, handle, saveReminderWindow }
+  return { view, summary, nextReminder, handle, saveReminderWindow }
 }

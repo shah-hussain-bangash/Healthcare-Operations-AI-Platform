@@ -336,6 +336,8 @@ async function journey(lang, width, height) {
     const reminder = `[data-inbox-action=open][data-kind=appointment_reminder][data-appointment="${appointmentId}"]`
     const schedulingLink = '[data-inbox-scheduling-link]'
     await go('overview', schedulingLink)
+    await visible('.next-appointment [data-next-reminder-available]')
+    assert.equal(await page("document.querySelector('[data-next-reminder-available]').getAttribute('href')"), '#inbox?filter=schedule')
     assert.equal(await page(`${query(schedulingLink)}.getAttribute('href')`), '#inbox?filter=schedule-unread')
     assert.equal(await page(`${query(schedulingLink)}.querySelector('.badge').textContent`), '2')
     await click(schedulingLink)
@@ -768,6 +770,10 @@ async function journey(lang, width, height) {
     const reminderPreview = reminderSettings + ' .reminder-preview'
     await go('overview', reminderSettings + ' summary')
     assert.match(await page(`${query(reminderPreview)}.textContent`), /On · 24 hours before the visit/)
+    const reminderTime = '.next-appointment [data-next-reminder-time]'
+    await visible(reminderTime)
+    const bookingStart = await page("document.querySelector('.next-appointment .appointment-date time').dateTime")
+    assert.equal(await page(`${query(reminderTime)}.dateTime`), new Date(Date.parse(bookingStart) - 86400000).toISOString())
     await click(reminderSettings + ' summary')
     await visible(windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '24')
@@ -779,6 +785,7 @@ async function journey(lang, width, height) {
     await wait(`${query(reminderSettings)}?.open && document.activeElement === ${query(reminderStatus)} && !${query(reminderStatus)}.checked`)
     assert.equal(await page('location.hash'), '#overview')
     assert.match(await page(`${query(reminderPreview)}.textContent`), /Off · 48 hours saved/)
+    assert.match(await page("document.querySelector('.next-appointment').textContent"), /Inbox reminders are off/)
     await go('inbox', windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '48')
     const inboxReminderStatus = '[data-inbox-action=settings]'

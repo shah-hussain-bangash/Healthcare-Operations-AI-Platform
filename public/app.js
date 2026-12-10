@@ -700,7 +700,7 @@ async function overviewView() {
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
     ${isPatient ? patientNextStep(data.referralActions, next) : ''}
-    ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData)}${updates}</div>
+    ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData, extra)}${updates}</div>
       <div id="patient-conversations">${recentConversations(data.recentConversations)}</div>` : ''}
     <div class="metrics${operationsStaff() ? ' staff-metrics' : ''}">
       ${[['total', total, 'queue'], ['submitted', counts.get('submitted') ?? 0, 'clock'],
@@ -1018,13 +1018,14 @@ function appointmentUnread(row) {
       aria-label="${t('markRepliesRead')} · ${escape(date(row.starts))}"`)}`
 }
 
-function nextAppointmentCard(next, schedule) {
+function nextAppointmentCard(next, schedule, inbox) {
   return `<section class="card next-appointment">
     <div class="card-head"><h2>${t('nextAppointment')}</h2></div>
     <div class="next-appointment-body">
       ${next ? `<div class="appointment-date"><span aria-hidden="true">▣</span>
         <div><h3>${t(next.service)}</h3><time datetime="${escape(next.starts)}">${date(next.starts)}</time>${appointmentZone()}</div></div>`
         : `<p class="muted">${t(schedule ? 'noUpcomingAppointments' : 'appointmentsUnavailable')}</p>`}
+      ${inboxUI.nextReminder(next, inbox)}
       <div class="schedule-actions">
         <a class="button secondary" href="#appointments">${t('appointments')}</a>
         ${next ? appointmentCalendarLink(next) : ''}
