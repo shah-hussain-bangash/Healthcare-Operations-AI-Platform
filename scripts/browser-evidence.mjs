@@ -765,7 +765,9 @@ async function journey(lang, width, height) {
     await go('inbox', windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '24')
     const reminderSettings = '.dashboard-reminder-settings'
+    const reminderPreview = reminderSettings + ' .reminder-preview'
     await go('overview', reminderSettings + ' summary')
+    assert.match(await page(`${query(reminderPreview)}.textContent`), /On · 24 hours before the visit/)
     await click(reminderSettings + ' summary')
     await visible(windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '24')
@@ -776,6 +778,7 @@ async function journey(lang, width, height) {
     await submit(form)
     await wait(`${query(reminderSettings)}?.open && document.activeElement === ${query(reminderStatus)} && !${query(reminderStatus)}.checked`)
     assert.equal(await page('location.hash'), '#overview')
+    assert.match(await page(`${query(reminderPreview)}.textContent`), /Off · 48 hours saved/)
     await go('inbox', windowSelect)
     assert.equal(await page(`${query(windowSelect)}.value`), '48')
     const inboxReminderStatus = '[data-inbox-action=settings]'
@@ -783,6 +786,7 @@ async function journey(lang, width, height) {
     await click(inboxReminderStatus)
     await visible(inboxReminderStatus + '[aria-pressed=true]')
     await go('overview', reminderSettings + ' summary')
+    assert.match(await page(`${query(reminderPreview)}.textContent`), /On · 48 hours before the visit/)
     await click(reminderSettings + ' summary')
     assert.equal(await page(`${query(reminderStatus)}.checked`), true)
   }

@@ -52,6 +52,8 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
   const unreadText = count => `${number(count)} ${t('unreadUpdates')}`
   const appointmentReplyLabel = count => `${t('appointmentRepliesFilter')} · ${number(count)} ${t('unreadLabel')}`
   const appointmentReplyBadge = count => `<span class="badge submitted" data-unread-appointment-count>${number(count)}</span>`
+  const reminderHours = hours => new Intl.NumberFormat(document.documentElement.lang,
+    { style: 'unit', unit: 'hour', unitDisplay: 'long' }).format(hours)
 
   function rows(entries, { compact = false, filter = 'all' } = {}) {
     if (!entries.length) return `<p class="empty">${t(filterEmpty[filter] ?? 'noPatientUpdates')}</p>`
@@ -82,7 +84,6 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
   }
 
   function reminderWindow(data, includeStatus = false) {
-    const reminderTime = new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit: 'hour', unitDisplay: 'long' })
     return `<form id="inbox-reminder-window" class="filters inbox-reminder-window">
       ${includeStatus ? `<label class="reminder-status">
         <input type="checkbox" name="appointmentReminders"${data.appointmentReminders ? ' checked' : ''}>
@@ -90,7 +91,7 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
       </label>` : ''}
       <label>${t('appointmentReminderWindow')}<select name="appointmentReminderHours">
         ${data.appointmentReminderWindows.map(hours => `<option value="${hours}"${hours === data.appointmentReminderHours ? ' selected' : ''}>
-          ${reminderTime.format(hours)}</option>`).join('')}
+          ${reminderHours(hours)}</option>`).join('')}
       </select></label>
       <button type="submit" class="button secondary">${t(includeStatus ? 'saveReminderSettings' : 'saveReminderWindow')}</button>
     </form>`
@@ -113,7 +114,9 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
         </div>
       </div>
       ${data ? `<details class="dashboard-reminder-settings">
-        <summary>${t('appointmentReminders')}</summary>
+        <summary>${t('appointmentReminders')} <span class="muted reminder-preview">·
+          ${t(data.appointmentReminders ? 'remindersOnWithTiming' : 'remindersOffWithTiming')
+            .replace('{window}', reminderHours(data.appointmentReminderHours))}</span></summary>
         ${reminderWindow(data, true)}
       </details>${rows(data.rows.slice(0, 3), { compact: true })}` : ''}
     </section>`
