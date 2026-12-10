@@ -137,6 +137,7 @@ small { font-size: .875rem; }
 .patient-next h2 { max-width: 34ch; color: #173b37; }
 .patient-next p { color: #325751; }
 .patient-next-actions { margin-block-start: .15rem; }
+[data-patient-waitlist-opening] { margin-block-start: var(--gap); }
 .next-step-label { color: #17594a; font-size: .875rem; font-weight: 750; }
 .patient-overview-grid { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); align-items: start; gap: var(--gap); margin-block: var(--gap); }
 .next-appointment-body { padding: 0 1.15rem 1rem; display: grid; gap: .85rem; justify-items: start; }

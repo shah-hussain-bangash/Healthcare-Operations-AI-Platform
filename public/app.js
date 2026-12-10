@@ -700,6 +700,7 @@ async function overviewView() {
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
     ${isPatient ? patientNextStep(data.referralActions, next) : ''}
+    ${isPatient ? patientWaitlistOpening(data.referralActions?.waitlistReady) : ''}
     ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData, extra)}${updates}</div>
       <div id="patient-conversations">${recentConversations(data.recentConversations)}</div>` : ''}
     <div class="metrics${operationsStaff() ? ' staff-metrics' : ''}">
@@ -973,6 +974,17 @@ async function copyAppointmentBacklogLink(control) {
 
 function dashboardAppointmentLink(appointment) {
   return `<a class="button primary" href="${escape(appointmentDetailsURL(appointment.id, '#overview'))}" data-dashboard-appointment>${t('viewAppointmentDetails')}</a>`
+}
+
+function patientWaitlistOpening(opening) {
+  if (!opening) return ''
+  return `<section class="card" data-patient-waitlist-opening><div class="card-head">
+    <div><h2>${t('waitlistOpening')}</h2>
+      <p>${t(opening.service)} · <time datetime="${escape(opening.nextStart)}">${date(opening.nextStart)}</time></p>
+      ${appointmentZone()}
+    </div>
+    ${button('bookAppointment', 'primary', `data-schedule-action="book" data-referral="${escape(opening.id)}"`)}
+  </div></section>`
 }
 
 function patientNextStep(actions, appointment) {

@@ -889,6 +889,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(waitlist, patient, { action: 'join', referral: third })
   const blocked = (await call(waitlist, coordinator)).json.rows.find(row => row.referral === third)
   assert.equal(blocked.nextStart, null)
+  assert.equal((await call('/api/overview', patient)).json.referralActions.waitlistReady, null)
   assert.equal(blocked.available, 0)
   assert.ok(!(await call(slots + '?referral=' + third, patient)).json.rows.some(row => row.id === wrongService))
   await post(waitlist, patient, { action: 'leave', referral: third })
@@ -922,6 +923,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(waitlist, patient, { action: 'join', referral: second })
   await post(waitlist, patient, { action: 'join', referral: second })
   const waiting = (await call(waitlist, coordinator)).json.rows
+  assert.deepEqual((await call('/api/overview', patient)).json.referralActions.waitlistReady,
+    { id: second, service: 'cardiology', nextStart: start.toISOString() })
+  assert.equal((await call('/api/overview', { cookie: await login('patient', 'harbor') })).json.referralActions.waitlistReady, null)
   assert.deepEqual(waiting.map(({ referral, available, nextStart }) => [referral, available, nextStart]),
     [[second, 1, start.toISOString()]])
   assert.deepEqual((await call('/api/operations', coordinator)).json.scheduling, { upcoming: 0, waiting: 1, matching: 1 })
@@ -929,7 +933,8 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   assert.equal((await call(waitlist, other)).json.rows.length, 0)
   await post(appointments, coordinator, competing)
   assert.deepEqual((await call('/api/operations', reviewer)).json.scheduling, { upcoming: 1, waiting: 0, matching: 0 })
-  const { bookable } = (await call('/api/overview', patient)).json.referralActions
+  const { bookable, waitlistReady } = (await call('/api/overview', patient)).json.referralActions
+  assert.equal(waitlistReady, null)
   assert.ok(bookable)
   assert.notEqual(bookable.id, second)
   assert.ok((await call(slots + '?referral=' + bookable.id, patient)).json.rows.length)

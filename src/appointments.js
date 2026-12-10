@@ -134,6 +134,7 @@ export function schedulingSnapshot(db, user) {
 
 export function patientReferralActions(db, user) {
   allow(user, 'patient')
+  const startsAfter = now()
   const needsInfo = db.prepare(`SELECT id,service FROM referrals
     WHERE facility=? AND patient=? AND status='needs_info' ORDER BY updated DESC,id LIMIT 1`)
     .get(user.facility, user.id) ?? null
@@ -141,8 +142,17 @@ export function patientReferralActions(db, user) {
     WHERE r.facility=? AND r.patient=? AND r.status='approved'
     AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.referral=r.id AND a.status='scheduled')
     AND ${matchingSlot}
-    ORDER BY r.updated ASC,r.id LIMIT 1`).get(user.facility, user.id, now()) ?? null
-  return { needsInfo, bookable }
+    ORDER BY r.updated ASC,r.id LIMIT 1`).get(user.facility, user.id, startsAfter) ?? null
+  const waitlistReady = db.prepare(`WITH waiting AS (
+    SELECT r.id,r.service,w.joined,
+      (SELECT MIN(s.starts) FROM appointment_slots s ${matchingSlotWhere}) AS nextStart
+    FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral
+    WHERE r.facility=? AND r.patient=? AND r.status='approved'
+      AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.referral=r.id AND a.status='scheduled')
+    )
+    SELECT id,service,nextStart FROM waiting WHERE nextStart IS NOT NULL
+    ORDER BY joined,id LIMIT 1`).get(startsAfter, user.facility, user.id) ?? null
+  return { needsInfo, bookable, waitlistReady }
 }
 
 export function listSlots(db, user, query) {

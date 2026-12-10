@@ -1065,7 +1065,19 @@ async function journey(lang, width, height) {
     assert.equal(await page(`Boolean(${query(bookingLayout + ' [data-appointment-calendar]')})`), false)
     await visible('[data-return-appointments][href="#appointments?period=upcoming"]')
     await openDialog(`${bookingLayout} [data-schedule-action=book]`, '.schedule-form select[name=slot]')
-    await close()
+    await openDialog('#dialog [data-schedule-action=join]', '.schedule-form button[type=submit]')
+    await submit('#dialog .schedule-form')
+    await wait("!document.querySelector('#dialog').open && document.querySelector('#view[aria-busy=false]')")
+    const waitlistOpening = '[data-patient-waitlist-opening]'
+    const waitlistBook = `${waitlistOpening} [data-schedule-action=book][data-referral="${referral}"]`
+    await go('overview', waitlistBook)
+    await visible(waitlistOpening + ' time')
+    await openDialog(waitlistBook, '.schedule-form select[name=slot]')
+    await fill('#dialog select[name=slot]', newSlot)
+    await submit('#dialog .schedule-form')
+    await visible(`${bookingLayout} [data-appointment-calendar]`)
+    await go('overview', '.next-appointment [data-dashboard-appointment]')
+    assert.equal(await page(`Boolean(${query(waitlistOpening)})`), false)
     await signOut()
   }
 }
