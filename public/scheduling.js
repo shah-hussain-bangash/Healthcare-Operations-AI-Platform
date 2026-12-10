@@ -4,6 +4,7 @@ const appointmentFilters = [['', 'allAppointmentReplyStatuses'], ['waiting', 'wa
 const appointmentPeriods = [['', 'allAppointments'], ['upcoming', 'upcomingAppointmentList'], ['history', 'pastAppointmentList']]
 const periodEmpty = { upcoming: 'noUpcomingAppointments', history: 'noAppointmentHistory' }
 const appointmentEmpty = { waiting: 'noAppointmentsAwaitingReply', unread: 'noAppointmentsWithUnreadReplies' }
+const waitlistFilters = [['', 'allWaitlistEntries'], ['open', 'waitlistAvailableTimes'], ['waiting', 'waitlistWaitingTimes']]
 
 function appointmentListState(query) {
   const reply = query.get('reply')
@@ -50,13 +51,27 @@ export function appointmentDetailsURL(appointment, returnTo = '') {
   return '#appointments?' + query
 }
 
-function waitlistEntryURL(referral) {
-  return '#waitlist?' + new URLSearchParams({ referral })
+function waitlistState() {
+  const query = new URLSearchParams(location.hash.split('?')[1])
+  const availability = query.get('availability')
+  const page = Number(query.get('page') ?? 1)
+  return {
+    availability: waitlistFilters.some(([value]) => value === availability) ? availability : '',
+    page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
+  }
+}
+
+function waitlistURL({ referral, availability, page = 1 }) {
+  const query = new URLSearchParams()
+  if (referral) query.set('referral', referral)
+  if (availability) query.set('availability', availability)
+  if (page > 1) query.set('page', page)
+  return '#waitlist' + (query.size ? '?' + query : '')
 }
 
 export function scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, appointmentCalendarLink,
   number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
-  let pages = { appointments: 1, slots: 1, waitlist: 1 }
+  let pages = { appointments: 1, slots: 1 }
   const staff = () => ['coordinator', 'reviewer'].includes(role())
   const reference = value => `<bdi class="ref" title="${escape(value)}">#${escape(value.slice(0, 8).toUpperCase())}</bdi>`
   const status = key => `<span class="badge ${escape(key)}">${t(key)}</span>`
@@ -88,7 +103,9 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     const selectedReferral = selected === 'waitlist' && patient()
       ? new URLSearchParams(location.hash.split('?')[1]).get('referral') : null
     const waitlistReferral = /^[a-f0-9-]{36}$/i.test(selectedReferral ?? '') ? selectedReferral : ''
-    const waitlistQuery = new URLSearchParams(waitlistReferral ? { referral: waitlistReferral } : { page: pages.waitlist })
+    const { availability, page: waitlistPage } = waitlistState()
+    const wholeWaitlist = waitlistURL({ availability, page: waitlistPage })
+    const waitlistQuery = new URLSearchParams(waitlistReferral ? { referral: waitlistReferral } : { page: waitlistPage, availability })
     const [appointments, slots, waitlist] = await Promise.all([
       selected === 'appointments' ? request('/api/appointments?' + appointmentQuery).catch(error => {
         if (appointment && error.message === 'not_found') return { rows: [], hasNext: false }
@@ -157,9 +174,13 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         })
       ]), ['service', 'appointmentTime', 'status', 'action'], 'slots', slots.hasNext,
       action('createSlot', { 'schedule-action': 'create-slot' })) : ''}
+      ${waitlist && !waitlistReferral ? `<nav class="queue-tabs" aria-label="${t('waitlistAvailabilityFilter')}">
+        ${waitlistFilters.map(([value, label]) => `<a href="${escape(waitlistURL({ availability: value }))}" data-waitlist-availability="${value || 'all'}"
+          ${availability === value ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
+      </nav>` : ''}
       ${waitlist ? section(null, waitlist.rows.map(row => [
         patient() && !waitlistReferral
-          ? `<a href="${escape(waitlistEntryURL(row.referral))}" data-open-waitlist-entry="${escape(row.referral)}"
+          ? `<a href="${escape(waitlistURL({ referral: row.referral, availability, page: waitlistPage }))}" data-open-waitlist-entry="${escape(row.referral)}"
             aria-label="${t('viewWaitlistEntry')} #${escape(row.referral.slice(0, 8).toUpperCase())}">${reference(row.referral)}</a>`
           : reference(row.referral),
         t(row.service), date(row.joined),
@@ -174,8 +195,10 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         </div>`
       ]), ['reference', 'service', 'waitlistJoined', 'firstMatchingSlot', 'status', 'action'], 'waitlist', waitlist.hasNext,
       waitlistReferral ? `<h2 id="selected-waitlist-title" tabindex="-1">${t('waitlistEntryDetails')}</h2>
-        <a class="button secondary" href="#waitlist">${t('allWaitlistEntries')}</a>` : '',
-      waitlistReferral ? 1 : pages.waitlist, waitlistReferral ? 'waitlistEntryUnavailable' : 'scheduleEmpty') : ''}`
+        <a class="button secondary" href="${escape(wholeWaitlist)}" data-return-waitlist>
+          ${t(wholeWaitlist === '#waitlist' ? 'allWaitlistEntries' : 'backToWaitlist')}</a>` : '',
+      waitlistReferral ? 1 : waitlistPage, waitlistReferral ? 'waitlistEntryUnavailable'
+        : ({ open: 'noWaitlistOpenings', waiting: 'noPendingWaitlistEntries' })[availability] ?? 'scheduleEmpty') : ''}`
   }
 
   function form(dialog, submit, onSuccess, onError) {
@@ -240,7 +263,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
           ${action('joinWaitlist', { 'schedule-action': 'join', referral })}` : ''}`)
       form(dialog, ({ slot }) => request('/api/appointments', { action: previous ? 'reschedule' : 'book', id, slot, referral, previous }),
         saved => {
-          pages = { appointments: 1, slots: 1, waitlist: 1 }
+          pages = { appointments: 1, slots: 1 }
           showSavedAppointment(saved)
         },
         error => ['slot_unavailable', 'appointment_overlap'].includes(error.message)
@@ -285,6 +308,11 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       location.hash = appointmentsURL({ ...state, page: state.page + Number(step) })
       return
     }
+    if (schedulePage === 'waitlist') {
+      const state = waitlistState()
+      location.hash = waitlistURL({ ...state, page: state.page + Number(step) })
+      return
+    }
     if (schedulePage && Object.hasOwn(pages, schedulePage)) {
       pages[schedulePage] += Number(step)
       return render()
@@ -305,13 +333,13 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
           scheduleAction === 'join' ? 'joinWaitlistConfirm' : 'leaveWaitlistConfirm',
           () => request('/api/appointment-waitlist', { action: scheduleAction, referral }), saved => {
             if (scheduleAction === 'join') {
-              const next = waitlistEntryURL(saved.id)
+              const next = waitlistURL({ referral: saved.id })
               if (location.hash !== next) {
                 location.hash = next
                 return
               }
-            } else if (location.hash.startsWith('#waitlist?')) {
-              location.hash = '#waitlist'
+            } else if (location.hash.startsWith('#waitlist?') && new URLSearchParams(location.hash.split('?')[1]).has('referral')) {
+              location.hash = waitlistURL(waitlistState())
               return
             }
             render()
@@ -324,5 +352,5 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     }
   }
 
-  return { view, handle, reset: () => { pages = { appointments: 1, slots: 1, waitlist: 1 } } }
+  return { view, handle, reset: () => { pages = { appointments: 1, slots: 1 } } }
 }

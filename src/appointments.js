@@ -266,18 +266,23 @@ export function changeAppointment(db, user, input) {
 
 export function waitlist(db, user, query) {
   allow(user, ...staff, 'patient')
+  const availability = query.get('availability') ?? ''
+  if (!['', 'open', 'waiting'].includes(availability)) throw new HttpError(400, 'invalid_filter')
   const referral = query.get('referral')
   if (referral !== null) {
     allow(user, 'patient')
     checkedId(referral)
   }
   const patient = user.role === 'patient' ? [user.id] : []
-  const rows = db.prepare(`SELECT r.id AS referral,r.service,w.joined,
+  const rows = db.prepare(`WITH entries AS (
+    SELECT r.id AS referral,r.service,w.joined,
     (SELECT MIN(s.starts) FROM appointment_slots s ${matchingSlotWhere}) AS nextStart
     FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral
     WHERE r.facility=? ${patient.length ? 'AND r.patient=?' : ''}
     ${referral ? 'AND r.id=?' : ''}
-    ORDER BY w.joined,r.id LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient,
+    ) SELECT * FROM entries
+    ${availability === 'open' ? 'WHERE nextStart IS NOT NULL' : availability === 'waiting' ? 'WHERE nextStart IS NULL' : ''}
+    ORDER BY joined,referral LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient,
     ...(referral ? [referral] : []), pageSize + 1, page(query))
   return result(rows.map(row => ({ ...row, available: Number(row.nextStart !== null) })))
 }

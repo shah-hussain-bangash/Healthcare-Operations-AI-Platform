@@ -906,7 +906,7 @@ function operationsCenter(operations, appointmentScope) {
         <ul class="operations-list task-list">
           ${queueLink('appointments', t('upcoming48'), scheduling.upcoming)}
           ${queueLink('waitlist', t('waitlistTotal'), scheduling.waiting)}
-          ${queueLink('waitlist', t('waitlistWithSlots'), scheduling.matching)}
+          ${queueLink('waitlist?availability=open', t('waitlistWithSlots'), scheduling.matching)}
         </ul>
       </section>
       ${appointmentQuestionsByService(operations, appointmentScope)}
