@@ -186,7 +186,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     else render()
   }
 
-  async function booking(referral, previous, page = 1, id = crypto.randomUUID()) {
+  async function booking(referral, previous, { page = 1, id = crypto.randomUUID(), preferredStart } = {}) {
     const current = frame()
     const title = previous ? 'reschedule' : 'bookAppointment'
     const dialog = modal(title, `<p role="status">${t('loading')}</p>`)
@@ -194,11 +194,15 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     try {
       const slots = await request('/api/appointment-slots?' + new URLSearchParams({ referral, page }))
       if (current !== frame() || !dialog.open || dialog.dataset.revision !== revision) return
+      const preferredSlot = slots.rows.find(row => row.starts === preferredStart)
       modal(title, `
         ${appointmentZone()}
+        ${preferredStart && !preferredSlot && slots.rows.length
+          ? `<p class="muted" data-waitlist-alternatives>${t('waitlistChooseAnotherTime')}</p>` : ''}
         ${slots.rows.length ? `<form class="stack schedule-form">
           <label>${t('appointmentTime')}<select name="slot" required>
-            ${option('', t('chooseSlot'), '')}${slots.rows.map(row => option(row.id, date(row.starts))).join('')}
+            ${option('', t('chooseSlot'), preferredSlot?.id ?? '')}
+            ${slots.rows.map(row => option(row.id, date(row.starts), preferredSlot?.id)).join('')}
           </select></label><button class="button primary" type="submit">${t(title)}</button></form>` : `<p>${t('noOpenSlots')}</p>`}
         ${page > 1 || slots.hasNext ? `<div class="schedule-actions">
           ${button('previous', 'secondary', `data-slot-step="-1" ${page === 1 ? 'disabled' : ''}`)}
@@ -213,7 +217,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         })
       for (const control of dialog.querySelectorAll('[data-slot-step]')) {
         control.addEventListener('click', () => {
-          booking(referral, previous, page + Number(control.dataset.slotStep), id)
+          booking(referral, previous, { page: page + Number(control.dataset.slotStep), id })
             .catch(error => notify(t(error.message), true))
         })
       }
@@ -245,7 +249,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   }
 
   async function handle(control) {
-    const { scheduleAction, referral, previous, appointment, slot, schedulePage, step } = control.dataset
+    const { scheduleAction, referral, previous, appointment, slot, schedulePage, step, preferredStart } = control.dataset
     if (schedulePage === 'appointments' && patient()) {
       const state = appointmentState()
       location.hash = appointmentsURL({ ...state, page: state.page + Number(step) })
@@ -258,7 +262,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     switch (scheduleAction) {
       case 'book':
       case 'reschedule':
-        return booking(referral, previous)
+        return booking(referral, previous, { preferredStart })
       case 'create-slot':
         return createSlot()
       case 'cancel':

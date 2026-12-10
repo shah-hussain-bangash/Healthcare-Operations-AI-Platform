@@ -983,7 +983,8 @@ function patientWaitlistOpening(opening) {
       <p>${t(opening.service)} · <time datetime="${escape(opening.nextStart)}">${date(opening.nextStart)}</time></p>
       ${appointmentZone()}
     </div>
-    ${button('bookAppointment', 'primary', `data-schedule-action="book" data-referral="${escape(opening.id)}"`)}
+    ${button('bookAppointment', 'primary', `data-schedule-action="book" data-referral="${escape(opening.id)}"
+      data-preferred-start="${escape(opening.nextStart)}"`)}
   </div></section>`
 }
 
