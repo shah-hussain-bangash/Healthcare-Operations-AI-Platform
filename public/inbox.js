@@ -83,12 +83,17 @@ export function patientInbox({ t, escape, date, number, request, render, go, ope
 
   function summary(data) {
     const unread = data?.unreadAppointmentReplies ?? 0
+    const unreadScheduling = data?.unreadSchedulingUpdates ?? 0
+    const schedulingLabel = t('schedulingUpdatesFilter')
     return `<section class="card inbox-panel">
       <div class="card-head"><div><h2>${t('latestUpdates')}</h2>
         <p class="muted">${data ? unreadText(data.unread) : t('updatesUnavailable')}</p></div>
         <div class="inbox-filters">
           <a href="${inboxURL(unread ? 'appointment-unread' : 'appointment')}" class="button secondary"${unread ? ` aria-label="${appointmentReplyLabel(unread)}"` : ''}>
             ${t('appointmentRepliesFilter')}${unread ? ' ' + appointmentReplyBadge(unread) : ''}</a>
+          <a href="${inboxURL(unreadScheduling ? 'schedule-unread' : 'schedule')}" class="button secondary" data-inbox-scheduling-link
+            ${unreadScheduling ? `aria-label="${schedulingLabel} · ${unreadText(unreadScheduling)}"` : ''}>
+            ${schedulingLabel}${unreadScheduling ? ` <span class="badge submitted" aria-hidden="true">${number(unreadScheduling)}</span>` : ''}</a>
           <a href="${inboxURL()}" class="button secondary">${t('openInbox')}</a>
         </div>
       </div>
