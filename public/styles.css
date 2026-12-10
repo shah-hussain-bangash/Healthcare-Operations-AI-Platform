@@ -404,6 +404,7 @@ details .stack { margin-top: .65rem; }
 }
 
 .schedule-card + .schedule-card { margin-block-start: 1rem; }
+.appointment-history-links { display: grid; gap: .6rem; margin: 0; padding: 0 var(--panel-pad) 1rem; list-style: none; }
 .schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .badge.scheduled, .badge.slotOpen { background: #dcf5e9; color: #106141; }
 .badge.cancelled, .badge.slotClosed { background: #ecf0f7; color: #435873; }

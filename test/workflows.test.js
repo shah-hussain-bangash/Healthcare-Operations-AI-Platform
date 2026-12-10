@@ -1806,10 +1806,15 @@ test('patient inbox scopes events and follows reminder preferences and appointme
   })).json.id
   const revised = randomUUID()
   await call('/api/appointments', { ...patient, data: { action: 'reschedule', id: revised, previous: appointment, referral: id, slot: revisedSlot } })
-  assert.equal((await call(appointmentDetails, patient)).json.rows[0].status, 'rescheduled')
+  const originalDetails = (await call(appointmentDetails, patient)).json
+  assert.equal(originalDetails.rows[0].status, 'rescheduled')
+  assert.deepEqual(originalDetails.related, [{ id: revised, starts: revisedStart, relation: 'replacement' }])
+  const revisedDetails = '/api/appointments?appointment=' + revised
+  assert.deepEqual((await call(revisedDetails, patient)).json.related, [{ id: appointment, starts: start, relation: 'previous' }])
+  await call(revisedDetails, { ...outside, expected: 404 })
   await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
   await call('/api/appointments', { ...patient, data: { action: 'cancel', id: revised, referral: id } })
-  assert.equal((await call('/api/appointments?appointment=' + revised, patient)).json.rows[0].status, 'cancelled')
+  assert.equal((await call(revisedDetails, patient)).json.rows[0].status, 'cancelled')
   const filtered = await get(patient, '?filter=schedule')
   const updates = filtered.rows
   assert.deepEqual([...new Set(updates.map(row => row.kind))].sort(), ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled'])

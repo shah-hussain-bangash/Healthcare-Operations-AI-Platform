@@ -75,6 +75,14 @@ export function listAppointments(db, user, query) {
     list.rows = list.rows.map(({ unreadReplies, unreadThrough, ...row }) =>
       unreadReplies ? { ...row, unreadReplies, unreadThrough } : row)
   }
+  if (appointment) {
+    list.related = db.prepare(`SELECT linked.id,s.starts,
+        CASE WHEN linked.id=a.previous THEN 'previous' ELSE 'replacement' END AS relation
+      FROM appointments a JOIN appointments linked ON linked.referral=a.referral
+        AND (linked.id=a.previous OR linked.previous=a.id)
+      JOIN appointment_slots s ON s.id=linked.slot AND s.facility=?
+      WHERE a.id=? ORDER BY relation,linked.created,linked.id`).all(user.facility, appointment)
+  }
   return list
 }
 

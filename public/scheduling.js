@@ -78,7 +78,9 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     const editable = role() !== 'auditor'
     const headings = ['reference', 'service', 'appointmentTime', 'status', ...(editable ? ['action'] : [])]
     const rows = appointments?.rows.map(row => [
-      reference(row.referral), t(row.service), date(row.starts),
+      reference(row.referral), t(row.service), patient() && !appointment
+        ? `<a href="${escape(appointmentDetailsURL(row.id))}"><time datetime="${escape(row.starts)}">${date(row.starts)}</time></a>`
+        : date(row.starts),
       status(row.status === 'scheduled' && !upcoming(row) ? 'pastAppointment' : row.status),
       ...(editable ? [`<div class="schedule-actions">
         ${upcoming(row) ? action('reschedule', { 'schedule-action': 'reschedule', referral: row.referral, previous: row.id }) +
@@ -115,6 +117,15 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         rows, headings, 'appointments', appointments.hasNext,
         patient() ? `<a class="button text" href="#queue">${t('myReferrals')}</a>` : '',
         appointmentPage, appointmentEmpty[reply] ?? periodEmpty[period]) : ''}
+      ${appointments?.related?.length ? `<section class="card schedule-card">
+        <div class="card-head"><h2>${t('rescheduleHistory')}</h2></div>
+        <ul class="appointment-history-links">${appointments.related.map(row => `<li>
+          <a href="${escape(appointmentDetailsURL(row.id, dashboard ? '#overview' : inbox))}" data-related-appointment="${row.relation}">
+            ${t(row.relation === 'previous' ? 'previousAppointment' : 'replacementAppointment')}
+            · <time datetime="${escape(row.starts)}">${date(row.starts)}</time>
+          </a>
+        </li>`).join('')}</ul>
+      </section>` : ''}
       ${slots ? section(selected === 'slots' ? null : 'appointmentSlots', slots.rows.map(row => [
         t(row.service), date(row.starts), status(row.occupied ? 'slotOccupied' : row.is_open ? 'slotOpen' : 'slotClosed'),
         row.occupied ? '—' : action(row.is_open ? 'closeSlot' : 'openSlot', {
