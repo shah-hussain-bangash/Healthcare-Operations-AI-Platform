@@ -2122,7 +2122,8 @@ async function render() {
   if (route === 'qualityMeasures') quality.bind(view)
   view.querySelector('#waitlist-filters')?.addEventListener('submit', event => {
     event.preventDefault()
-    schedule.filterWaitlist(event.currentTarget.elements.service.value)
+    const { service, sort } = event.currentTarget.elements
+    schedule.filterWaitlist(service.value, sort.value)
   })
   view.querySelector('#inbox-reminder-window')?.addEventListener('submit', event => {
     event.preventDefault()

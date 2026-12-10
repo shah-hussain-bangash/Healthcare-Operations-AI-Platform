@@ -270,7 +270,9 @@ export function waitlist(db, user, query) {
   allow(user, ...staff, 'patient')
   const availability = query.get('availability') ?? ''
   const service = query.get('service') ?? ''
-  if (!['', 'open', 'waiting'].includes(availability) || (service && !services.includes(service))) {
+  const sort = query.get('sort') ?? ''
+  if (!['', 'open', 'waiting'].includes(availability) || (service && !services.includes(service)) ||
+      !['', 'earliest'].includes(sort)) {
     throw new HttpError(400, 'invalid_filter')
   }
   const referral = query.get('referral')
@@ -288,7 +290,7 @@ export function waitlist(db, user, query) {
     ${service ? 'AND r.service=?' : ''}
     ) SELECT * FROM entries
     ${availability === 'open' ? 'WHERE nextStart IS NOT NULL' : availability === 'waiting' ? 'WHERE nextStart IS NULL' : ''}
-    ORDER BY joined,referral LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient,
+    ORDER BY ${sort === 'earliest' ? 'nextStart ASC NULLS LAST,' : ''}joined,referral LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient,
     ...(referral ? [referral] : []), ...(service ? [service] : []), pageSize + 1, page(query))
   return result(rows.map(row => ({ ...row, available: Number(row.nextStart !== null) })))
 }

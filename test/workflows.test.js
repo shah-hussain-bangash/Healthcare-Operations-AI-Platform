@@ -905,9 +905,17 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await call(waitlist + '?referral=invalid', { ...patient, expected: 400 })
   assert.equal(blocked.available, 0)
   assert.ok(!(await call(slots + '?referral=' + third, patient)).json.rows.some(row => row.id === wrongService))
+  await post(waitlist, patient, { action: 'join', referral: second })
+  assert.deepEqual((await call(waitlist + '?sort=earliest', coordinator)).json.rows.map(row => row.referral), [second, third])
+  assert.deepEqual((await call(waitlist + '?sort=earliest&availability=open&service=cardiology', coordinator)).json.rows.map(row => row.referral),
+    [second])
+  await call(waitlist + '?sort=invalid', { ...patient, expected: 400 })
+  for (const slot of alternatives) await post(slots, coordinator, { action: 'reopen', id: slot.id })
+  assert.deepEqual((await call(waitlist + '?sort=earliest', coordinator)).json.rows.map(row => [row.referral, row.nextStart]),
+    [[second, later.toISOString()], [third, alternatives[0].starts]])
+  await post(waitlist, patient, { action: 'leave', referral: second })
   await post(waitlist, patient, { action: 'leave', referral: third })
   assert.deepEqual((await call(selectedWaitlist, patient)).json.rows, [])
-  for (const slot of alternatives) await post(slots, coordinator, { action: 'reopen', id: slot.id })
 
   const move = { id: randomUUID(), action: 'reschedule', referral: first, slot: laterSlot, previous: appointment.id }
   await post(slots, coordinator, { action: 'close', id: laterSlot })
