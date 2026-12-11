@@ -1209,9 +1209,36 @@ async function journey(lang, width, height) {
     await fill(timeSelector, newSlot)
     await submit('#dialog .schedule-form')
     await visible(`${bookingLayout} [data-appointment-calendar]`)
+    const patientBooked = await page("new URLSearchParams(location.hash.split('?')[1]).get('appointment')")
     await changeSlot(offeredSlot, 'reopen')
     await go('overview', '.next-appointment [data-dashboard-appointment]')
     assert.equal(await page(`Boolean(${query(waitlistOpening)})`), false)
+    await page(`(async () => {
+      for (const [path, data] of [
+        ['/api/appointments', { action: 'cancel', id: ${quote(patientBooked)}, referral: ${quote(referral)} }],
+        ['/api/appointment-waitlist', { action: 'join', referral: ${quote(referral)} }]
+      ]) {
+        const response = await fetch(path, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+        })
+        if (!response.ok) throw new Error('Waitlist booking fixture failed: ' + response.status)
+      }
+    })()`)
+    await signOut()
+    await signIn('coordinator')
+    const staffQueue = 'waitlist?availability=open&service=cardiology&ref=' + shortReference
+    const staffBook = `${bookingLayout} [data-schedule-action=book][data-referral="${referral}"]`
+    await go(staffQueue, staffBook)
+    const staffTime = await page(`${query(staffBook)}.dataset.preferredStart`)
+    const staffSlot = await page(`fetch('/api/appointment-slots?referral=' + ${quote(referral)})
+      .then(response => response.json()).then(data => data.rows.find(row => row.starts === ${quote(staffTime)}).id)`)
+    await openDialog(staffBook, '.schedule-form select[name=slot]')
+    assert.equal(await page(`${query(timeSelector)}.value`), staffSlot)
+    await submit('#dialog .schedule-form')
+    await visible('.schedule-card .empty')
+    await wait("document.activeElement === document.querySelector('#waitlist-filters button[type=submit]')")
+    assert.equal(await page('location.hash'), '#' + staffQueue)
+    assert.equal(await page(`${query(referenceFilter)}.value`), shortReference)
     await signOut()
   }
 }

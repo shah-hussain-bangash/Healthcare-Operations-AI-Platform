@@ -228,8 +228,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
           ${staff() ? button('details', 'secondary', `data-open="${escape(row.referral)}"
             aria-label="${t('details')} #${escape(row.referral.slice(0, 8).toUpperCase())}"`) : ''}
           ${row.available ? action('bookAppointment', {
-            'schedule-action': 'book', referral: row.referral,
-            ...(patient() ? { 'preferred-start': row.nextStart } : {})
+            'schedule-action': 'book', referral: row.referral, 'preferred-start': row.nextStart
           }) : ''}
           ${patient() ? action('leaveWaitlist', { 'schedule-action': 'leave', referral: row.referral }) : ''}
         </div>`
@@ -262,18 +261,24 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         if (!isActive()) return
         dialog.close()
         notify(t('scheduleSaved'))
-        if (onSuccess) onSuccess(result)
+        if (onSuccess) await onSuccess(result)
         else render()
       })
     })
   }
 
-  function showSavedAppointment(saved) {
+  async function showSavedAppointment(saved) {
+    const hash = location.hash
+    if (staff() && hash.split('?')[0] === '#waitlist') {
+      await render()
+      if (location.hash === hash) document.querySelector('#waitlist-filters button[type=submit]')?.focus()
+      return
+    }
     const origin = appointmentState()
-    const fromDashboard = location.hash.split('?')[0] === '#overview' || origin.dashboard
-    const returnTo = fromDashboard ? '#overview' : origin.inbox || origin.list || appointmentListReturnURL(location.hash)
+    const fromDashboard = hash.split('?')[0] === '#overview' || origin.dashboard
+    const returnTo = fromDashboard ? '#overview' : origin.inbox || origin.list || appointmentListReturnURL(hash)
     const next = patient() ? appointmentDetailsURL(saved.id, returnTo) : '#appointments'
-    if (location.hash !== next) location.hash = next
+    if (hash !== next) location.hash = next
     else render()
   }
 
@@ -305,7 +310,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       form(dialog, ({ slot }) => request('/api/appointments', { action: previous ? 'reschedule' : 'book', id, slot, referral, previous }),
         saved => {
           pages = { appointments: 1, slots: 1 }
-          showSavedAppointment(saved)
+          return showSavedAppointment(saved)
         },
         error => ['slot_unavailable', 'appointment_overlap'].includes(error.message)
           ? booking(referral, previous, { id, refreshed: true }) : undefined)
