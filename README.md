@@ -10,6 +10,12 @@ CareOps follows a referral from service discovery and intake through staff revie
 
 *Staff overview from the portfolio preview, captured with synthetic records on 11 December 2026.*
 
+CareOps uses dark navy `#14213D` for headers and navigation, deep blue `#0B1D51` for hero surfaces, peach gold `#F4A261` for primary actions and accents, and white `#FFFFFF` for text on dark surfaces.
+
+| Workspace sign-in | Patient portal |
+| --- | --- |
+| ![CareOps sign-in with a navy header, gold action and a clinical team photo](docs/evidence/after/en-workspace-signin-current.jpg) | ![CareOps patient portal with a deep blue next-step card, gold action and consultation photo](docs/evidence/after/en-patient-dashboard-current.jpg) |
+
 The default `main` branch contains the baseline portal. The screenshots and scheduling updates below describe the active portfolio preview. [Draft PR #23][portfolio-pr]
 
 ## Try one complete referral
@@ -55,7 +61,7 @@ The captioned walkthrough follows one synthetic referral from the patient portal
 
 | Patient portal · Arabic mobile | Audit log · Arabic mobile |
 | --- | --- |
-| ![Arabic patient overview showing a request for more information and an appointment summary](docs/evidence/after/ar-390-patient.jpg) | ![Arabic audit log showing the reference filter, page size, and recorded audit events](docs/evidence/after/ar-390-audit-filters.jpg) |
+| ![Arabic patient overview showing a request for more information and the next appointment area](docs/evidence/after/ar-390-patient.jpg) | ![Arabic audit log showing the reference filter, page size, and recorded audit events](docs/evidence/after/ar-390-audit-filters.jpg) |
 | The patient sees the next action on their referral. | A reviewer can find events by record reference and open a referral's audit history from its delivery details. |
 
 <details>

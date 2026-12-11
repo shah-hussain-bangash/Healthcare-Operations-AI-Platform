@@ -206,7 +206,9 @@ function signIn() {
         </div>
       </main>
       <aside class="sign-brand" aria-labelledby="welcome-title">
-        <img class="sign-photo" src="${photo.source}" width="${photo.width}" height="${photo.height}" alt="${photo.alt}" fetchpriority="high">
+        <div class="sign-visual">
+          <img class="sign-photo" src="${photo.source}" width="${photo.width}" height="${photo.height}" alt="${photo.alt}" fetchpriority="high">
+        </div>
         <div class="sign-story">
           <h2 id="welcome-title">${photo.title}</h2>
           <p>${photo.description}</p>
@@ -333,7 +335,7 @@ function overviewHeader() {
         <a class="button overview-appointment-link" href="#appointments">${icon('appointments')}${t('appointments')}</a>
       </div>
     </div>
-    <img class="overview-team-image" src="/images/clinical-team.webp" width="1500" height="1000" alt="">
+    <div class="overview-visual"><img class="overview-team-image" src="/images/clinical-team.webp" width="1500" height="1000" alt=""></div>
   </header>`
 }
 
@@ -1129,7 +1131,7 @@ function patientNextStep(actions, appointment) {
       <h2>${heading}</h2><p>${description}</p>
       <div class="patient-next-actions">${action}</div>
     </div>
-
+    <div class="patient-next-visual"><img src="/images/consultation.webp" width="1280" height="640" alt=""></div>
   </section>`
 }
 
