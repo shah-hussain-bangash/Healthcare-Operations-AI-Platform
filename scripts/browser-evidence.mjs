@@ -1117,6 +1117,10 @@ async function journey(lang, width, height) {
     const staffOpening = '.waitlist-service-summary .table-scroll a[href="#waitlist?availability=open&service=cardiology"]'
     await go('overview', staffOpening)
     assert.equal(await page(`${query(staffOpening)}.textContent`), '1')
+    const waitlistCSV = '[data-waitlist-csv]'
+    const waitlistSnapshot = await page("document.querySelector('[data-waitlist-snapshot]').dateTime")
+    await verifyDownload(waitlistCSV, 'careops-waitlist-by-service.csv',
+      'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc\r\n' + 'cardiology,1,1,0,' + waitlistSnapshot + '\r\n')
     await click(staffOpening)
     await visible('[data-waitlist-availability=open][aria-current=page]')
     assert.equal(await page(`${query(serviceFilter)}.value`), 'cardiology')

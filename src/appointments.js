@@ -131,7 +131,7 @@ export function schedulingSnapshot(db, user) {
     WHERE r.facility=? GROUP BY r.service ORDER BY matching DESC,total DESC,r.service`).all(startsAfter, user.facility)
   const waiting = waitlistByService.reduce((sum, row) => sum + row.total, 0)
   const matching = waitlistByService.reduce((sum, row) => sum + row.matching, 0)
-  return { upcoming, waiting, matching, waitlistByService }
+  return { upcoming, waiting, matching, waitlistByService, asOf: startsAfter }
 }
 
 export function patientReferralActions(db, user) {

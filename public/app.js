@@ -863,21 +863,31 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
   </section>`
 }
 
-function waitlistServiceSummary(services) {
-  if (!services?.length) return ''
+function waitlistServiceSummary({ waitlistByService, asOf }) {
+  if (!waitlistByService?.length) return ''
   const count = (row, availability, total, label) => {
     if (!total) return number(0)
     const query = new URLSearchParams(availability ? { availability, service: row.service } : { service: row.service })
     return `<a href="#waitlist?${escape(query)}" aria-label="${escape(t(row.service))} · ${number(total)} ${t(label)}">${number(total)}</a>`
   }
-  const rows = services.map(row => [
+  const rows = waitlistByService.map(row => [
     escape(t(row.service)),
     count(row, '', row.total, 'allWaitlistEntries'),
     count(row, 'open', row.matching, 'waitlistAvailableTimes'),
     count(row, 'waiting', row.total - row.matching, 'waitlistWaitingTimes')
   ])
+  const csv = [
+    'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc',
+    ...waitlistByService.map(row => [row.service, row.total, row.matching, row.total - row.matching, asOf].join(','))
+  ].join('\r\n') + '\r\n'
   return `<section class="card waitlist-service-summary" aria-labelledby="waitlist-service-title">
-    <div class="card-head"><h3 id="waitlist-service-title">${t('waitlistByService')}</h3></div>
+    <div class="card-head">
+      <div><h3 id="waitlist-service-title">${t('waitlistByService')}</h3>
+        <p class="muted">${t('appointmentSnapshotTime')} · <time data-waitlist-snapshot datetime="${escape(asOf)}">${date(asOf)}</time>
+          <bdi>(${escape(timeZone())})</bdi></p></div>
+      <a class="button secondary" data-waitlist-csv download="careops-waitlist-by-service.csv"
+        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('waitlistDownload')}</a>
+    </div>
     ${activityRecords(['service', 'allWaitlistEntries', 'waitlistAvailableTimes', 'waitlistWaitingTimes'], rows, 0)}
   </section>`
 }
@@ -928,7 +938,7 @@ function operationsCenter(operations, appointmentScope) {
           ${queueLink('waitlist?availability=open', t('waitlistWithSlots'), scheduling.matching)}
         </ul>
       </section>
-      ${waitlistServiceSummary(scheduling.waitlistByService)}
+      ${waitlistServiceSummary(scheduling)}
       ${appointmentQuestionsByService(operations, appointmentScope)}
     </div>
   </section>`
