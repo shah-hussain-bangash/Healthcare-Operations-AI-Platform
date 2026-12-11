@@ -16,6 +16,7 @@ const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
 const services = ['cardiology', 'orthopedics', 'neurology', 'endocrinology', 'general']
 const statuses = ['submitted', 'needs_info', 'approved']
+const deliveryStatuses = ['sending', 'retryable', 'rejected', 'delivered']
 const ownershipQueues = { mine: 'myAssignedReferrals', unassigned: 'unassignedReferrals', escalated: 'escalatedReferrals' }
 
 
@@ -30,7 +31,6 @@ let catalogCache
 let auditTrail = []
 let auditBefore = null
 let auditFilterKey = ''
-let exchangeFilters = { status: '', page: 1 }
 
 const t = (key) => (lang === 'ar' ? ar : en)[key] ?? en[key] ?? key
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -1444,7 +1444,7 @@ const auditSamples = clinicalAuditSamples({ t, escape, option, number, date, req
   frame: () => renderId })
 const quality = safetyQualityMeasures({ t, escape, number, request, go,
   percent: value => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(value) })
-const guide = createDemoGuide({ user: () => session.user, language: () => lang, number, t, escape, request, button, auditRoute })
+const guide = createDemoGuide({ user: () => session.user, language: () => lang, number, t, escape, request, button, auditRoute, exchangeRoute })
 const views = { 'demo-guide': guide.view, conversations: conversationsView, inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: () => schedule.view('appointments'),
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
   complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view,
@@ -1679,10 +1679,30 @@ async function openReferral(id, panel = null) {
   })
 }
 
+function currentExchangeFilters() {
+  const params = new URLSearchParams(location.hash.split('?')[1])
+  const page = Number(params.get('page') ?? 1)
+  return {
+    status: params.get('status') ?? '',
+    ref: params.get('ref') ?? '',
+    page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
+  }
+}
+
+function exchangeRoute({ status, ref, page = 1 }) {
+  const params = new URLSearchParams()
+  if (status) params.set('status', status)
+  if (ref) params.set('ref', ref.trim().replace(/^#/, '').toLowerCase())
+  if (page > 1) params.set('page', page)
+  return 'exchange' + (params.size ? '?' + params : '')
+}
+
 async function exchangeView() {
-  const status = new URLSearchParams(location.hash.split('?')[1]).get('status') ?? ''
-  if (exchangeFilters.status !== status) exchangeFilters = { status, page: 1 }
-  const result = await request('/api/exchange?' + new URLSearchParams(exchangeFilters))
+  const { status, ref, page } = currentExchangeFilters()
+  const result = await request('/api/exchange?' + new URLSearchParams({ status, ref, page })).catch(error => {
+    if (error.message === 'invalid_filter') return { enabled: true, rows: [], hasNext: false, invalid: true }
+    throw error
+  })
   if (!result.enabled) return `<p class="page-intro">${t('exchange_unavailable')}</p>`
   const records = result.rows.map(row => {
     const reference = '#' + escape(row.referral.slice(0, 8).toUpperCase())
@@ -1694,13 +1714,23 @@ async function exchangeView() {
   })
   return `<p class="page-intro">${t('exchangeIntro')}</p><section class="card">
     <form id="exchange-filters" class="filters exchange-filters">
+      <label>${t('searchRef')}<input type="search" name="ref" dir="ltr" maxlength="37"
+        pattern="#?[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}-4[A-Fa-f0-9]{3}-[89AaBb][A-Fa-f0-9]{3}-[A-Fa-f0-9]{12})?"
+        value="${escape(ref)}" aria-describedby="exchange-reference-hint">
+        <small class="muted" id="exchange-reference-hint">${t('auditReferenceHint')}</small></label>
       <label>${t('deliveryLabel')}<select name="status">
-        ${option('', t('allStatuses'), exchangeFilters.status)}
-        ${['sending', 'retryable', 'rejected', 'delivered'].map(key => option(key, t(key), exchangeFilters.status)).join('')}
-      </select></label><button type="submit" class="button secondary">${t('applyFilters')}</button>
+        ${option('', t('allStatuses'), status)}
+        ${deliveryStatuses.map(key => option(key, t(key), status)).join('')}
+      </select></label>
+      <div class="queue-filter-actions"><button type="submit" class="button secondary">${t('applyFilters')}</button>
+        ${ref ? `<a class="button text" href="#${escape(exchangeRoute({ status: deliveryStatuses.includes(status) ? status : '' }))}" data-clear-exchange-ref>${t('clearReference')}</a>` : ''}
+      </div>
     </form>
-    ${activityRecords(['reference', 'service', 'deliveryLabel', 'attemptsLabel', 'updated', 'action'], records, 1, 'exchangeEmpty')}
-    ${pager(exchangeFilters.page, result.hasNext)}
+    ${result.invalid ? `<p class="inline-error" role="alert">${t('invalid_filter')}</p>` :
+      activityRecords(['reference', 'service', 'deliveryLabel', 'attemptsLabel', 'updated', 'action'], records, 1, 'exchangeEmpty')}
+    ${records.length === 0 && status && ref && !result.invalid ? `<div class="exchange-empty-actions">
+      <a class="button secondary" href="#${escape(exchangeRoute({ ref }))}" data-exchange-all-states>${t('exchangeAllStatesForReference')}</a></div>` : ''}
+    ${result.invalid ? '' : pager(page, result.hasNext && page < 10000)}
     </section>`
 }
 
@@ -2128,7 +2158,8 @@ function updatePage(route, control) {
     const filters = currentQueueFilters()
     return go(queueHash({ ...filters, page: filters.page + (next ? 1 : -1) }))
   } else if (route === 'exchange') {
-    exchangeFilters.page += next ? 1 : -1
+    const filters = currentExchangeFilters()
+    return go(exchangeRoute({ ...filters, page: filters.page + (next ? 1 : -1) }))
   } else if (route === 'audit') {
     if (next) { auditTrail.push(auditBefore); auditBefore = control.dataset.before }
     else auditBefore = auditTrail.pop()
@@ -2226,9 +2257,7 @@ async function render() {
   })
   view.querySelector('#exchange-filters')?.addEventListener('submit', event => {
     event.preventDefault()
-    const status = new FormData(event.currentTarget).get('status')
-    exchangeFilters.page = 1
-    go(status ? 'exchange?' + new URLSearchParams({ status }) : 'exchange')
+    go(exchangeRoute(Object.fromEntries(new FormData(event.currentTarget))))
   })
   for (const control of view.querySelectorAll('[data-page]')) {
     control.addEventListener('click', () => updatePage(route, control))
@@ -2279,7 +2308,6 @@ app.addEventListener('click', async event => {
       auditTrail = []
       auditBefore = null
       auditFilterKey = ''
-      exchangeFilters = { status: '', page: 1 }
       schedule.reset()
       history.replaceState(null, '', destination)
       render()

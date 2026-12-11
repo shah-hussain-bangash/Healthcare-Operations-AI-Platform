@@ -39,7 +39,7 @@ function nextStage(row, exchange) {
   return exchange?.consent?.state === 'granted' ? 'deliver' : 'consent'
 }
 
-export function createDemoGuide({ user, language, number, t, escape, request, button, auditRoute }) {
+export function createDemoGuide({ user, language, number, t, escape, request, button, auditRoute, exchangeRoute }) {
   const storageKey = () => 'careops-demo-referral:' + user().facility
 
   const reviewKey = () => 'careops-demo-review:' + user().facility
@@ -138,7 +138,7 @@ export function createDemoGuide({ user, language, number, t, escape, request, bu
     } else if (stage === 'consent' || stage === 'deliver') {
       action = `<div class="schedule-actions">
         ${button(needsRetry ? 'retryExchange' : 'referralExchange', 'primary', `data-referral-exchange="${ref}" data-guide-exchange`)}
-        ${needsRetry ? `<a class="button secondary" href="#exchange?status=retryable">${t('unconfirmedDeliveries')}</a>` : ''}
+        ${needsRetry ? `<a class="button secondary" href="#${escape(exchangeRoute({ status: 'retryable', ref: row.id }))}">${t('unconfirmedDeliveries')}</a>` : ''}
       </div>`
     } else if (stage === 'audit') {
       action = `<a class="button primary" href="#${escape(auditRoute(row.id))}">${t(title)}</a>`

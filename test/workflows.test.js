@@ -137,7 +137,19 @@ test('the demo can rehearse a single unconfirmed referral delivery under current
 
   const first = (await call(exchange, { ...reviewer, data: simulate })).json
   assert.deepEqual([first.state, first.attempts, first.receipt, first.error], ['retryable', 1, null, 'delivery_unconfirmed'])
-  assert.deepEqual((await call('/api/exchange?status=retryable', coordinator)).json.rows.map(row => row.referral), [id])
+  const queue = (filters, session = coordinator) => call('/api/exchange?' + new URLSearchParams(filters), session)
+  assert.deepEqual((await queue({ status: 'retryable' })).json.rows.map(row => row.referral), [id])
+  assert.deepEqual((await queue({ status: 'retryable', ref: '#' + id.slice(0, 8).toUpperCase() })).json.rows.map(row => row.referral), [id])
+  assert.deepEqual((await queue({ ref: id.toUpperCase() })).json.rows.map(row => row.referral), [id])
+  assert.deepEqual((await queue({ status: 'delivered', ref: id })).json.rows, [])
+  assert.deepEqual((await queue({ status: 'retryable', ref: id, page: 2 })).json.rows, [])
+  const unrelated = id.replace(/^./, digit => digit === 'a' ? 'b' : 'a')
+  assert.deepEqual((await queue({ ref: unrelated })).json.rows, [])
+  const otherFacility = { cookie: await login('reviewer', 'harbor') }
+  assert.deepEqual((await queue({ ref: id }, otherFacility)).json.rows, [])
+  for (const ref of ['#', '12345', '1234567%', id.slice(0, -1)]) {
+    assert.equal((await queue({ ref }, { ...coordinator, expected: 400 })).json.error, 'invalid_filter')
+  }
   assert.deepEqual((await call('/api/operations', reviewer)).json.exchange, { retryable: 1, rejected: 0 })
 
   await call(exchange, { ...patient, data: { ...grant, action: 'withdraw', version: 1 } })

@@ -552,9 +552,16 @@ dialog h2:focus { outline: none; }
 .conversation-status, .conversation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .activity-title, .activity-list dd { overflow-wrap: anywhere; }
 .activity-list .button { min-height: 2.65rem; }
-.filters.exchange-filters { grid-template-columns: minmax(0, 19rem) auto; justify-content: start; }
-@media (max-width: 480px) {
-  .filters.exchange-filters { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+.filters.exchange-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: start;
+}
+.exchange-filters small { font-weight: 400; }
+.exchange-filters .queue-filter-actions { padding-block-start: 1.65rem; }
+.exchange-empty-actions { padding: 0 var(--panel-pad) var(--panel-pad); }
+@media (max-width: 800px) {
+  .filters.exchange-filters { grid-template-columns: minmax(0, 1fr); }
+  .exchange-filters .queue-filter-actions { padding-block-start: 0; }
 }
 
 .filters.audit-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }

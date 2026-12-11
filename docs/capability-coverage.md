@@ -27,7 +27,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | 130 | Partial | Role-gated approval and manual reviewer workflow. |
 | 141 | Supported workflow | Append-only application audit events with facility-scoped investigation by record reference, event type, UTC date range, and pagination. |
 | 142 | Partial | Local session revocation and protected cookies. Encryption at rest is deployment infrastructure. |
-| 143 | Partial | Staff delivery queue with rejected and unconfirmed states and manual retry following a fresh consent and receiver check. |
+| 143 | Partial | Staff delivery queue with rejected and unconfirmed states, search by referral reference, and manual retry following a fresh consent and receiver check. Search and status filters stay in the URL. Staff can retain the same referral reference while switching to all delivery statuses after a retry. |
 | 148 | Partial | Database-derived referral counts, ownership and delivery exception queues, and oldest pending referrals. Staff can also see median patient reply time and the share of measured replies within the configured target. |
 | 153 | Partial | Withdrawal blocks new sends and retries through CareOps. Management of previously delivered copies is handled by the recipient. |
 | 154 | Partial | Patients can enable or disable in-portal appointment reminders and choose 2, 24, or 48 hours of notice from the inbox or patient dashboard. |

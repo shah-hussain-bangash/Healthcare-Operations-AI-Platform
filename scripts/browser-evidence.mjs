@@ -1571,18 +1571,39 @@ async function guidedReferral(lang, width, height) {
     await visible('#dialog .badge.retryable')
     assert.equal(await page(`Boolean(${query(practice)})`), false)
     await close()
-    await visible(step('deliver') + ' a[href="#exchange?status=retryable"]')
+    const filteredQueue = 'exchange?status=retryable&ref='
+    const exactLink = step('deliver') + ` a[href="#${filteredQueue}${ref}"]`
+    await visible(exactLink)
+    await click(exactLink)
+    const referralInQueue = `.table-scroll [data-referral-exchange="${ref}"]`
+    await visible(referralInQueue)
+    const refFilter = '#exchange-filters input[name=ref]'
+    assert.equal(await page(`${query(refFilter)}.value`), ref)
+    await go(filteredQueue + ref + '&page=2', '[data-page=previous]:enabled')
+    await click('[data-page=previous]')
+    await visible(referralInQueue)
+    assert.equal(await page('location.hash'), '#' + filteredQueue + ref)
     const notice = '[data-delivery-attention] a[href="#exchange?status=retryable"]'
     await go('overview', notice)
     await click(notice)
-    const referralInQueue = `.table-scroll [data-referral-exchange="${ref}"]`
     await visible(referralInQueue)
+    const shortRef = ref.slice(0, 8)
+    await fill(refFilter, '#' + shortRef.toUpperCase())
+    await submit('#exchange-filters')
+    await wait(`location.hash === ${quote('#' + filteredQueue + shortRef)} && document.querySelector('#view[aria-busy=false]')`)
+    await visible(referralInQueue)
+    assert.equal(await page(`${query('[data-clear-exchange-ref]')}.hash`), '#exchange?status=retryable')
     await checkpoint('guided-unconfirmed-delivery', true, '.table-scroll')
     await openDialog(referralInQueue, '#exchange-form')
     await click('#exchange-form input[required]')
     await submit('#exchange-form')
     await visible('#dialog .badge.delivered')
     await close()
+    await visible('[data-exchange-all-states]')
+    assert.equal(await page('location.hash'), '#' + filteredQueue + shortRef)
+    await click('[data-exchange-all-states]')
+    await visible(referralInQueue)
+    assert.equal(await page('location.hash'), '#exchange?ref=' + shortRef)
     await click(guide)
   } else {
     await submit('#exchange-form')

@@ -25,8 +25,8 @@ The guide includes recovery notes at booking and delivery. The browser check clo
 ### Practice unconfirmed delivery
 
 1. After the patient grants consent, sign in as the reviewer and open the exchange panel from the guide. Select **Practice recovery with an unconfirmed first delivery**, confirm the recipient, and send.
-2. Close the panel and open **Unconfirmed deliveries** from the guide or staff dashboard. Find the same referral and open its exchange details.
-3. Confirm the recipient and choose **Retry delivery**. Check the simulated receipt, then open the audit log from the guide and find both the unconfirmed and confirmed events.
+2. Close the panel and open **Unconfirmed deliveries** from the guide to see the exact referral. From the staff dashboard, the same queue accepts either the eight-character reference or the full referral ID. Open the referral’s exchange details.
+3. Confirm the recipient and choose **Retry delivery**. Check the simulated receipt. When the referral leaves the unconfirmed queue, **Show all statuses for this reference** keeps the search and shows the confirmed delivery. Open the audit log from the guide and find both events.
 
 The exercise is optional and available in demo mode. Retry still requires current consent. The HTTPS fixture separately verifies conditional retry against a receiver that already holds the resource. [Unconfirmed queue screenshot](evidence/after/en-guided-unconfirmed-delivery.jpg)
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { audit, transaction } from './database.js'
-import { allow, findReferral, HttpError, serviceRequest } from './referrals.js'
+import { allow, findReferral, HttpError, referralId, serviceRequest } from './referrals.js'
 
 const timeout = 8000
 const lease = 30000
@@ -86,14 +86,27 @@ export function exchangeQueue(db, user, config, query) {
   const target = recipient(config, user)
   if (!target) return { enabled: false, rows: [], hasNext: false }
   const status = query.get('status') || ''
+  const search = (query.get('ref') ?? '').trim().toLowerCase()
+  const ref = search.replace(/^#/, '')
   const page = Number(query.get('page') ?? 1)
   if ((status && !['sending', 'retryable', 'rejected', 'delivered'].includes(status)) ||
+      (search && !/^[a-f0-9]{8}$/.test(ref) && !referralId.test(ref)) ||
       !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
+  const conditions = []
+  const parameters = [Date.now() - lease, target.key, user.facility]
+  if (status) {
+    conditions.push('status=?')
+    parameters.push(status)
+  }
+  if (ref) {
+    conditions.push('referral LIKE ?')
+    parameters.push(ref + '%')
+  }
   const rows = db.prepare(`
     ${facilityDeliveries}
-    SELECT * FROM facility_deliveries ${status ? 'WHERE status=?' : ''}
+    SELECT * FROM facility_deliveries ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''}
     ORDER BY updated DESC,referral LIMIT 13 OFFSET ?
-  `).all(Date.now() - lease, target.key, user.facility, ...(status ? [status] : []), (page - 1) * 12)
+  `).all(...parameters, (page - 1) * 12)
   return { enabled: true, rows: rows.slice(0, 12), hasNext: rows.length > 12 }
 }
 
