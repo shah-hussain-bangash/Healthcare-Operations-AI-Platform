@@ -1069,6 +1069,9 @@ async function journey(lang, width, height) {
     await submit('#dialog .schedule-form')
     await wait("document.activeElement.id === 'selected-waitlist-title'")
     assert.equal(await page('location.hash'), '#waitlist?referral=' + referral)
+    const waited = `${bookingLayout} [data-waitlist-duration]`
+    await visible(waited)
+    assert.equal(await page(`${query(waited)}.textContent`), 'Less than 1 hour')
     await visible(`${bookingLayout} [data-schedule-action=leave][data-referral="${referral}"]`)
     await visible('a[href="#waitlist"].button.secondary')
     const staffHeaders = { Origin: origin, 'Content-Type': 'application/json' }

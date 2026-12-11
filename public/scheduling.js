@@ -87,6 +87,13 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   const attributes = values => Object.entries(values).map(([key, value]) => `data-${key}="${escape(value)}"`).join(' ')
   const action = (label, data) => button(label, 'secondary', attributes(data))
 
+  function waitDuration(hours) {
+    if (hours < 1) return t('waitlistUnderHour')
+    const unit = hours < 24 ? 'hour' : 'day'
+    const amount = unit === 'hour' ? hours : Math.floor(hours / 24)
+    return new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit, unitDisplay: 'long' }).format(amount)
+  }
+
   function section(title, rows, headings, kind, hasNext, extra = '', index = pages[kind], empty = 'scheduleEmpty') {
     return `<section class="card schedule-card">
       ${title || extra ? `<div class="card-head">${title ? `<h2>${t(title)}</h2>` : ''}${extra}</div>` : ''}
@@ -201,7 +208,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
           ? `<a href="${escape(waitlistURL({ ...waitlistFiltersState, referral: row.referral }))}" data-open-waitlist-entry="${escape(row.referral)}"
             aria-label="${t('viewWaitlistEntry')} #${escape(row.referral.slice(0, 8).toUpperCase())}">${reference(row.referral)}</a>`
           : reference(row.referral),
-        t(row.service), date(row.joined),
+        t(row.service), `<div><time datetime="${escape(row.joined)}">${date(row.joined)}</time>
+          <div class="muted"><small data-waitlist-duration>${escape(waitDuration(row.waitHours))}</small></div></div>`,
         row.nextStart ? `<time datetime="${escape(row.nextStart)}">${date(row.nextStart)}</time>` : '—',
         status(row.available ? 'slotOpen' : 'waiting'),
         `<div class="schedule-actions">

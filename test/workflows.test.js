@@ -894,6 +894,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
       .run(new Date(Date.now() - 8 * 86400000).toISOString(), third)
   } finally { waitingFixture.close() }
   const blocked = (await call(waitlist, coordinator)).json.rows.find(row => row.referral === third)
+  assert.equal(blocked.waitHours, 8 * 24)
   assert.equal(blocked.nextStart, null)
   const waitingActions = (await call('/api/overview', patient)).json.referralActions
   assert.equal(waitingActions.waitlistReady, null)
@@ -954,6 +955,7 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   await post(waitlist, patient, { action: 'join', referral: second })
   await post(waitlist, patient, { action: 'join', referral: second })
   const waiting = (await call(waitlist, coordinator)).json.rows
+  assert.equal(waiting[0].waitHours, 0)
   assert.deepEqual((await call(waitlist + '?availability=open', coordinator)).json.rows.map(row => row.referral), [second])
   assert.deepEqual((await call(waitlist + '?availability=open&service=cardiology', coordinator)).json.rows.map(row => row.referral), [second])
   assert.deepEqual((await call(waitlist + '?availability=open&service=neurology', coordinator)).json.rows, [])

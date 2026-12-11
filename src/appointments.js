@@ -305,7 +305,10 @@ export function waitlist(db, user, query) {
     ORDER BY ${sort === 'earliest' ? 'nextStart ASC NULLS LAST,' : ''}joined,referral LIMIT ? OFFSET ?`)
     .all(new Date(current).toISOString(), user.facility, ...patient, ...(referral ? [referral] : []), ...(service ? [service] : []),
       ...(availability === 'waiting-week' ? [new Date(current - waitlistWeek).toISOString()] : []), pageSize + 1, page(query))
-  return result(rows.map(row => ({ ...row, available: Number(row.nextStart !== null) })))
+  return result(rows.map(row => ({
+    ...row, available: Number(row.nextStart !== null),
+    waitHours: Math.max(0, Math.floor((current - Date.parse(row.joined)) / 3600000))
+  })))
 }
 
 export function changeWaitlist(db, user, input) {
