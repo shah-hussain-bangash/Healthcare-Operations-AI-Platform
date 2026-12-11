@@ -864,7 +864,6 @@ function appointmentQuestionsByService(operations, scope = 'facility') {
 }
 
 function waitlistServiceSummary({ waitlistByService, asOf }) {
-  if (!waitlistByService?.length) return ''
   const count = (row, availability, total, label) => {
     if (!total) return number(0)
     const query = new URLSearchParams(availability ? { availability, service: row.service } : { service: row.service })
@@ -887,10 +886,13 @@ function waitlistServiceSummary({ waitlistByService, asOf }) {
       <div><h3 id="waitlist-service-title">${t('waitlistByService')}</h3>
         <p class="muted">${t('appointmentSnapshotTime')} · <time data-waitlist-snapshot datetime="${escape(asOf)}">${date(asOf)}</time>
           <bdi>(${escape(timeZone())})</bdi></p></div>
-      <a class="button secondary" data-waitlist-csv download="careops-waitlist-by-service.csv"
-        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('waitlistDownload')}</a>
+      <div class="schedule-actions">
+        ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-waitlist-snapshot')}
+        ${rows.length ? `<a class="button secondary" data-waitlist-csv download="careops-waitlist-by-service.csv"
+          href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('waitlistDownload')}</a>` : ''}
+      </div>
     </div>
-    ${activityRecords(['service', 'allWaitlistEntries', 'waitlistAvailableTimes', 'waitlistWaitingTimes', 'waitlistOldestWaiting'], rows, 0)}
+    ${activityRecords(['service', 'allWaitlistEntries', 'waitlistAvailableTimes', 'waitlistWaitingTimes', 'waitlistOldestWaiting'], rows, 0, 'waitlistSummaryEmpty')}
   </section>`
 }
 
@@ -901,8 +903,8 @@ function operationsCenter(operations, appointmentScope) {
   </section>`
   const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions,
     appointmentQuestionsDueSoon, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
-  const queueLink = (target, title, value, snapshotCount) => `<li><a href="#${target}"><span>${title}</span>
-    <strong class="task-count"${snapshotCount ? ` data-appointment-count="${snapshotCount}"` : ''}>${number(value)}</strong>${icon('arrow')}</a></li>`
+  const queueLink = (target, title, value, snapshotCount, group = 'appointment') => `<li><a href="#${target}"><span>${title}</span>
+    <strong class="task-count"${snapshotCount ? ` data-${group}-count="${snapshotCount}"` : ''}>${number(value)}</strong>${icon('arrow')}</a></li>`
   return `<section class="operations-center" aria-labelledby="operations-center-title">
     <h2 id="operations-center-title">${t('operationsCenter')}</h2>
     <div class="operations-grid">
@@ -935,9 +937,9 @@ function operationsCenter(operations, appointmentScope) {
       <section class="card operations-card">
         <h3>${icon('appointments')}${t('schedulingSnapshot')}</h3>
         <ul class="operations-list task-list">
-          ${queueLink('appointments', t('upcoming48'), scheduling.upcoming)}
-          ${queueLink('waitlist', t('waitlistTotal'), scheduling.waiting)}
-          ${queueLink('waitlist?availability=open', t('waitlistWithSlots'), scheduling.matching)}
+          ${queueLink('appointments', t('upcoming48'), scheduling.upcoming, 'upcoming', 'scheduling')}
+          ${queueLink('waitlist', t('waitlistTotal'), scheduling.waiting, 'waiting', 'scheduling')}
+          ${queueLink('waitlist?availability=open', t('waitlistWithSlots'), scheduling.matching, 'matching', 'scheduling')}
         </ul>
       </section>
       ${waitlistServiceSummary(scheduling)}
@@ -946,8 +948,9 @@ function operationsCenter(operations, appointmentScope) {
   </section>`
 }
 
-async function refreshAppointmentSnapshot(control) {
-  const panel = control.closest('.appointment-service-summary')
+async function refreshOperationsSnapshot(control) {
+  const waitlist = control.hasAttribute('data-refresh-waitlist-snapshot')
+  const panel = control.closest(waitlist ? '.waitlist-service-summary' : '.appointment-service-summary')
   if (panel.getAttribute('aria-busy') === 'true') return
   const scope = panel.dataset.appointmentReportScope
   const center = panel.closest('.operations-center')
@@ -957,12 +960,17 @@ async function refreshAppointmentSnapshot(control) {
     const operations = await request('/api/operations')
     if (!panel.isConnected) return
     const restoreFocus = panel.contains(document.activeElement)
-    panel.outerHTML = appointmentQuestionsByService(operations, scope)
-    for (const count of center.querySelectorAll('[data-appointment-count]')) {
-      count.textContent = number(operations[count.dataset.appointmentCount])
+    panel.outerHTML = waitlist ? waitlistServiceSummary(operations.scheduling) : appointmentQuestionsByService(operations, scope)
+    const countKey = waitlist ? 'data-scheduling-count' : 'data-appointment-count'
+    const counts = waitlist ? operations.scheduling : operations
+    for (const count of center.querySelectorAll(`[${countKey}]`)) {
+      count.textContent = number(counts[count.getAttribute(countKey)])
     }
-    if (restoreFocus) center.querySelector('[data-refresh-appointment-snapshot]')?.focus({ preventScroll: true })
-    notify(t('appointmentSnapshotRefreshed'))
+    if (restoreFocus) {
+      const button = waitlist ? '[data-refresh-waitlist-snapshot]' : '[data-refresh-appointment-snapshot]'
+      center.querySelector(button)?.focus({ preventScroll: true })
+    }
+    notify(t(waitlist ? 'waitlistSnapshotRefreshed' : 'appointmentSnapshotRefreshed'))
   } catch (error) {
     if (panel.isConnected) showError(error)
   } finally {
@@ -2267,8 +2275,8 @@ app.addEventListener('click', async event => {
       await openExchange(control.dataset.referralExchange)
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
-    } else if (control.matches('[data-refresh-appointment-snapshot]')) {
-      await refreshAppointmentSnapshot(control)
+    } else if (control.matches('[data-refresh-appointment-snapshot], [data-refresh-waitlist-snapshot]')) {
+      await refreshOperationsSnapshot(control)
     } else if (control.matches('[data-copy-appointment-backlog-link]')) {
       await copyAppointmentBacklogLink(control)
     } else if (control.matches('[data-missed-replies]')) {

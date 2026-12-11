@@ -1124,12 +1124,19 @@ async function journey(lang, width, height) {
       header + 'cardiology,1,0,1,' + waitingSnapshot + ',' + joined + '\r\n')
     await click(oldestWait)
     await visible('[data-waitlist-availability=waiting][aria-current=page]')
+    await go('overview', oldestWait)
     for (const slot of openSlots) await changeSlot(slot.id, 'reopen')
     const staffOpening = '.waitlist-service-summary .table-scroll a[href="#waitlist?availability=open&service=cardiology"]'
-    await go('overview', staffOpening)
+    const refreshWaitlist = '[data-refresh-waitlist-snapshot]'
+    await click(refreshWaitlist)
+    await visible(staffOpening)
+    assert.equal(await page('location.hash'), '#overview')
+    assert.equal(await page(`document.activeElement === ${query(refreshWaitlist)}`), true)
+    assert.equal(await page("document.querySelector('[data-scheduling-count=matching]').textContent"), '1')
     assert.equal(await page(`${query(staffOpening)}.textContent`), '1')
     const waitlistCSV = '[data-waitlist-csv]'
     const waitlistSnapshot = await page("document.querySelector('[data-waitlist-snapshot]').dateTime")
+    assert.ok(Date.parse(waitlistSnapshot) > Date.parse(waitingSnapshot))
     await verifyDownload(waitlistCSV, 'careops-waitlist-by-service.csv',
       header + 'cardiology,1,1,0,' + waitlistSnapshot + ',\r\n')
     await click(staffOpening)
