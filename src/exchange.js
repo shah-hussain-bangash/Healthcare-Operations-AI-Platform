@@ -121,6 +121,8 @@ export function exchangeExceptions(db, user, config) {
   if (!target) return null
   return db.prepare(`${facilityDeliveries}
     SELECT COUNT(CASE WHEN status='retryable' THEN 1 END) AS retryable,
+      COUNT(CASE WHEN status='retryable' AND consentState='granted' THEN 1 END) AS retryableConsentGranted,
+      COUNT(CASE WHEN status='retryable' AND consentState<>'granted' THEN 1 END) AS retryableConsentNeeded,
       COUNT(CASE WHEN status='rejected' THEN 1 END) AS rejected
     FROM facility_deliveries`).get(Date.now() - lease, target.key, user.facility)
 }

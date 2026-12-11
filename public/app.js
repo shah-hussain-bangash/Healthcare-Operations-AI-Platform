@@ -915,7 +915,15 @@ function deliveryAttention(exchange) {
     <h2 id="delivery-attention-title">${t('deliveryAttention')}</h2>
     <p>${t('deliveryAttentionDetail')}</p>
     <div class="schedule-actions">${exceptions.map(([status, label]) => `
-      <a class="button secondary" href="#exchange?status=${status}">${t(label)} · ${number(exchange[status])}</a>`).join('')}</div>
+      <a class="button secondary" href="#${escape(exchangeRoute({ status }))}">${t(label)} · ${number(exchange[status])}</a>`).join('')}</div>
+    ${exchange.retryable ? `<div class="delivery-consent-breakdown">
+      <h3>${t('unconfirmedConsentBreakdown')}</h3>
+      <ul class="schedule-actions">
+        ${[['granted', 'exchangeConsentGranted', exchange.retryableConsentGranted],
+          ['needed', 'exchangeConsentNeeded', exchange.retryableConsentNeeded]].map(([consent, label, count]) => `
+            <li><a class="button secondary" href="#${escape(exchangeRoute({ status: 'retryable', consent }))}">
+              ${t(label)} <strong data-exchange-consent-count="${consent}">${number(count)}</strong></a></li>`).join('')}
+      </ul></div>` : ''}
   </section>`
 }
 

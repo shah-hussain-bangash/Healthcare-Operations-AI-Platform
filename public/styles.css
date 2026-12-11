@@ -664,3 +664,15 @@ dialog h2:focus { outline: none; }
 .demo-review-panel p + .button,
 .demo-review-panel p + .schedule-actions { margin-block-start: .6rem; }
 #view > .demo-review-panel + .card { margin-block-start: var(--gap); }
+
+.delivery-consent-breakdown { margin-block-start: 1rem; }
+.delivery-consent-breakdown h3 { margin-block-end: .4rem; font-size: 1rem; }
+.delivery-consent-breakdown ul { list-style: none; padding: 0; margin: 0; }
+.delivery-consent-breakdown strong {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.75rem;
+  padding: .25rem;
+  border-radius: .35rem;
+  background: var(--soft);
+}

@@ -1584,6 +1584,13 @@ async function guidedReferral(lang, width, height) {
     await visible(referralInQueue)
     assert.equal(await page('location.hash'), '#' + filteredQueue + ref)
     const notice = '[data-delivery-attention] a[href="#exchange?status=retryable"]'
+    const consentNotice = value => `[data-delivery-attention] a[href="#exchange?status=retryable&consent=${value}"]`
+    const consentCount = value => page(`Number(${query(`[data-exchange-consent-count=${value}]`)}.textContent)`)
+    await go('overview', consentNotice('granted'))
+    assert.deepEqual([await consentCount('granted'), await consentCount('needed')], [1, 0])
+    await click(consentNotice('granted'))
+    await visible(referralInQueue)
+    assert.equal(await page('location.hash'), '#exchange?status=retryable&consent=granted')
     await go('overview', notice)
     await click(notice)
     await visible(referralInQueue)
@@ -1613,7 +1620,13 @@ async function guidedReferral(lang, width, height) {
       return response.json()
     }
     const withdrawn = await changeConsent('withdraw', consent.version)
-    await fill(consentSelect, 'needed')
+    await go('overview', consentNotice('needed'))
+    assert.deepEqual([await consentCount('granted'), await consentCount('needed')], [0, 1])
+    await checkpoint('guided-exchange-consent-dashboard', true, '[data-delivery-attention]')
+    await click(consentNotice('needed'))
+    await visible(referralInQueue)
+    assert.equal(await page('location.hash'), '#exchange?status=retryable&consent=needed')
+    await fill(refFilter, shortRef)
     await submit('#exchange-filters')
     const neededRoute = '#' + filteredQueue + shortRef + '&consent=needed'
     await wait(`location.hash === ${quote(neededRoute)} && document.querySelector('#view[aria-busy=false] .table-scroll .badge.withdrawn')`)
@@ -1692,7 +1705,7 @@ async function guidedReferral(lang, width, height) {
       if (url !== '/api/operations') return response
       window.fetch = fetchNormally
       const data = await response.json()
-      return Response.json({ ...data, exchange: { retryable: 2, rejected: 1 } })
+      return Response.json({ ...data, exchange: { retryable: 2, retryableConsentGranted: 1, retryableConsentNeeded: 1, rejected: 1 } })
     }
   })()`)
   await go('overview?section=scheduling', '[data-delivery-attention]')
