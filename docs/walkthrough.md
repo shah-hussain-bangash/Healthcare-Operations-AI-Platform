@@ -18,7 +18,11 @@ The recording uses screens captured during one synthetic referral journey. The v
 
 ## Try it in CareOps
 
-Start an isolated demo. Use Meridian Medical Center for every role and enter fictional text.
+Start an isolated demo, then choose **Guided referral demo** on the sign-in page. The guide keeps the synthetic referral in the current browser tab, prefills the next workspace and facility, and links to the same forms used by the rest of the app. Complete the sign-in for each role when prompted. [Open the local guide](http://localhost:3000/signin?workspace=patient#demo-guide)
+
+The guide includes recovery notes at booking and delivery. The browser check closes a selected slot from a second staff session and confirms that the patient can select a refreshed option. A separate HTTPS fixture exercises an unconfirmed delivery and conditional retry. [Verification results](verification.md#guided-referral-and-delivery-alerts)
+
+To explore without the guide, use Meridian Medical Center for every role and enter fictional text.
 
 1. **Patient** — Open **Browse services**, find Cardiology, and start a referral from its listing. Enter “Synthetic follow-up” and submit. Record the displayed referral reference.
 2. **Coordinator** — Sign in at the same facility. Open **Referrals → Referral queue**. Search the reference, open the referral, and request more information. Ask for a preferred time.

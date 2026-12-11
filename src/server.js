@@ -27,6 +27,7 @@ const publicAssets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/icons.js', ['icons.js', 'text/javascript']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/demo-guide.js', ['demo-guide.js', 'text/javascript']],
   ['/scheduling.js', ['scheduling.js', 'text/javascript']],
   ['/catalog.js', ['catalog.js', 'text/javascript']],
   ['/inbox.js', ['inbox.js', 'text/javascript']],

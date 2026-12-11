@@ -10,6 +10,7 @@ import { safetyQualityMeasures } from './quality-measures.js'
 import { patientInbox } from './inbox.js'
 import { appointmentDetailsURL, scheduling } from './scheduling.js'
 import { replyPerformanceCsv } from './reply-performance.js'
+import { createDemoGuide, demoGuideSignIn, demoSignInSelection } from './demo-guide.js'
 
 const app = document.querySelector('#app')
 const toast = document.querySelector('#notice')
@@ -152,10 +153,12 @@ function signIn() {
   const pending = !session.demo && signin ? sessionStorage.getItem('careops-backlog-return') ?? '' : ''
   const backlog = appointmentBacklogReturn(location.hash) || appointmentBacklogReturn(pending)
   const previous = document.querySelector('#demo-form')
+  const guided = session.demo && location.hash === '#demo-guide'
+  const guideSelection = demoSignInSelection(params)
   const demoWorkspace = previous?.elements.audience.value || params.get('workspace')
-  const patientDemo = demoWorkspace === 'patient'
-  const facility = previous?.elements.facility.value || 'meridian'
-  const role = previous?.elements.role.value || 'reviewer'
+  const patientDemo = demoWorkspace === 'patient' || (guided && !demoWorkspace)
+  const facility = previous?.elements.facility.value || (guided ? guideSelection.facility : 'meridian')
+  const role = previous?.elements.role.value || (guided && guideSelection.role !== 'patient' ? guideSelection.role : 'reviewer')
   const demoAction = isPatient => t(isPatient ? 'openPatientDemo' : 'openStaffDemo')
   const photo = signInPhoto(session.demo && patientDemo)
   app.innerHTML = `
@@ -168,6 +171,7 @@ function signIn() {
           <p>${t(session.demo ? 'signInIntro' : 'organizationAccount')}</p>
           ${signin ? `<p class="inline-error" role="alert">${t(signin)}</p>` : ''}
           ${sharedBacklogContext(backlog, session.demo && patientDemo)}
+          ${guided ? `<p class="form-help" data-guide-signin>${t('guideSignIn')}</p>` : ''}
           ${session.demo ? `
             <form id="demo-form" class="stack sign-form">
               <fieldset class="workspace-picker">
@@ -191,6 +195,7 @@ function signIn() {
               <p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>
               <button class="button primary" type="submit" data-demo-continue>${demoAction(patientDemo)}</button>
               <p class="form-help">${t('demoDataExplanation')}</p>
+              ${guided ? '' : `<a class="button secondary" href="${escape(demoGuideSignIn('patient', 'meridian'))}">${t('demo-guide')}</a>`}
             </form>` : `
             <form id="organization-signin" method="post" action="/auth/start" class="stack sign-form">
               <p class="inline-error form-error" role="alert" tabindex="-1" hidden></p>
@@ -259,7 +264,7 @@ function signIn() {
     commit(form, async () => {
       await request('/auth/demo', { facility, role: audience === 'patient' ? 'patient' : role })
       Object.assign(session, await request('/api/session'))
-      const destination = operationsStaff() ? backlog : ''
+      const destination = guided ? '#demo-guide' : operationsStaff() ? backlog : ''
       history.replaceState(null, '', '/' + destination)
       render()
       document.querySelector('#main').focus()
@@ -363,6 +368,8 @@ function shell(route) {
           ${operationsStaff() && route === 'overview' ? overviewHeader() : `<div class="page-title"><h1>${t(title)}</h1>
             ${patient() && ['queue', 'overview'].includes(route) ? button('newReferral', 'primary', 'data-new') : ''}
           </div>`}
+          ${session.demo && route !== 'demo-guide' ? `<div class="demo-guide-entry">
+            <a class="button secondary" href="#demo-guide">${t('demo-guide')}</a></div>` : ''}
           <div id="view" aria-busy="true"><p class="loading" role="status">${t('loading')}</p></div>
         </main>
       </div>
@@ -699,6 +706,7 @@ async function overviewView() {
   const next = appointmentData?.rows.find(row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now())
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
+    ${operationsStaff() ? deliveryAttention(operations?.exchange) : ''}
     ${isPatient ? patientNextStep(data.referralActions, next) : ''}
     ${isPatient ? patientWaitlistSummary(data.referralActions) : ''}
     ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData, extra)}${updates}</div>
@@ -896,6 +904,18 @@ function waitlistServiceSummary({ waitlistByService, asOf }) {
     </div>
     ${activityRecords(['service', 'allWaitlistEntries', 'waitlistAvailableTimes', 'waitlistWaitingTimes',
       'waitlistWaitingWeek', 'waitlistOldestWaiting'], rows, 0, 'waitlistSummaryEmpty')}
+  </section>`
+}
+
+function deliveryAttention(exchange) {
+  const exceptions = [['retryable', 'unconfirmedDeliveries'], ['rejected', 'rejectedDeliveries']]
+    .filter(([status]) => exchange?.[status] > 0)
+  if (!exceptions.length) return ''
+  return `<section class="card delivery-attention" aria-labelledby="delivery-attention-title" data-delivery-attention>
+    <h2 id="delivery-attention-title">${t('deliveryAttention')}</h2>
+    <p>${t('deliveryAttentionDetail')}</p>
+    <div class="schedule-actions">${exceptions.map(([status, label]) => `
+      <a class="button secondary" href="#exchange?status=${status}">${t(label)} · ${number(exchange[status])}</a>`).join('')}</div>
   </section>`
 }
 
@@ -1423,7 +1443,8 @@ const auditSamples = clinicalAuditSamples({ t, escape, option, number, date, req
   frame: () => renderId })
 const quality = safetyQualityMeasures({ t, escape, number, request, go,
   percent: value => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(value) })
-const views = { conversations: conversationsView, inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: () => schedule.view('appointments'),
+const guide = createDemoGuide({ user: () => session.user, t, escape, request, button, auditRoute })
+const views = { 'demo-guide': guide.view, conversations: conversationsView, inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: () => schedule.view('appointments'),
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
   complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view,
   auditSamples: auditSamples.view, qualityMeasures: quality.view }
@@ -1442,7 +1463,7 @@ function modal(title, html) {
   return dialog
 }
 
-async function newReferral(preselected = '') {
+async function newReferral(preselected = '', guided = false) {
   const frame = renderId
   const dialog = modal('newReferral', `<p role="status">${t('loading')}</p>`)
   const revision = dialog.dataset.revision
@@ -1468,7 +1489,7 @@ async function newReferral(preselected = '') {
     <form id="new-referral" class="stack">
       <label>${t('service')}<select name="service" required>${option('', t('choose'), preselected)}
         ${available.map(({ service }) => option(service, t(service), preselected)).join('')}</select></label>
-      <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto"></textarea></label>
+      <label>${t('reason')}<textarea name="reason" required maxlength="1200" rows="5" dir="auto">${guided ? escape(t('guideSampleReason')) : ''}</textarea></label>
       <button class="button primary" type="submit">${t('submit')}</button>
     </form>`)
   dialog.querySelector('#new-referral').addEventListener('submit', event => {
@@ -1480,7 +1501,10 @@ async function newReferral(preselected = '') {
       if (frame !== renderId || !dialog.open || !form.isConnected) return
       dialog.close()
       notify(t('createdNotice'))
-      go('queue')
+      if (guided) {
+        guide.save(id)
+        await render()
+      } else go('queue')
     })
   })
 }
@@ -2114,7 +2138,7 @@ async function render() {
   if (!session.user) return signIn()
   if (location.pathname === '/signin') history.replaceState(null, '', '/' + location.hash)
   let route = location.hash.slice(1).split('?')[0]
-  if (!Object.hasOwn(views, route) || (route === 'capabilities' && patient()) || (['inbox', 'conversations'].includes(route) && !patient()) || (route === 'audit' && !showAudit()) ||
+  if (!Object.hasOwn(views, route) || (route === 'demo-guide' && !session.demo) || (route === 'capabilities' && patient()) || (['inbox', 'conversations'].includes(route) && !patient()) || (route === 'audit' && !showAudit()) ||
       (['exchange', 'slots', 'incidents', 'correctiveActions'].includes(route) && !operationsStaff()) || (route === 'waitlist' && !patient() && !operationsStaff()) ||
       (route === 'complaints' && !canUseComplaints()) || (['incidentPatterns', 'auditSamples', 'qualityMeasures'].includes(route) && !clinicalReviewer())) {
     route = 'overview'
@@ -2130,6 +2154,7 @@ async function render() {
       if (section === 'appointment-backlog') view.querySelector('#appointment-service-title')?.focus()
       if (section === 'next-appointment') view.querySelector('#next-appointment-title')?.focus()
     }
+    if (route === 'demo-guide') view.querySelector('#guide-step-title')?.focus()
     if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()
     if (route === 'waitlist') view.querySelector('#selected-waitlist-title')?.focus()
   } catch (error) {
@@ -2236,16 +2261,19 @@ app.addEventListener('click', async event => {
       const expanded = control.getAttribute('aria-expanded') === 'true'
       control.setAttribute('aria-expanded', String(!expanded))
       document.querySelector('#workspace-navigation').classList.toggle('nav-open', !expanded)
-    } else if (control.id === 'sign-out') {
+    } else if (control.id === 'sign-out' || (session.demo && control.dataset.guideSwitch)) {
+      const role = control.dataset.guideSwitch
+      const destination = role ? demoGuideSignIn(role, session.user.facility) : '/signin'
       control.disabled = true
       try { await request('/api/signout', {}) } finally { control.disabled = false }
+      if (role && control.hasAttribute('data-guide-restart')) guide.restart()
       session.user = null
       auditTrail = []
       auditBefore = null
       auditFilterKey = ''
       exchangeFilters = { status: '', page: 1 }
       schedule.reset()
-      history.replaceState(null, '', '/signin')
+      history.replaceState(null, '', destination)
       render()
     } else if (control.dataset.inboxAction) {
       await inboxUI.handle(control)
@@ -2267,6 +2295,8 @@ app.addEventListener('click', async event => {
       await auditSamples.finding(control.dataset.auditSample, control.dataset.auditFinding)
     } else if (control.dataset.qualityExport) {
       await quality.download(control)
+    } else if (session.demo && patient() && control.hasAttribute('data-guide-create')) {
+      await newReferral('cardiology', true)
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
     } else if (control.dataset.editService) {
@@ -2274,7 +2304,14 @@ app.addEventListener('click', async event => {
     } else if (control.dataset.capability) {
       await openCapability(Number(control.dataset.capability))
     } else if (control.dataset.referralExchange) {
+      const dialog = document.querySelector('#dialog')
+      const frame = renderId
       await openExchange(control.dataset.referralExchange)
+      if (control.hasAttribute('data-guide-exchange') && frame === renderId && dialog.open) {
+        dialog.addEventListener('close', () => {
+          if (frame === renderId && location.hash === '#demo-guide') render()
+        }, { once: true })
+      }
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
     } else if (control.matches('[data-refresh-appointment-snapshot], [data-refresh-waitlist-snapshot]')) {

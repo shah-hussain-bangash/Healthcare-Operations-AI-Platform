@@ -12,9 +12,17 @@ CareOps follows a referral from service discovery and intake through staff revie
 
 The default `main` branch contains the baseline portal. The screenshots and scheduling updates below describe the active portfolio preview. [Draft PR #23][portfolio-pr]
 
+## Try one complete referral
+
+Start the demo, then choose **Guided referral demo** on the sign-in page. The guide follows one synthetic referral across patient, coordinator, and reviewer sign-ins. It opens the existing forms for intake, clarification, approval, booking, consent, and delivery, and finishes at the audit log for that reference. [Open the local guide](http://localhost:3000/signin?workspace=patient#demo-guide)
+
+| Guided referral · English desktop | Guided referral · Arabic mobile |
+| --- | --- |
+| ![English guided referral with its reference, reviewer action and journey checklist](docs/evidence/after/en-guided-referral.jpg) | ![Arabic guided referral showing the action to open the filtered audit log](docs/evidence/after/ar-guided-referral.jpg) |
+
 ## Staff appointment backlog
 
-Staff can review waiting and overdue appointment replies by specialty, switch between facility-wide and individual ownership views, and sort services by their earliest reply deadline. The dashboard links to the corresponding referral queue and exports the selected view as CSV.
+The staff dashboard highlights unconfirmed and rejected deliveries and links to their filtered queues. Staff can also review waiting and overdue appointment replies by specialty, switch between facility-wide and individual ownership views, and sort services by their earliest reply deadline. The dashboard links to the corresponding referral queue and exports the selected view as CSV.
 
 ![CareOps staff appointment backlog showing unassigned referrals, two bookings awaiting reply, the earliest deadline, and CSV and share controls](docs/evidence/after/en-staff-appointment-backlog.jpg)
 
@@ -108,8 +116,8 @@ The browser workspace and translations are in `public/`. The HTTP API, persisten
 | Check | Observed result |
 | --- | --- |
 | Application tests | **17 passed** locally on the baseline portal and **27 passed** locally on the portfolio preview. The preview also passed local catalog regeneration and Docker startup as UID 1000. |
-| GitHub Actions | The linked preview run could not start because GitHub reported an account billing or spending-limit issue. An earlier preview run passed its CI checks. [Preview run][ci] · [Earlier successful run][ci-earlier] |
-| Browser journeys | The English and Arabic desktop and mobile checks passed for the latest application revision, including waitlist refresh, failed-request recovery, and retry. The verification report includes earlier audit checks at 320 px with Extra large text. [Audit and browser evidence][audit] |
+| GitHub Actions | The preview workflow verifies the application tests, the guided referral in English and Arabic, and packaged startup. [Preview workflow runs][ci] |
+| Browser journeys | The English and Arabic desktop and mobile checks passed for the latest application revision, including the guided referral, a stale booking slot, waitlist refresh, and retry. The verification report includes earlier audit checks at 320 px with Extra large text. [Audit and browser evidence][audit] |
 | FHIR and recovery | A local HTTPS fixture returned the existing receipt after a restore and retry, leaving one receiver record. Withdrawn consent blocked the retry until a fresh grant. [Recovery evidence][recovery] |
 | Runtime image | The Linux amd64 Distroless image measured **156 MB**, down from **234 MB**. In the recorded Trivy database snapshot the new image had zero critical and zero high findings, with 30 medium and 14 low. [Scan comparison][container] |
 
@@ -132,8 +140,7 @@ To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. 
 [recovery]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#sqlite-recovery-follow-up
 [container]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#container-hardening-follow-up
 [audit]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#audit-history-filtering
-[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/48762420418
-[ci-earlier]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/48299952079
+[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/workflows/ci.yml?query=branch%3Acodex%2Fcareops-portfolio
 [requirements]: docs/healthcare-ai-capabilities-490.pdf
 [coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/capability-coverage.md
 [readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/readiness.md

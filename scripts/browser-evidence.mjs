@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const [origin, output, mode = 'journey'] = process.argv.slice(2)
-if (!origin || !output || !['baseline', 'journey', 'screens', 'walkthrough'].includes(mode) ||
+if (!origin || !output || !['baseline', 'journey', 'screens', 'walkthrough', 'guided'].includes(mode) ||
     !['localhost', '127.0.0.1'].includes(new URL(origin).hostname)) {
-  throw new Error('Usage: node scripts/browser-evidence.mjs http://localhost:3020 OUTPUT [baseline|screens|journey|walkthrough]')
+  throw new Error('Usage: node scripts/browser-evidence.mjs http://localhost:3020 OUTPUT [baseline|screens|journey|walkthrough|guided]')
 }
 await mkdir(output, { recursive: true })
 const debugPort = Number(process.env.CAREOPS_CDP_PORT ?? 9331)
@@ -1475,11 +1475,125 @@ async function catalogRemaining() {
   await checkpoint('capability-catalog-area-summary')
 }
 
+async function guidedReferral(lang, width, height) {
+  const started = Date.now()
+  const step = name => `[data-guide-stage="${name}"]`
+  const guide = 'a[href="#demo-guide"]'
+  await start(lang, width, height)
+  await click('a[href$="#demo-guide"]')
+  await visible('[data-guide-signin]')
+  assert.equal(await page("document.querySelector('#demo-form').elements.audience.value"), 'patient')
+  await click('[data-demo-continue]')
+  await visible(step('create'))
+  assert.equal(await page('document.activeElement.id'), 'guide-step-title')
+  assert.equal(await page("document.querySelectorAll('[aria-current=step]').length"), 1)
+  await openDialog('[data-guide-create]', '#new-referral')
+  assert.equal(await page("document.querySelector('#new-referral select').value"), 'cardiology')
+  assert.ok(await page("document.querySelector('#new-referral textarea').value"))
+  await submit('#new-referral')
+  await visible(step('clarify'))
+  const ref = await page("document.querySelector('[data-guide-reference]').dataset.guideReference")
+  const switchRole = async (role, stage) => {
+    await click(`[data-guide-switch="${role}"]:not([data-guide-restart])`)
+    await visible('[data-guide-signin]')
+    assert.equal(await page("document.querySelector('#demo-form').elements.facility.value"), 'meridian')
+    assert.equal(await page("document.querySelector('#demo-form').elements.audience.value"), role === 'patient' ? 'patient' : 'staff')
+    if (role !== 'patient') assert.equal(await page("document.querySelector('#demo-form').elements.role.value"), role)
+    await click('[data-demo-continue]')
+    await visible(step(stage))
+    assert.equal(await page("document.querySelector('[data-guide-reference]').dataset.guideReference"), ref)
+  }
+  await switchRole('coordinator', 'clarify')
+  await openDialog(step('clarify') + ' [data-open]', 'details:has([data-transition=request_information]) > summary')
+  await click('details:has([data-transition=request_information]) > summary')
+  await fill('[data-transition=request_information] textarea', lang === 'ar' ? 'ما الوقت المفضل؟' : 'What time do you prefer?')
+  await submit('[data-transition=request_information]')
+  await visible(step('reply'))
+  await switchRole('patient', 'reply')
+  await openDialog(step('reply') + ' [data-open]', '[data-transition=resubmit]')
+  await fill('[data-transition=resubmit] textarea', lang === 'ar' ? 'الفترة الصباحية' : 'Morning')
+  await submit('[data-transition=resubmit]')
+  await visible(step('approve'))
+  await switchRole('reviewer', 'approve')
+  await openDialog(step('approve') + ' [data-open]', '[data-transition=approve]')
+  await click('[data-transition=approve] input')
+  await submit('[data-transition=approve]')
+  await visible(step('book'))
+  await switchRole('patient', 'book')
+  await click(step('book') + ' summary')
+  await visible(step('book') + ' details[open] p')
+  await openDialog(step('book') + ' [data-schedule-action=book]', 'select[name=slot]')
+  const select = '#dialog select[name=slot]'
+  const firstSlot = await page(`${query(select)}.options[1].value`)
+  const headers = { Origin: origin, 'Content-Type': 'application/json' }
+  const coordinator = await fetch(origin + '/auth/demo', {
+    method: 'POST', headers, body: JSON.stringify({ role: 'coordinator', facility: 'meridian' })
+  })
+  assert.equal(coordinator.status, 200)
+  headers.Cookie = coordinator.headers.get('set-cookie').split(';')[0]
+  const changeSlot = action => fetch(origin + '/api/appointment-slots', {
+    method: 'POST', headers, body: JSON.stringify({ id: firstSlot, action })
+  })
+  assert.equal((await changeSlot('close')).status, 200)
+  await fill(select, firstSlot)
+  await submit('#dialog .schedule-form')
+  await visible('[data-schedule-refreshed]')
+  assert.equal(await page(`Array.from(${query(select)}.options).some(option => option.value === ${quote(firstSlot)})`), false)
+  const replacement = await page(`${query(select)}.options[1].value`)
+  await fill(select, replacement)
+  await submit('#dialog .schedule-form')
+  await visible('#selected-appointment-title')
+  assert.equal((await changeSlot('reopen')).status, 200)
+  await click(guide)
+  await visible(step('consent'))
+  await openDialog(step('consent') + ' [data-guide-exchange]', '#exchange-form')
+  await click('#exchange-form input')
+  await submit('#exchange-form')
+  await visible('#dialog .badge.granted')
+  await close()
+  await visible(step('deliver'))
+  await switchRole('reviewer', 'deliver')
+  await click(step('deliver') + ' summary')
+  await visible(step('deliver') + ' details[open] p')
+  await openDialog(step('deliver') + ' [data-guide-exchange]', '#exchange-form')
+  await click('#exchange-form input')
+  await submit('#exchange-form')
+  await visible('#dialog .badge.delivered')
+  await close()
+  await visible(step('audit'))
+  await checkpoint(`guided-${lang}-${width}`, true)
+  await click(step('audit') + ' a')
+  await wait(`location.hash === '#audit?ref=' + ${quote(ref)} && document.querySelector('#view[aria-busy=false]')`)
+  const events = await page(`fetch('/api/audit?ref=' + ${quote(ref)}).then(response => response.json())`)
+  assert.ok(events.rows.some(event => event.action === 'fhir_dispatch_delivered'))
+  await go('overview', '.operations-center')
+  assert.equal(await page("Boolean(document.querySelector('[data-delivery-attention]'))"), false)
+  await page(`(() => {
+    const fetchNormally = window.fetch
+    window.fetch = async (url, options) => {
+      const response = await fetchNormally(url, options)
+      if (url !== '/api/operations') return response
+      window.fetch = fetchNormally
+      const data = await response.json()
+      return Response.json({ ...data, exchange: { retryable: 2, rejected: 1 } })
+    }
+  })()`)
+  await go('overview?section=scheduling', '[data-delivery-attention]')
+  await visible('[data-delivery-attention] a[href="#exchange?status=retryable"]')
+  await visible('[data-delivery-attention] a[href="#exchange?status=rejected"]')
+  await click('[data-delivery-attention] a[href="#exchange?status=retryable"]')
+  await wait("document.querySelector('#exchange-filters select')?.value === 'retryable'")
+  console.log(JSON.stringify({ name: 'guided-referral-verified', lang, width, elapsedMs: Date.now() - started }))
+}
+
 try {
   await command('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Dubai' })
   const scenarios = [['en', 1440, 1000], ['ar', 390, 844], ['ar', 1440, 1000], ['en', 390, 844]]
   if (mode === 'walkthrough') await journey('en', 1440, 900)
-  else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
+  else if (mode === 'guided') {
+    await guidedReferral(...scenarios[0])
+    await guidedReferral(...scenarios[1])
+  } else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
   if (mode === 'journey') {
     await replyQueuePagination()
     await backlogOrdering()

@@ -19,6 +19,26 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Verify the bilingual guided referral
+        shell: bash
+        run: |
+          scratch=$(mktemp -d)
+          app_port=3170
+          browser_port=9339
+          origin="http://localhost:$app_port"
+          APP_MODE=demo APP_ORIGIN="$origin" HOST=127.0.0.1 PORT="$app_port" DB_PATH="$scratch/demo.sqlite" \
+            npm start >"$scratch/app.log" 2>&1 &
+          app_pid=$!
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage \
+            --remote-debugging-port="$browser_port" --user-data-dir="$scratch/chrome" about:blank \
+            >"$scratch/chrome.log" 2>&1 &
+          browser_pid=$!
+          trap 'kill "$app_pid" "$browser_pid" 2>/dev/null || true' EXIT
+          for endpoint in "$origin/healthz" "http://127.0.0.1:$browser_port/json/version"; do
+            curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 "$endpoint" >/dev/null \
+              || { cat "$scratch/app.log" "$scratch/chrome.log"; exit 1; }
+          done
+          CAREOPS_CDP_PORT="$browser_port" node scripts/browser-evidence.mjs "$origin" "$scratch/evidence" guided
       - run: sudo apt-get update && sudo apt-get install --yes poppler-utils
       - run: npm run catalog:generate && git diff --exit-code -- public/capabilities.json
       - run: docker build -t careops-ci .

@@ -224,3 +224,10 @@ The application test checks that the detail count matches the report, that repli
 The patient dashboard shows up to three recent referral conversations, ordered by the latest message. The card links to each thread and shows whether the patient is waiting for a reply or the latest message came from the care team. The status also appears inside the thread and uses the latest message even while viewing older pages. Closing the conversation refreshes the dashboard card.
 
 The application test verifies both sender states, the three-conversation limit, and isolation from other patients in the same or a different facility. The browser journey opens a conversation from the patient dashboard, sends a follow-up, and checks the waiting status in the conversation and on the refreshed dashboard.
+
+
+## Guided referral and delivery alerts
+
+GitHub Actions runs the guided referral at 1440 px in English and 390 px in Arabic. Both runs follow one reference through all three roles, consume the updated booking choices after a coordinator closes the selected slot, grant consent, receive the simulated receipt, and verify the corresponding delivery event. The browser also checks that the staff dashboard hides the delivery alert when there are no exceptions and links to the correct queues when exception counts are present. The alert case supplies synthetic counts to the browser. Real unconfirmed delivery and idempotent retry are exercised separately against the HTTPS fixture.
+
+The screenshots show the guide at the audit step. The browser checks measure scripted completion. Independent reviewer completion time and Arabic terminology review are pending. [English desktop screenshot](evidence/after/en-guided-referral.jpg) · [Arabic mobile screenshot](evidence/after/ar-guided-referral.jpg)

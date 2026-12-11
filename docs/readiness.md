@@ -12,6 +12,10 @@
 
 The image finding totals count package rows, so one advisory can appear more than once. The [scanner output](evidence/container-scan.json) lists the previous image’s high and critical findings. The [hardened image scan](evidence/container-scan-distroless.json) records the follow-up counts. The npm lockfile audit covers a different set of packages than the image scan.
 
-An independent reviewer can start with four synthetic tasks. Find a referral that needs review, return it for clarification, submit the patient reply and book, then verify consent and the delivery receipt and audit entry. Ask the reviewer to recover a failed submission and find the cited source in an AI draft. Record observed completion, errors, abandoned tasks, language or layout problems, and any assistance required. No outside usability session has been measured yet.
+## Portfolio release and reviewer session
+
+Before publishing a tagged release, review the draft pull request and confirm that its release commit passes CI. Smoke-test patient and staff sign-in in the target environment. Use an isolated synthetic-data deployment for public demos and verify that demo accounts have access only to that deployment. Assign a reviewer for delivery exceptions and confirm how staff will monitor the dashboard warning and reconcile unconfirmed deliveries. External notifications require a deployment monitoring service and an assigned owner. [Deployment and recovery](deployment.md)
+
+For a five-minute reviewer session, open the guided referral in a fresh browser tab. Ask each participant to finish at the filtered audit log without coaching. Then ask them to explain how the portal handles a changed slot or an unconfirmed delivery. Run the same scenario in English and Arabic. Record elapsed time, completion, steps requiring help, terminology issues, and the change made in response. No independent session has been measured yet. [Guided walkthrough](walkthrough.md)
 
 Approved receiver access, regulatory review, hospital adoption, deployment approval, and clinical or production acceptance remain unverified. The capability catalog documents 490 requirements and their current coverage.
