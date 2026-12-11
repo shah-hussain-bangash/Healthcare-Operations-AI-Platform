@@ -20,6 +20,8 @@ Start the demo, then choose **Guided referral demo** on the sign-in page. The gu
 | --- | --- |
 | ![English guided referral with its reference, reviewer action and journey checklist](docs/evidence/after/en-guided-referral.jpg) | ![Arabic guided referral showing the action to open the filtered audit log](docs/evidence/after/ar-guided-referral.jpg) |
 
+For an independent usability session, start a **Timed usability review** before intake. The observer can mark steps that required help, complete the review at the audit log, and download the timing and outcome as a CSV. [Usability review instructions][timed-review]
+
 ## Staff appointment backlog
 
 The staff dashboard highlights unconfirmed and rejected deliveries and links to their filtered queues. Staff can also review waiting and overdue appointment replies by specialty, switch between facility-wide and individual ownership views, and sort services by their earliest reply deadline. The dashboard links to the corresponding referral queue and exports the selected view as CSV.
@@ -144,3 +146,4 @@ To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. 
 [requirements]: docs/healthcare-ai-capabilities-490.pdf
 [coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/capability-coverage.md
 [readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/readiness.md
+[timed-review]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/walkthrough.md#run-a-timed-usability-review

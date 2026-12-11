@@ -22,6 +22,16 @@ Start an isolated demo, then choose **Guided referral demo** on the sign-in page
 
 The guide includes recovery notes at booking and delivery. The browser check closes a selected slot from a second staff session and confirms that the patient can select a refreshed option. A separate HTTPS fixture exercises an unconfirmed delivery and conditional retry. [Verification results](verification.md#guided-referral-and-delivery-alerts)
 
+### Run a timed usability review
+
+1. Use a fresh browser tab and choose **Start timed review** before creating the demo referral. Switching roles in the same tab keeps the timer and the review.
+2. Ask the participant to use the guide without coaching. If they need help, choose **Mark this step as needing help** before moving on. Use **Stop review early** if they cannot continue.
+3. Verify the simulated delivery event in the filtered audit log, then choose **Finish timed review**. The guide offers **Download review CSV** after the review ends.
+
+The one-row CSV contains the language at the start, outcome, elapsed seconds, last step, and steps requiring help. It excludes names, referral references, and referral text. The app stores the review in the current tab and sends no usability data to a server. Download the result before starting another demo referral. Record qualitative observations separately.
+
+### Explore the workflow manually
+
 To explore without the guide, use Meridian Medical Center for every role and enter fictional text.
 
 1. **Patient** — Open **Browse services**, find Cardiology, and start a referral from its listing. Enter “Synthetic follow-up” and submit. Record the displayed referral reference.

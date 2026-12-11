@@ -1402,7 +1402,8 @@ async function auditView() {
       `<time class="muted" datetime="${escape(row.occurred)}">${date(row.occurred)}</time>`
     ]
   })
-  return `<p class="page-intro">${t('auditIntro')}</p><section class="card">
+  return `<p class="page-intro">${t('auditIntro')}</p>
+    ${session.demo ? guide.auditReview(reference, rows) : ''}<section class="card">
     <form id="audit-filters" class="filters audit-filters">
       <label>${t('reference')}<input name="ref" type="search" maxlength="37" dir="ltr"
         pattern="#?[A-Fa-f0-9]{8}(?:-(?:[A-Fa-f0-9]{4}-){3}[A-Fa-f0-9]{12})?"
@@ -1443,7 +1444,7 @@ const auditSamples = clinicalAuditSamples({ t, escape, option, number, date, req
   frame: () => renderId })
 const quality = safetyQualityMeasures({ t, escape, number, request, go,
   percent: value => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }).format(value) })
-const guide = createDemoGuide({ user: () => session.user, t, escape, request, button, auditRoute })
+const guide = createDemoGuide({ user: () => session.user, language: () => lang, number, t, escape, request, button, auditRoute })
 const views = { 'demo-guide': guide.view, conversations: conversationsView, inbox: inboxUI.view, overview: overviewView, queue: queueView, capabilities: catalogView, audit: auditView, appointments: () => schedule.view('appointments'),
   slots: () => schedule.view('slots'), waitlist: () => schedule.view('waitlist'), exchange: exchangeView, directory: directory.view,
   complaints: complaints.view, incidents: incidents.view, incidentPatterns: incidents.patterns, correctiveActions: corrective.view,
@@ -2295,6 +2296,11 @@ app.addEventListener('click', async event => {
       await auditSamples.finding(control.dataset.auditSample, control.dataset.auditFinding)
     } else if (control.dataset.qualityExport) {
       await quality.download(control)
+    } else if (session.demo && control.dataset.guideReviewAction) {
+      const frame = renderId
+      guide.reviewAction(control.dataset.guideReviewAction, control.dataset.stage)
+      await render()
+      if (frame + 1 === renderId) document.querySelector('#guide-review-title')?.focus()
     } else if (session.demo && patient() && control.hasAttribute('data-guide-create')) {
       await newReferral('cardiology', true)
     } else if (control.matches('[data-new]')) {

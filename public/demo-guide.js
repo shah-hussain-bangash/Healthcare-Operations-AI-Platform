@@ -39,11 +39,69 @@ function nextStage(row, exchange) {
   return exchange?.consent?.state === 'granted' ? 'deliver' : 'consent'
 }
 
-export function createDemoGuide({ user, t, escape, request, button, auditRoute }) {
+export function createDemoGuide({ user, language, number, t, escape, request, button, auditRoute }) {
   const storageKey = () => 'careops-demo-referral:' + user().facility
+
+  const reviewKey = () => 'careops-demo-review:' + user().facility
+  const readReview = () => JSON.parse(sessionStorage.getItem(reviewKey()))
+  const writeReview = review => sessionStorage.setItem(reviewKey(), JSON.stringify(review))
 
   function save(referral) {
     sessionStorage.setItem(storageKey(), referral)
+    const review = readReview()
+    if (review?.outcome === 'running') writeReview({ ...review, referral })
+  }
+
+  function reviewAction(action, stage) {
+    const review = readReview()
+    if (action === 'start' && !review && stage === 'create') {
+      writeReview({ started: Date.now(), language: language(), outcome: 'running', stage, assistance: [] })
+    } else if (review?.outcome === 'running') {
+      if (action === 'flag' && !review.assistance.includes(stage)) {
+        writeReview({ ...review, assistance: [...review.assistance, stage] })
+      } else if (action === 'complete' || action === 'stop') {
+        const seconds = Math.max(0, Math.round((Date.now() - review.started) / 1000))
+        writeReview({ ...review, stage, seconds, outcome: action === 'complete' ? 'completed' : 'stopped' })
+      }
+    }
+  }
+
+  function reviewPanel(review, stage, { verified = false } = {}) {
+    const control = (label, action, style = 'secondary', disabled = false) =>
+      button(label, style, `data-guide-review-action="${action}" data-stage="${stage}"${disabled ? ' disabled' : ''}`)
+    const heading = `<h2 id="guide-review-title" tabindex="-1">${t('guideReview')}</h2>`
+    if (!review) return `<section class="card demo-guide demo-review-panel" data-guide-review="ready" aria-labelledby="guide-review-title">
+      ${heading}<p>${t('guideReviewIntro')}</p>${control('guideReviewStart', 'start')}</section>`
+    if (review.outcome === 'running') {
+      return `<section class="card demo-guide demo-review-panel" data-guide-review="running" aria-labelledby="guide-review-title">
+        ${heading}<p>${t(verified ? 'guideReviewAuditReady' : 'guideReviewRunning')}</p>
+        <div class="schedule-actions">
+          ${verified ? control('guideReviewComplete', 'complete', 'primary') : ''}
+          ${control(review.assistance.includes(stage) ? 'guideReviewFlagged' : 'guideReviewFlag', 'flag', 'secondary', review.assistance.includes(stage))}
+          ${control('guideReviewStop', 'stop')}
+        </div>
+      </section>`
+    }
+    const duration = new Intl.NumberFormat(language(), { style: 'unit', unit: 'second', unitDisplay: 'long' }).format(review.seconds)
+    const stageLabel = key => t(stages.find(([stageId]) => stageId === key)[2])
+    const csv = [
+      'language,outcome,elapsed_seconds,last_stage,stages_requiring_help',
+      [review.language, review.outcome, review.seconds, review.stage, review.assistance.join('|')].join(',')
+    ].join('\r\n') + '\r\n'
+    return `<section class="card demo-guide demo-review-panel" data-guide-review="${review.outcome}" aria-labelledby="guide-review-title">
+      ${heading}
+      <p>${t(review.outcome === 'completed' ? 'guideReviewCompleted' : 'guideReviewStopped')} · ${escape(duration)}</p>
+      <p>${t('guideReviewLastStage')} · ${stageLabel(review.stage)}</p>
+      <p>${t('guideReviewHelpStages')} · ${review.assistance.map(stageLabel).join(' · ') || number(0)}</p>
+      <a class="button secondary" data-guide-review-csv download="careops-demo-review.csv"
+        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('guideReviewDownload')}</a></section>`
+  }
+
+  function auditReview(reference, rows) {
+    const review = readReview()
+    if (!review?.referral || reference !== review.referral ||
+        !rows.some(row => row.referral === reference && row.action === 'fhir_dispatch_delivered')) return ''
+    return reviewPanel(review, 'audit', { verified: true })
   }
 
   async function view() {
@@ -65,6 +123,7 @@ export function createDemoGuide({ user, t, escape, request, button, auditRoute }
     }
 
     const stage = nextStage(row, exchange)
+    const review = readReview()
     const [, neededRole, title, detail] = stages.find(([key]) => key === stage)
     const ref = row ? escape(row.id) : ''
     let action
@@ -84,20 +143,23 @@ export function createDemoGuide({ user, t, escape, request, button, auditRoute }
     }
 
     return `<div class="demo-guide-layout">
-      <section class="card demo-guide" data-guide-stage="${stage}" aria-labelledby="guide-step-title">
-        <header class="demo-guide-header">
-          <span class="demo-pill">${t('demo')}</span>
-          ${row ? `<bdi class="ref" title="${ref}" data-guide-reference="${ref}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>` : ''}
-        </header>
-        <h2 id="guide-step-title" tabindex="-1">${t(title)}</h2>
-        <p>${t(detail)}</p>
-        ${saved && !row ? `<p class="muted">${t('guidePreviousUnavailable')}</p>` : ''}
-        ${exchange && !exchange.enabled ? `<p class="muted">${t('exchange_unavailable')}</p>` : action}
-        ${stage === 'book' || stage === 'deliver' ? `<details><summary>${t('guideRecovery')}</summary>
-          <p>${t(stage === 'book' ? 'guideSlotRecovery' : 'guideDeliveryRecovery')}</p></details>` : ''}
-        ${stage === 'audit' && neededRole === role ? `<div class="demo-guide-restart">
-          ${button('guideRestart', 'secondary', 'data-guide-switch="patient" data-guide-restart')}</div>` : ''}
-      </section>
+      <div class="demo-guide-main">
+        <section class="card demo-guide" data-guide-stage="${stage}" aria-labelledby="guide-step-title">
+          <header class="demo-guide-header">
+            <span class="demo-pill">${t('demo')}</span>
+            ${row ? `<bdi class="ref" title="${ref}" data-guide-reference="${ref}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>` : ''}
+          </header>
+          <h2 id="guide-step-title" tabindex="-1">${t(title)}</h2>
+          <p>${t(detail)}</p>
+          ${saved && !row ? `<p class="muted">${t('guidePreviousUnavailable')}</p>` : ''}
+          ${exchange && !exchange.enabled ? `<p class="muted">${t('exchange_unavailable')}</p>` : action}
+          ${stage === 'book' || stage === 'deliver' ? `<details><summary>${t('guideRecovery')}</summary>
+            <p>${t(stage === 'book' ? 'guideSlotRecovery' : 'guideDeliveryRecovery')}</p></details>` : ''}
+          ${stage === 'audit' && neededRole === role && review?.outcome !== 'running' ? `<div class="demo-guide-restart">
+            ${button('guideRestart', 'secondary', 'data-guide-switch="patient" data-guide-restart')}</div>` : ''}
+        </section>
+        ${review || (stage === 'create' && role === 'patient') ? reviewPanel(review, stage) : ''}
+      </div>
       <section class="card demo-guide" aria-labelledby="guide-sequence-title">
         <h2 id="guide-sequence-title">${t('guideSteps')}</h2>
         <ol class="demo-guide-steps">${stages.map(([key, stageRole, label]) => `<li${stage === key ? ' aria-current="step"' : ''}>
@@ -106,5 +168,10 @@ export function createDemoGuide({ user, t, escape, request, button, auditRoute }
     </div>`
   }
 
-  return { view, save, restart: () => sessionStorage.removeItem(storageKey()) }
+  function restart() {
+    sessionStorage.removeItem(storageKey())
+    sessionStorage.removeItem(reviewKey())
+  }
+
+  return { view, save, restart, reviewAction, auditReview }
 }
