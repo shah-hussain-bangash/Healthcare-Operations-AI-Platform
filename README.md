@@ -47,6 +47,10 @@ A shared link carries the specialty, ownership, reply status, and sort settings.
 
 ## Current scheduling workflows
 
+Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can reply to a request for information, open the appointment or waitlist entry for that referral, and check consent and delivery separately.
+
+![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
+
 | Workspace | What the portfolio preview supports |
 | --- | --- |
 | **Patient** | Open the next appointment from the dashboard, download a calendar event, or follow rescheduling history. Choose when reminders appear and open the associated booking from the inbox. |

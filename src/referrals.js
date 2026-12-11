@@ -495,9 +495,11 @@ export function getReferral(db, user, id) {
       WHERE referral=? ORDER BY request_version DESC LIMIT 20`).all(id)
     const detail = { id, service, reason, status, request, created, updated, version, timeline, clarifications }
     if (user.role === 'patient' && status === 'approved') {
-      detail.appointment = db.prepare(`SELECT s.starts FROM appointments a
-        JOIN appointment_slots s ON s.id=a.slot
-        WHERE a.referral=? AND a.status='scheduled' AND s.starts>?`).get(id, new Date().toISOString()) ?? null
+      const activeAppointment = db.prepare(`SELECT a.id,s.starts FROM appointments a
+        JOIN appointment_slots s ON s.id=a.slot WHERE a.referral=? AND a.status='scheduled'`).get(id)
+      detail.appointment = activeAppointment?.starts > new Date().toISOString() ? activeAppointment : null
+      if (activeAppointment && !detail.appointment) detail.pastAppointment = activeAppointment
+      detail.waitlisted = Boolean(db.prepare('SELECT 1 FROM appointment_waitlist WHERE referral=?').get(id))
     }
     if (careStaff.includes(user.role)) {
       detail.serviceCorrections = db.prepare(`SELECT prior_service AS priorService,service,rationale,corrected

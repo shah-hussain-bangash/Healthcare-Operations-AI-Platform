@@ -1011,6 +1011,10 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
   const alternatives = (await call(slots + '?referral=' + third, patient)).json.rows
   for (const slot of alternatives) await post(slots, coordinator, { action: 'close', id: slot.id })
   await post(waitlist, patient, { action: 'join', referral: third })
+  const waitingReferral = (await call('/api/referrals/' + third, patient)).json
+  assert.equal(waitingReferral.waitlisted, true)
+  assert.equal(waitingReferral.appointment, null)
+  assert.equal((await call('/api/referrals/' + third, coordinator)).json.waitlisted, undefined)
   assert.deepEqual((await call(waitlist + '?availability=waiting-week', coordinator)).json.rows, [])
   const waitingFixture = openDatabase(file, 'demo')
   try {
@@ -1106,6 +1110,17 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
     { upcoming: 0, waiting: 0, matching: 0, waitlistByService: [] })
   assert.equal((await call(waitlist, other)).json.rows.length, 0)
   await post(appointments, coordinator, competing)
+  const pastSlot = openDatabase(file, 'demo')
+  try {
+    const past = new Date(Date.now() - 3600000).toISOString()
+    pastSlot.prepare('UPDATE appointment_slots SET starts=? WHERE id=?').run(past, competing.slot)
+    const referral = (await call('/api/referrals/' + second, patient)).json
+    assert.equal(referral.appointment, null)
+    assert.deepEqual(referral.pastAppointment, { id: competing.id, starts: past })
+  } finally {
+    pastSlot.prepare('UPDATE appointment_slots SET starts=? WHERE id=?').run(start.toISOString(), competing.slot)
+    pastSlot.close()
+  }
   assert.partialDeepStrictEqual((await call('/api/operations', reviewer)).json.scheduling,
     { upcoming: 1, waiting: 0, matching: 0, waitlistByService: [] })
   const { bookable, waitlistReady, waitlistWaiting } = (await call('/api/overview', patient)).json.referralActions

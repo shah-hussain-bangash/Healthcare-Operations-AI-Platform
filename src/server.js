@@ -359,7 +359,14 @@ export async function buildServer(env = process.env) {
         if (req.method === 'POST') return reply(res, 200, changeComplaint(db, user, id, await body(req)))
       }
       if (api === 'api' && entity === 'referrals' && id && referralId.test(id) && extra === undefined) {
-        if (req.method === 'GET' && operation === undefined) return reply(res, 200, getReferral(db, user, id))
+        if (req.method === 'GET' && operation === undefined) {
+          const row = getReferral(db, user, id)
+          if (user.role === 'patient') {
+            const sharing = exchangeStatus(db, user, id, exchange)
+            if (sharing.enabled) row.sharing = { consent: sharing.consent.state, delivery: sharing.delivery.state }
+          }
+          return reply(res, 200, row)
+        }
         if (req.method === 'POST' && operation === 'handover') {
           await body(req)
           return reply(res, 200, await draftHandover(db, authorize, id, handover))

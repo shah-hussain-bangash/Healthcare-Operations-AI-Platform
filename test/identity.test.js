@@ -273,7 +273,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   await api('/appointments', patientCookie, booking)
   await api('/appointments', patientCookie, booking)
   assert.equal((await api('/appointments', patientCookie)).rows.length, 1)
-  assert.deepEqual((await api(referral, patientCookie)).appointment, { starts: future.toISOString() })
+  assert.deepEqual((await api(referral, patientCookie)).appointment, { id: booking.id, starts: future.toISOString() })
   assert.equal((await api('/appointments', outside)).rows.length, 0)
   const message = { id: randomUUID(), text: 'Synthetic appointment follow-up' }
   await api(referral + '/messages', coordinator, message, 201)
@@ -281,6 +281,8 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   await api(referral + '/messages', secondPatient, undefined, 404)
   await api(path, outside, undefined, 404)
   assert.equal((await api(path, patientCookie, grant)).state, 'granted')
+  assert.deepEqual((await api(referral, patientCookie)).sharing, { consent: 'granted', delivery: 'unsent' })
+  assert.equal((await api(referral, cookie)).sharing, undefined)
   assert.equal((await api(path, cookie, { ...send, simulateUnconfirmed: true }, 400)).error, 'invalid_input')
   assert.equal((await api(path, cookie)).delivery.attempts, 0)
 
@@ -338,6 +340,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   const final = await api(path, patientCookie)
   assert.equal(final.consent.state, 'withdrawn')
   assert.equal(final.delivery.state, 'delivered')
+  assert.deepEqual((await api(referral, patientCookie)).sharing, { consent: 'withdrawn', delivery: 'delivered' })
   assert.equal((await api('/exchange?status=delivered', cookie)).rows[0].attempts, 2)
   assert.deepEqual((await api('/exchange?status=rejected', cookie)).rows, [])
   assert.partialDeepStrictEqual((await api('/operations', cookie)).exchange, { retryable: 0, retryableConsentGranted: 0, retryableConsentNeeded: 0, rejected: 0 })
@@ -391,7 +394,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
 
   const recoveredPatient = await signIn('patient-subject')
   const recoveredReviewer = await signIn('recovery-subject')
-  assert.deepEqual((await api(referral, recoveredPatient)).appointment, { starts: future.toISOString() })
+  assert.deepEqual((await api(referral, recoveredPatient)).appointment, { id: booking.id, starts: future.toISOString() })
   assert.equal((await api(referral + '/messages', recoveredPatient)).rows[0].text, message.text)
   const restoredExchange = await api(path, recoveredPatient)
   assert.equal(restoredExchange.consent.state, 'withdrawn')

@@ -1575,6 +1575,50 @@ function ownershipForm(row) {
   </details>`
 }
 
+function patientReferralProgress(row) {
+  const reference = escape(row.id)
+  const approved = row.status === 'approved'
+  const reviewNotes = {
+    submitted: 'waitingForReview', needs_info: 'patientNeedsInfoExplanation', approved: 'patientReferralReviewComplete'
+  }
+  const appointment = row.appointment ?? row.pastAppointment
+  let appointmentStage = 'pending'
+  let scheduling = `<p>${t('patientReferralBookingPending')}</p>`
+  if (appointment) {
+    appointmentStage = row.appointment ? 'booked' : 'past'
+    scheduling = `<p>${t(row.appointment ? 'patientReferralBookingConfirmed' : 'pastAppointment')}</p>
+      <time datetime="${escape(appointment.starts)}">${date(appointment.starts)}</time>
+      ${appointmentZone()}
+      <a class="button secondary" href="${escape(appointmentDetailsURL(appointment.id))}" data-referral-booking-link data-close-modal>
+        ${t('viewAppointmentDetails')}</a>`
+  } else if (approved) {
+    appointmentStage = row.waitlisted ? 'waitlisted' : 'available'
+    scheduling = `<p>${t(row.waitlisted ? 'patientReferralOnWaitlist' : 'patientApprovedExplanation')}</p>
+      ${row.waitlisted ? `<a class="button primary" href="#waitlist?referral=${reference}" data-referral-waitlist-link data-close-modal>${t('appointmentWaitlist')}</a>` : ''}
+      ${button('bookAppointment', row.waitlisted ? 'secondary' : 'primary', `data-schedule-action="book" data-referral="${reference}"`)}`
+  }
+
+  return `<section class="patient-referral-progress" aria-labelledby="patient-referral-progress-title" data-patient-referral-progress>
+    <h3 id="patient-referral-progress-title">${t('patientReferralProgress')}</h3>
+    <div class="patient-progress-grid">
+      <section class="patient-progress-item" data-referral-review-stage="${escape(row.status)}">
+        <h4>${t('patientReferralReview')}</h4>
+        <p>${t(reviewNotes[row.status])}</p>
+        ${row.status === 'needs_info' ? button('respondToRequest', 'primary', 'data-focus-referral-reply') : ''}
+      </section>
+      <section class="patient-progress-item" data-referral-appointment-stage="${appointmentStage}">
+        <h4>${t('appointmentDetails')}</h4>${scheduling}
+      </section>
+      ${row.sharing ? `<section class="patient-progress-item" data-referral-sharing-stage>
+        <h4>${t('referralExchange')}</h4>
+        <dl><div><dt>${t('consentLabel')}</dt><dd>${badge(row.sharing.consent)}</dd></div>
+          <div><dt>${t('deliveryLabel')}</dt><dd>${badge(row.sharing.delivery)}</dd></div></dl>
+        ${button('referralExchange', 'secondary', `data-referral-exchange="${reference}"`)}
+      </section>` : ''}
+    </div>
+  </section>`
+}
+
 async function openReferral(id, panel = null) {
   const frame = renderId
   const dialog = panel ? null : modal('details', `<p role="status">${t('loading')}</p>`)
@@ -1605,18 +1649,14 @@ async function openReferral(id, panel = null) {
   const approve = review && session.user.role === 'reviewer'
   const exportable = session.user.role === 'reviewer' && row.status === 'approved'
   const resubmit = patient() && row.status === 'needs_info'
-  const nextAction = patient()
-    ? ({ needs_info: 'patientNeedsInfoExplanation', submitted: 'waitingForReview',
-      approved: row.appointment ? 'patientBookedExplanation' : 'patientApprovedExplanation' })[row.status]
-    : ({ needs_info: 'waitingForPatient', submitted: 'reviewNextStep', approved: 'readyForScheduling' })[row.status]
+  const staffNextAction = { needs_info: 'waitingForPatient', submitted: 'reviewNextStep', approved: 'readyForScheduling' }[row.status]
   const details = `
     <div class="referral-summary">
       <div class="detail-meta"><span class="ref" dir="ltr" title="${escape(id)}">#${escape(id.slice(0, 8).toUpperCase())}</span>${badge(row.status)}</div>
       <h3>${t(row.service)}</h3>
-      <p>${t(nextAction)}</p>
-      ${patient() && row.appointment ? `<time datetime="${escape(row.appointment.starts)}">${date(row.appointment.starts)}</time>
-        ${appointmentZone()}<a class="button secondary" href="#appointments" data-close-modal>${t('viewAppointmentDetails')}</a>` : ''}
+      ${patient() ? '' : `<p>${t(staffNextAction)}</p>`}
     </div>
+    ${patient() ? patientReferralProgress(row) : ''}
     ${row.ownership ? ownershipForm(row) : ''}
     <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
       <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
@@ -1658,11 +1698,9 @@ async function openReferral(id, panel = null) {
     <div class="referral-tools">
       ${button('referralMessages', 'secondary', `data-referral-messages="${escape(id)}"`)}
       ${operationsStaff() ? button('recordComplaint', 'secondary', `data-new-complaint="${escape(id)}"`) : ''}
-      ${button('referralExchange', 'secondary', `data-referral-exchange="${escape(id)}"`)}
+      ${!patient() || !row.sharing ? button('referralExchange', 'secondary', `data-referral-exchange="${escape(id)}"`) : ''}
       ${operationsStaff() && session.handoverAvailable ? button('handoverTitle', 'secondary', `data-handover="${escape(id)}"`) : ''}
     </div>
-    ${patient() && row.status === 'approved' && !row.appointment ? button('bookAppointment', 'primary',
-      `data-schedule-action="book" data-referral="${escape(row.id)}"`) : ''}
     ${exportable ? `<form id="export" class="stack"><p class="muted">${t('exportIntro')}</p>
       <button class="button secondary" type="submit">${t('export')}</button></form>` : ''}
     <section class="referral-history" aria-label="${t('referralHistory')}">
@@ -2403,6 +2441,8 @@ app.addEventListener('click', async event => {
       if (frame + 1 === renderId) document.querySelector('#guide-review-title')?.focus()
     } else if (session.demo && patient() && control.hasAttribute('data-guide-create')) {
       await newReferral('cardiology', true)
+    } else if (control.hasAttribute('data-focus-referral-reply')) {
+      document.querySelector('#dialog [data-transition=resubmit] textarea')?.focus()
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
     } else if (control.dataset.editService) {
