@@ -922,6 +922,10 @@ function deliverySnapshot(exchange) {
     </div>${button('refreshDeliverySnapshot', 'secondary', 'data-refresh-exchange-snapshot')}</header>
     ${active ? `<div class="schedule-actions">${exceptions.map(([status, label]) => `
       <a class="button secondary" href="#${escape(exchangeRoute({ status }))}">${t(label)} · ${number(exchange[status])}</a>`).join('')}</div>` : ''}
+    ${exchange.oldestUnconfirmedUpdate ? `<p class="delivery-oldest-update">
+      <a href="#${exchangeRoute({ status: 'retryable', sort: 'oldest' })}" data-oldest-unconfirmed-link>
+        ${t('oldestUnconfirmedUpdate')} · <time datetime="${escape(exchange.oldestUnconfirmedUpdate)}"
+          >${date(exchange.oldestUnconfirmedUpdate)}</time></a></p>` : ''}
     ${exchange.retryable ? `<div class="delivery-consent-breakdown">
       <h3>${t('unconfirmedConsentBreakdown')}</h3>
       <ul class="schedule-actions">
@@ -1728,22 +1732,24 @@ function currentExchangeFilters() {
     status: params.get('status') ?? '',
     ref: params.get('ref') ?? '',
     consent: params.get('consent') ?? '',
+    sort: params.get('sort') || 'newest',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
 
-function exchangeRoute({ status, ref, consent, page = 1 }) {
+function exchangeRoute({ status, ref, consent, sort = 'newest', page = 1 }) {
   const params = new URLSearchParams()
   if (status) params.set('status', status)
   if (ref) params.set('ref', ref.trim().replace(/^#/, '').toLowerCase())
   if (consent) params.set('consent', consent)
+  if (sort !== 'newest') params.set('sort', sort)
   if (page > 1) params.set('page', page)
   return 'exchange' + (params.size ? '?' + params : '')
 }
 
 async function exchangeView() {
-  const { status, ref, consent, page } = currentExchangeFilters()
-  const result = await request('/api/exchange?' + new URLSearchParams({ status, ref, consent, page })).catch(error => {
+  const { status, ref, consent, sort, page } = currentExchangeFilters()
+  const result = await request('/api/exchange?' + new URLSearchParams({ status, ref, consent, sort, page })).catch(error => {
     if (error.message === 'invalid_filter') return { enabled: true, rows: [], hasNext: false, invalid: true }
     throw error
   })
@@ -1771,16 +1777,20 @@ async function exchangeView() {
         ${option('granted', t('granted'), consent)}
         ${option('needed', t('exchangeConsentNeeded'), consent)}
       </select></label>
+      <label>${t('sortUpdates')}<select name="sort">
+        ${option('newest', t('newestUpdates'), sort)}
+        ${option('oldest', t('oldestUpdates'), sort)}
+      </select></label>
       <div class="queue-filter-actions"><button type="submit" class="button secondary">${t('applyFilters')}</button>
         ${result.invalid ? `<a class="button text" href="#exchange">${t('resetFilters')}</a>`
-          : ref ? `<a class="button text" href="#${escape(exchangeRoute({ status, consent }))}" data-clear-exchange-ref>${t('clearReference')}</a>` : ''}
+          : ref ? `<a class="button text" href="#${escape(exchangeRoute({ status, consent, sort }))}" data-clear-exchange-ref>${t('clearReference')}</a>` : ''}
       </div>
     </form>
     ${result.invalid ? `<p class="inline-error" role="alert">${t('invalid_filter')}</p>` :
       activityRecords(['reference', 'service', 'deliveryLabel', 'consentLabel', 'attemptsLabel', 'updated', 'action'], records, 1, 'exchangeEmpty')}
     ${records.length === 0 && !result.invalid && ((status && ref) || consent) ? `<div class="exchange-empty-actions schedule-actions">
-      ${status && ref ? `<a class="button secondary" href="#${escape(exchangeRoute({ ref, consent }))}" data-exchange-all-states>${t('exchangeAllStatesForReference')}</a>` : ''}
-      ${consent ? `<a class="button secondary" href="#${escape(exchangeRoute({ status, ref }))}" data-exchange-all-consent>${t('exchangeAllConsent')}</a>` : ''}</div>` : ''}
+      ${status && ref ? `<a class="button secondary" href="#${escape(exchangeRoute({ ref, consent, sort }))}" data-exchange-all-states>${t('exchangeAllStatesForReference')}</a>` : ''}
+      ${consent ? `<a class="button secondary" href="#${escape(exchangeRoute({ status, ref, sort }))}" data-exchange-all-consent>${t('exchangeAllConsent')}</a>` : ''}</div>` : ''}
     ${result.invalid ? '' : pager(page, result.hasNext && page < 10000)}
     </section>`
 }

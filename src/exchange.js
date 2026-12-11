@@ -89,11 +89,13 @@ export function exchangeQueue(db, user, config, query) {
   if (!target) return { enabled: false, rows: [], hasNext: false }
   const status = query.get('status') || ''
   const consentFilter = query.get('consent') || ''
+  const sort = query.get('sort') || 'newest'
   const search = (query.get('ref') ?? '').trim().toLowerCase()
   const ref = search.replace(/^#/, '')
   const page = Number(query.get('page') ?? 1)
   if ((status && !['sending', 'retryable', 'rejected', 'delivered'].includes(status)) ||
       !['', 'granted', 'needed'].includes(consentFilter) ||
+      !['newest', 'oldest'].includes(sort) ||
       (search && !/^[a-f0-9]{8}$/.test(ref) && !referralId.test(ref)) ||
       !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
   const conditions = []
@@ -110,7 +112,7 @@ export function exchangeQueue(db, user, config, query) {
   const rows = db.prepare(`
     ${facilityDeliveries}
     SELECT * FROM facility_deliveries ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''}
-    ORDER BY updated DESC,referral LIMIT 13 OFFSET ?
+    ORDER BY updated ${sort === 'oldest' ? 'ASC' : 'DESC'},referral LIMIT 13 OFFSET ?
   `).all(...parameters, (page - 1) * 12)
   return { enabled: true, rows: rows.slice(0, 12), hasNext: rows.length > 12 }
 }
@@ -124,6 +126,7 @@ export function exchangeExceptions(db, user, config) {
     SELECT COUNT(CASE WHEN status='retryable' THEN 1 END) AS retryable,
       COUNT(CASE WHEN status='retryable' AND consentState='granted' THEN 1 END) AS retryableConsentGranted,
       COUNT(CASE WHEN status='retryable' AND consentState<>'granted' THEN 1 END) AS retryableConsentNeeded,
+      MIN(CASE WHEN status='retryable' THEN updated END) AS oldestUnconfirmedUpdate,
       COUNT(CASE WHEN status='rejected' THEN 1 END) AS rejected
     FROM facility_deliveries`).get(checked - lease, target.key, user.facility)
   return { ...counts, asOf: new Date(checked).toISOString() }

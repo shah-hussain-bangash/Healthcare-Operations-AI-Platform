@@ -1643,13 +1643,23 @@ async function guidedReferral(lang, width, height) {
     assert.equal(await page('location.hash'), '#overview')
     assert.equal(await page(`${query(reportFilter)}.value`), 'neurology')
     assert.deepEqual([await consentCount('granted'), await consentCount('needed')], [0, 1])
+    const oldestLink = '[data-oldest-unconfirmed-link]'
+    const oldestOnDashboard = await page(`${query(oldestLink + ' time')}.dateTime`)
     await checkpoint('guided-exchange-consent-dashboard', true, '[data-delivery-attention]')
+    await click(oldestLink)
+    await visible(referralInQueue)
+    const sortControl = '#exchange-filters select[name=sort]'
+    assert.equal(await page('location.hash'), '#exchange?status=retryable&sort=oldest')
+    assert.equal(await page(`${query(sortControl)}.value`), 'oldest')
+    assert.equal(await page("document.querySelector('.table-scroll tbody tr time').dateTime"), oldestOnDashboard)
+    await go('overview', consentNotice('needed'))
     await click(consentNotice('needed'))
     await visible(referralInQueue)
     assert.equal(await page('location.hash'), '#exchange?status=retryable&consent=needed')
     await fill(refFilter, shortRef)
+    await fill(sortControl, 'oldest')
     await submit('#exchange-filters')
-    const neededRoute = '#' + filteredQueue + shortRef + '&consent=needed'
+    const neededRoute = '#' + filteredQueue + shortRef + '&consent=needed&sort=oldest'
     await wait(`location.hash === ${quote(neededRoute)} && document.querySelector('#view[aria-busy=false] .table-scroll .badge.withdrawn')`)
     await checkpoint('guided-exchange-consent-needed', true, '.table-scroll')
     await openDialog(referralInQueue, '[data-exchange-consent-block]')
@@ -1663,7 +1673,7 @@ async function guidedReferral(lang, width, height) {
     assert.equal(await page('location.hash'), neededRoute)
     await fill(consentSelect, 'granted')
     await submit('#exchange-filters')
-    const grantedRoute = '#' + filteredQueue + shortRef + '&consent=granted'
+    const grantedRoute = '#' + filteredQueue + shortRef + '&consent=granted&sort=oldest'
     await wait(`location.hash === ${quote(grantedRoute)} && document.querySelector('#view[aria-busy=false] .table-scroll .badge.granted')`)
     await checkpoint('guided-unconfirmed-delivery', true, '.table-scroll')
     await openDialog(referralInQueue, '#exchange-form')
@@ -1675,7 +1685,7 @@ async function guidedReferral(lang, width, height) {
     assert.equal(await page('location.hash'), grantedRoute)
     await click('[data-exchange-all-states]')
     await visible(referralInQueue)
-    assert.equal(await page('location.hash'), '#exchange?ref=' + shortRef + '&consent=granted')
+    assert.equal(await page('location.hash'), '#exchange?ref=' + shortRef + '&consent=granted&sort=oldest')
     await click(guide)
   } else {
     await submit('#exchange-form')
@@ -1737,6 +1747,7 @@ async function guidedReferral(lang, width, height) {
   await click('[data-refresh-exchange-snapshot]')
   await wait("document.querySelector('[data-exchange-snapshot]') && !document.querySelector('[data-delivery-attention]')")
   assert.deepEqual([await queueCount('retryable'), await queueCount('rejected')], [0, 0])
+  assert.equal(await page("Boolean(document.querySelector('[data-oldest-unconfirmed-link]'))"), false)
   await visible('[data-refresh-exchange-snapshot]')
   console.log(JSON.stringify({ name: 'guided-referral-verified', lang, width, elapsedMs: Date.now() - started }))
 }

@@ -188,6 +188,58 @@ test('the demo can rehearse a single unconfirmed referral delivery under current
     ['fhir_dispatch_delivered', 'fhir_dispatch_started', 'fhir_dispatch_unconfirmed', 'fhir_dispatch_started'])
 })
 
+test('exchange summary and queue agree on the oldest unconfirmed update', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-11T12:00:00Z') })
+  const directory = mkdtempSync(join(tmpdir(), 'careops-exchange-order-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = join(directory, 'demo.sqlite')
+  const { call, login } = await demoClient(t, path)
+  const reviewer = { cookie: await login('reviewer') }
+  const outside = { cookie: await login('reviewer', 'harbor') }
+  const db = openDatabase(path, 'demo')
+  t.after(() => db.close())
+  const references = facility => db.prepare('SELECT id FROM referrals WHERE facility=? ORDER BY id')
+    .all(facility).map(row => row.id)
+  const refs = references('meridian')
+  const otherRef = references('harbor')[0]
+  const exchangeRecipient = async (id, viewer) => (await call('/api/referrals/' + id + '/exchange', viewer)).json.recipient.key
+  const recipient = await exchangeRecipient(refs[0], reviewer)
+  const otherRecipient = await exchangeRecipient(otherRef, outside)
+  const insert = db.prepare(`INSERT INTO referral_deliveries(referral,recipient,state,attempts,started,updated)
+    VALUES(?,?,?,1,?,?)`)
+  const oldest = '2026-12-01T08:00:00.000Z'
+  insert.run(refs[0], recipient, 'sending', Date.now() - 60000, oldest)
+  insert.run(refs[1], recipient, 'retryable', Date.now() - 60000, oldest)
+  for (let index = 2; index < 14; index++) {
+    const updateHour = index === 12 ? 11 : index
+    insert.run(refs[index], recipient, 'retryable', Date.now() - 60000,
+      new Date(Date.parse(oldest) + updateHour * 3600000).toISOString())
+  }
+  insert.run(refs[14], recipient, 'rejected', Date.now() - 60000, '2026-11-28T08:00:00.000Z')
+  insert.run(refs[15], recipient, 'delivered', Date.now() - 60000, '2026-11-27T08:00:00.000Z')
+  insert.run(refs[16], recipient, 'sending', Date.now(), '2026-11-26T08:00:00.000Z')
+  const otherOldest = '2026-11-25T08:00:00.000Z'
+  insert.run(otherRef, otherRecipient, 'retryable', Date.now() - 60000, otherOldest)
+  const queue = '/api/exchange?status=retryable'
+  const firstPage = (await call(queue + '&sort=oldest', reviewer)).json
+  assert.equal(firstPage.hasNext, true)
+  assert.deepEqual(firstPage.rows.map(row => row.referral), refs.slice(0, 12))
+  assert.equal(firstPage.rows[0].status, 'retryable')
+  assert.deepEqual((await call(queue + '&sort=oldest&page=2', reviewer)).json.rows.map(row => row.referral),
+    refs.slice(12, 14))
+  const newest = [refs[13], refs[11], refs[12], ...refs.slice(2, 11).reverse()]
+  assert.deepEqual((await call(queue, reviewer)).json.rows.map(row => row.referral), newest)
+  await call(queue + '&sort=unexpected', { ...reviewer, expected: 400 })
+  const summary = (await call('/api/exchange/summary', reviewer)).json
+  assert.equal(summary.retryable, 14)
+  assert.equal(summary.oldestUnconfirmedUpdate, firstPage.rows[0].updated)
+  assert.equal(summary.oldestUnconfirmedUpdate, oldest)
+  assert.equal((await call('/api/operations', reviewer)).json.exchange.oldestUnconfirmedUpdate, oldest)
+  assert.equal((await call('/api/exchange/summary', outside)).json.oldestUnconfirmedUpdate, otherOldest)
+  db.prepare("UPDATE referral_deliveries SET state='delivered' WHERE recipient=?").run(recipient)
+  assert.equal((await call('/api/exchange/summary', reviewer)).json.oldestUnconfirmedUpdate, null)
+})
+
 test('clarification preserves the original reason and service correction history is staff-scoped', async t => {
   const { call, login } = await demoClient(t)
   const [patient, coordinator, reviewer, outside] = await Promise.all([

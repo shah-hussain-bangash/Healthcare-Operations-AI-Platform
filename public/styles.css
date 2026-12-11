@@ -553,15 +553,14 @@ dialog h2:focus { outline: none; }
 .activity-title, .activity-list dd { overflow-wrap: anywhere; }
 .activity-list .button { min-height: 2.65rem; }
 .filters.exchange-filters {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
 }
 .exchange-filters small { font-weight: 400; }
-.exchange-filters .queue-filter-actions { padding-block-start: 1.65rem; }
+.exchange-filters .queue-filter-actions { grid-column: 1 / -1; }
 .exchange-empty-actions { padding: 0 var(--panel-pad) var(--panel-pad); }
 @media (max-width: 920px) {
   .filters.exchange-filters { grid-template-columns: minmax(0, 1fr); }
-  .exchange-filters .queue-filter-actions { padding-block-start: 0; }
 }
 
 .filters.audit-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
@@ -685,3 +684,6 @@ dialog h2:focus { outline: none; }
   border-radius: .35rem;
   background: var(--soft);
 }
+
+.delivery-oldest-update { margin-block: .75rem 0; }
+.delivery-oldest-update a { color: var(--accent); text-underline-offset: .15em; }
