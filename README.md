@@ -6,17 +6,17 @@ CareOps follows a referral from service discovery and intake through staff revie
 
 [Watch the 47-second demo (.mp4)](docs/evidence/after/careops-referral-walkthrough.mp4) · [Run the portfolio demo](#run-the-portfolio-demo) · [Architecture](#architecture) · [Verification](#verification) · [Review the source changes][portfolio-pr]
 
-![CareOps staff dashboard showing referral and appointment shortcuts, the current referral breakdown, and work queues](docs/evidence/after/en-staff-dashboard-current.jpg)
+![CareOps staff dashboard on the main branch with a navy sidebar, deep-blue clinical hero, and peach-gold referral button](docs/evidence/after/en-main-staff-overview.jpg)
 
-*Staff overview from the portfolio preview, captured with synthetic records on 11 December 2026.*
+*Staff dashboard from the default `main` branch, captured with synthetic records on 11 December 2026.*
 
 CareOps uses dark navy `#14213D` for headers and navigation, deep blue `#0B1D51` for hero surfaces, peach gold `#F4A261` for primary actions and accents, and white `#FFFFFF` for text on dark surfaces.
 
 | Workspace sign-in | Patient portal |
 | --- | --- |
-| ![CareOps sign-in with a navy header, gold action and a clinical team photo](docs/evidence/after/en-workspace-signin-current.jpg) | ![CareOps patient portal with a deep blue next-step card, gold action and consultation photo](docs/evidence/after/en-patient-dashboard-current.jpg) |
+| ![CareOps sign-in with a navy header, gold action and a clinical team photo](docs/evidence/after/en-main-staff-signin.jpg) | ![CareOps patient portal with a deep blue next-step card, gold action and consultation photo](docs/evidence/after/en-main-patient-overview.jpg) |
 
-The default `main` branch contains the baseline portal. The screenshots and scheduling updates below describe the active portfolio preview. [Draft PR #23][portfolio-pr]
+The updated theme is available on `main` and in the portfolio preview. The sections below show the preview’s scheduling and referral workflows. [Preview dashboard screenshot](docs/evidence/after/en-staff-dashboard-current.jpg) · [Draft PR #23][portfolio-pr]
 
 ## Try one complete referral
 
@@ -83,7 +83,35 @@ The captioned walkthrough follows one synthetic referral from the patient portal
 
 ## Run the portfolio demo
 
-Install Git and Node.js 24, then run these commands in PowerShell or a terminal. They clone the portfolio preview from [draft PR #23][portfolio-pr].
+Install Git and Node.js 24. To run the default branch for the first time, use:
+
+```sh
+git clone https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform.git CareOps-demo
+cd CareOps-demo
+npm ci --ignore-scripts
+npm run demo
+```
+
+<details>
+<summary>Update an existing Windows checkout</summary>
+
+In the PowerShell window running CareOps, press **Ctrl+C**, then run the commands below from your project folder.
+
+```powershell
+Set-Location "$HOME\CareOps-demo"
+git switch main
+git pull --ff-only origin main
+npm run demo
+```
+
+CareOps loads the stylesheet when the server starts. Wait for `Healthcare operations server listening`, then reload the browser. The gold CareOps mark and gold primary action identify the updated theme.
+
+</details>
+
+<details>
+<summary>Run the guided demo and newer workflows</summary>
+
+Clone the portfolio preview into its own folder. It contains the same palette and the guided referral demo. [Draft PR #23][portfolio-pr]
 
 ```sh
 git clone --branch codex/careops-portfolio https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform.git CareOps-portfolio
@@ -92,18 +120,20 @@ npm ci --ignore-scripts
 npm run demo
 ```
 
+</details>
+
 Once the terminal reports `Healthcare operations server listening`, open the local sign-in page and leave the server running. [Staff sign-in](http://localhost:3000/signin?workspace=staff) · [Patient sign-in](http://localhost:3000/signin?workspace=patient)
 
 Choose the same demo facility as you switch roles. The demo binds to loopback and stores synthetic records in `data/demo.sqlite`. The header provides English, Arabic, and text-size options.
 
-| Role | What to try |
+| Role | What to try in the portfolio preview |
 | --- | --- |
 | **Patient** | Browse a service, submit a referral, answer a request for information, book an appointment or join a waitlist, and manage consent. |
 | **Coordinator** | Open the referral queue, assign a record, request information, and coordinate appointment slots. |
 | **Reviewer** | Approve a referral, review appointment reply deadlines, and follow consent-gated delivery into the audit log. |
 | **Auditor** | Review facility activity and search audit history by reference. |
 
-For the baseline portal, omit `--branch codex/careops-portfolio` from the clone command. The walkthrough uses the portfolio preview. [Step-by-step walkthrough][walkthrough]
+The walkthrough uses the portfolio preview. [Step-by-step walkthrough][walkthrough]
 
 ## Architecture
 
