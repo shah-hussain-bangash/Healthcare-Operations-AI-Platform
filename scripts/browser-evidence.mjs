@@ -1111,16 +1111,27 @@ async function journey(lang, width, height) {
     await visible('[data-waitlist-availability=waiting][aria-current=page]')
     assert.equal(await page(`${query(serviceFilter)}.value`), 'cardiology')
     await visible(waitlistEntry)
-    for (const slot of openSlots) await changeSlot(slot.id, 'reopen')
+    const joined = await page(`fetch('/api/appointment-waitlist?referral=' + ${quote(referral)})
+      .then(response => response.json()).then(data => data.rows[0].joined)`)
     await signOut()
     await signIn('coordinator')
+    const oldestWait = '.waitlist-service-summary .table-scroll [data-oldest-waitlist-entry]'
+    await go('overview', oldestWait)
+    assert.equal(await page(`${query(oldestWait)}.dateTime`), joined)
+    const header = 'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc,oldest_waiting_since_utc\r\n'
+    const waitingSnapshot = await page("document.querySelector('[data-waitlist-snapshot]').dateTime")
+    await verifyDownload('[data-waitlist-csv]', 'careops-waitlist-by-service.csv',
+      header + 'cardiology,1,0,1,' + waitingSnapshot + ',' + joined + '\r\n')
+    await click(oldestWait)
+    await visible('[data-waitlist-availability=waiting][aria-current=page]')
+    for (const slot of openSlots) await changeSlot(slot.id, 'reopen')
     const staffOpening = '.waitlist-service-summary .table-scroll a[href="#waitlist?availability=open&service=cardiology"]'
     await go('overview', staffOpening)
     assert.equal(await page(`${query(staffOpening)}.textContent`), '1')
     const waitlistCSV = '[data-waitlist-csv]'
     const waitlistSnapshot = await page("document.querySelector('[data-waitlist-snapshot]').dateTime")
     await verifyDownload(waitlistCSV, 'careops-waitlist-by-service.csv',
-      'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc\r\n' + 'cardiology,1,1,0,' + waitlistSnapshot + '\r\n')
+      header + 'cardiology,1,1,0,' + waitlistSnapshot + ',\r\n')
     await click(staffOpening)
     await visible('[data-waitlist-availability=open][aria-current=page]')
     assert.equal(await page(`${query(serviceFilter)}.value`), 'cardiology')

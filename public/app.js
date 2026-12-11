@@ -874,11 +874,13 @@ function waitlistServiceSummary({ waitlistByService, asOf }) {
     escape(t(row.service)),
     count(row, '', row.total, 'allWaitlistEntries'),
     count(row, 'open', row.matching, 'waitlistAvailableTimes'),
-    count(row, 'waiting', row.total - row.matching, 'waitlistWaitingTimes')
+    count(row, 'waiting', row.total - row.matching, 'waitlistWaitingTimes'),
+    row.oldestWaiting ? `<a href="#waitlist?${escape(new URLSearchParams({ availability: 'waiting', service: row.service }))}">
+      <time datetime="${escape(row.oldestWaiting)}" data-oldest-waitlist-entry>${date(row.oldestWaiting)}</time></a>` : '—'
   ])
   const csv = [
-    'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc',
-    ...waitlistByService.map(row => [row.service, row.total, row.matching, row.total - row.matching, asOf].join(','))
+    'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc,oldest_waiting_since_utc',
+    ...waitlistByService.map(row => [row.service, row.total, row.matching, row.total - row.matching, asOf, row.oldestWaiting ?? ''].join(','))
   ].join('\r\n') + '\r\n'
   return `<section class="card waitlist-service-summary" aria-labelledby="waitlist-service-title">
     <div class="card-head">
@@ -888,7 +890,7 @@ function waitlistServiceSummary({ waitlistByService, asOf }) {
       <a class="button secondary" data-waitlist-csv download="careops-waitlist-by-service.csv"
         href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('waitlistDownload')}</a>
     </div>
-    ${activityRecords(['service', 'allWaitlistEntries', 'waitlistAvailableTimes', 'waitlistWaitingTimes'], rows, 0)}
+    ${activityRecords(['service', 'allWaitlistEntries', 'waitlistAvailableTimes', 'waitlistWaitingTimes', 'waitlistOldestWaiting'], rows, 0)}
   </section>`
 }
 
