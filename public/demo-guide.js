@@ -123,6 +123,7 @@ export function createDemoGuide({ user, language, number, t, escape, request, bu
     }
 
     const stage = nextStage(row, exchange)
+    const needsRetry = stage === 'deliver' && exchange?.delivery?.state === 'retryable' && role === 'reviewer'
     const review = readReview()
     const [, neededRole, title, detail] = stages.find(([key]) => key === stage)
     const ref = row ? escape(row.id) : ''
@@ -135,7 +136,10 @@ export function createDemoGuide({ user, language, number, t, escape, request, bu
     } else if (stage === 'book') {
       action = button(title, 'primary', `data-schedule-action="book" data-referral="${ref}"`)
     } else if (stage === 'consent' || stage === 'deliver') {
-      action = button('referralExchange', 'primary', `data-referral-exchange="${ref}" data-guide-exchange`)
+      action = `<div class="schedule-actions">
+        ${button(needsRetry ? 'retryExchange' : 'referralExchange', 'primary', `data-referral-exchange="${ref}" data-guide-exchange`)}
+        ${needsRetry ? `<a class="button secondary" href="#exchange?status=retryable">${t('unconfirmedDeliveries')}</a>` : ''}
+      </div>`
     } else if (stage === 'audit') {
       action = `<a class="button primary" href="#${escape(auditRoute(row.id))}">${t(title)}</a>`
     } else {
@@ -150,7 +154,7 @@ export function createDemoGuide({ user, language, number, t, escape, request, bu
             ${row ? `<bdi class="ref" title="${ref}" data-guide-reference="${ref}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>` : ''}
           </header>
           <h2 id="guide-step-title" tabindex="-1">${t(title)}</h2>
-          <p>${t(detail)}</p>
+          <p>${t(needsRetry ? 'guideDeliveryUnconfirmed' : detail)}</p>
           ${saved && !row ? `<p class="muted">${t('guidePreviousUnavailable')}</p>` : ''}
           ${exchange && !exchange.enabled ? `<p class="muted">${t('exchange_unavailable')}</p>` : action}
           ${stage === 'book' || stage === 'deliver' ? `<details><summary>${t('guideRecovery')}</summary>

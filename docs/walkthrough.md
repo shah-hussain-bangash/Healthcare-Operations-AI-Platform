@@ -20,7 +20,15 @@ The recording uses screens captured during one synthetic referral journey. The v
 
 Start an isolated demo, then choose **Guided referral demo** on the sign-in page. The guide keeps the synthetic referral in the current browser tab, prefills the next workspace and facility, and links to the same forms used by the rest of the app. Complete the sign-in for each role when prompted. [Open the local guide](http://localhost:3000/signin?workspace=patient#demo-guide)
 
-The guide includes recovery notes at booking and delivery. The browser check closes a selected slot from a second staff session and confirms that the patient can select a refreshed option. A separate HTTPS fixture exercises an unconfirmed delivery and conditional retry. [Verification results](verification.md#guided-referral-and-delivery-alerts)
+The guide includes recovery notes at booking and delivery. The browser check closes a selected slot from a second staff session and confirms that the patient can select a refreshed option. [Verification results](verification.md#guided-referral-and-delivery-alerts)
+
+### Practice unconfirmed delivery
+
+1. After the patient grants consent, sign in as the reviewer and open the exchange panel from the guide. Select **Practice recovery with an unconfirmed first delivery**, confirm the recipient, and send.
+2. Close the panel and open **Unconfirmed deliveries** from the guide or staff dashboard. Find the same referral and open its exchange details.
+3. Confirm the recipient and choose **Retry delivery**. Check the simulated receipt, then open the audit log from the guide and find both the unconfirmed and confirmed events.
+
+The exercise is optional and available in demo mode. Retry still requires current consent. The HTTPS fixture separately verifies conditional retry against a receiver that already holds the resource. [Unconfirmed queue screenshot](evidence/after/en-guided-unconfirmed-delivery.jpg)
 
 ### Run a timed usability review
 

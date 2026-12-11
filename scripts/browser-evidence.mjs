@@ -1562,16 +1562,42 @@ async function guidedReferral(lang, width, height) {
   await click(step('deliver') + ' summary')
   await visible(step('deliver') + ' details[open] p')
   await openDialog(step('deliver') + ' [data-guide-exchange]', '#exchange-form')
-  await click('#exchange-form input')
-  await submit('#exchange-form')
-  await visible('#dialog .badge.delivered')
-  await close()
+  await click('#exchange-form input[required]')
+  const practice = '#exchange-form [name=simulateUnconfirmed]'
+  await visible(practice)
+  if (lang === 'en') {
+    await click(practice)
+    await submit('#exchange-form')
+    await visible('#dialog .badge.retryable')
+    assert.equal(await page(`Boolean(${query(practice)})`), false)
+    await close()
+    await visible(step('deliver') + ' a[href="#exchange?status=retryable"]')
+    const notice = '[data-delivery-attention] a[href="#exchange?status=retryable"]'
+    await go('overview', notice)
+    await click(notice)
+    const referralInQueue = `.table-scroll [data-referral-exchange="${ref}"]`
+    await visible(referralInQueue)
+    await checkpoint('guided-unconfirmed-delivery', true, '.table-scroll')
+    await openDialog(referralInQueue, '#exchange-form')
+    await click('#exchange-form input[required]')
+    await submit('#exchange-form')
+    await visible('#dialog .badge.delivered')
+    await close()
+    await click(guide)
+  } else {
+    await submit('#exchange-form')
+    await visible('#dialog .badge.delivered')
+    await close()
+  }
   await visible(step('audit'))
   await checkpoint(`guided-${lang}-${width}`, true)
   await click(step('audit') + ' a')
   await wait(`location.hash === '#audit?ref=' + ${quote(ref)} && document.querySelector('#view[aria-busy=false]')`)
-  const events = await page(`fetch('/api/audit?ref=' + ${quote(ref)}).then(response => response.json())`)
-  assert.ok(events.rows.some(event => event.action === 'fhir_dispatch_delivered'))
+  const events = await page(`fetch('/api/audit?size=25&ref=' + ${quote(ref)}).then(response => response.json())`)
+  const deliveryEvents = events.rows.map(event => event.action).filter(action => action.startsWith('fhir_dispatch_'))
+  assert.deepEqual(deliveryEvents, lang === 'en'
+    ? ['fhir_dispatch_delivered', 'fhir_dispatch_started', 'fhir_dispatch_unconfirmed', 'fhir_dispatch_started']
+    : ['fhir_dispatch_delivered', 'fhir_dispatch_started'])
   await visible('[data-guide-review-action=complete]')
   await click('[data-guide-review-action=complete]')
   const reviewExport = '[data-guide-review=completed] [data-guide-review-csv]'

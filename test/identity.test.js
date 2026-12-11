@@ -281,6 +281,8 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   await api(referral + '/messages', secondPatient, undefined, 404)
   await api(path, outside, undefined, 404)
   assert.equal((await api(path, patientCookie, grant)).state, 'granted')
+  assert.equal((await api(path, cookie, { ...send, simulateUnconfirmed: true }, 400)).error, 'invalid_input')
+  assert.equal((await api(path, cookie)).delivery.attempts, 0)
 
   assert.equal((await api(path, cookie, send, 502)).error, 'exchange_incompatible')
   assert.equal(outbound.length, 0)

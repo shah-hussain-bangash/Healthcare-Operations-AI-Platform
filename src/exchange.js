@@ -204,6 +204,9 @@ export async function dispatchReferral(db, authorize, id, config, input) {
   allow(user, 'reviewer')
   const target = requireRecipient(config, user, input)
   if (input.confirm !== true) throw new HttpError(400, 'invalid_input')
+  if (input.simulateUnconfirmed !== undefined && (!target.demo || input.simulateUnconfirmed !== true)) {
+    throw new HttpError(400, 'invalid_input')
+  }
 
   function checkDispatch() {
     const row = findReferral(db, user, id)
@@ -241,7 +244,9 @@ export async function dispatchReferral(db, authorize, id, config, input) {
   })
   if (!job) return delivery(db, id, target.key)
 
-  const result = await sendToRecipient(target, job.resource)
+  const result = input.simulateUnconfirmed && job.attempt === 1
+    ? { state: 'retryable', receipt: null, error: 'delivery_unconfirmed' }
+    : await sendToRecipient(target, job.resource)
   return transaction(db, () => {
     const update = db.prepare(`UPDATE referral_deliveries SET state=?, updated=?, receipt=?, error=?
       WHERE referral=? AND recipient=? AND state='sending' AND attempts=?`)

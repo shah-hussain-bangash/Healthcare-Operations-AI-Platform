@@ -1704,7 +1704,7 @@ async function exchangeView() {
     </section>`
 }
 
-async function openExchange(id) {
+async function openExchange(id, guided = false) {
   const frame = renderId
   const path = '/api/referrals/' + id + '/exchange'
   const dialog = modal('referralExchange', `<p role="status">${t('loading')}</p>`)
@@ -1729,6 +1729,7 @@ async function openExchange(id) {
   const allowSend = data.canSend && permission && !received && delivery.state !== 'sending'
   const consentAction = permission ? 'withdraw' : 'grant'
   const sendAction = delivery.attempts ? 'retryExchange' : 'sendExchange'
+  const canSimulateUnconfirmed = guided && session.demo && recipient.demo && delivery.attempts === 0
 
   modal('referralExchange', `
     <h3>${escape(recipient.demo ? t('demoRecipient') : recipient.name)}</h3>
@@ -1747,6 +1748,8 @@ async function openExchange(id) {
     </form>` : ''}
     ${allowSend ? `<form id="exchange-form" class="stack">
       <label class="check"><input type="checkbox" required> ${t('confirmSend')}</label>
+      ${canSimulateUnconfirmed ? `<label class="check">
+        <input type="checkbox" name="simulateUnconfirmed"> ${t('simulateUnconfirmed')}</label>` : ''}
       <button class="button primary" type="submit">${t(sendAction)}</button>
     </form>` : ''}
     ${showAudit() ? `<a class="button secondary" href="#${auditRoute(id)}" data-close-modal>${t('auditReferenceLink')}</a>` : ''}
@@ -1755,13 +1758,17 @@ async function openExchange(id) {
   dialog.querySelector('#exchange-form')?.addEventListener('submit', event => {
     event.preventDefault()
     const form = event.currentTarget
+    const simulateUnconfirmed = canSimulateUnconfirmed && form.elements.simulateUnconfirmed?.checked
     commit(form, async () => {
-      await request(path, { action: patient() ? consentAction : 'send', recipient: recipient.key, version: consent.version, confirm: true })
+      await request(path, {
+        action: patient() ? consentAction : 'send', recipient: recipient.key, version: consent.version, confirm: true,
+        ...(simulateUnconfirmed ? { simulateUnconfirmed: true } : {})
+      })
       if (frame === renderId && dialog.open && form.isConnected) {
         if (location.hash.split('?')[0] === '#exchange') {
           await render()
           await openExchange(id)
-        } else await openExchange(id)
+        } else await openExchange(id, guided)
       }
     })
   })
@@ -2312,8 +2319,9 @@ app.addEventListener('click', async event => {
     } else if (control.dataset.referralExchange) {
       const dialog = document.querySelector('#dialog')
       const frame = renderId
-      await openExchange(control.dataset.referralExchange)
-      if (control.hasAttribute('data-guide-exchange') && frame === renderId && dialog.open) {
+      const guided = control.hasAttribute('data-guide-exchange')
+      await openExchange(control.dataset.referralExchange, guided)
+      if (guided && frame === renderId && dialog.open) {
         dialog.addEventListener('close', () => {
           if (frame === renderId && location.hash === '#demo-guide') render()
         }, { once: true })

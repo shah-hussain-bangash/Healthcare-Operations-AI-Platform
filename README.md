@@ -20,6 +20,8 @@ Start the demo, then choose **Guided referral demo** on the sign-in page. The gu
 | --- | --- |
 | ![English guided referral with its reference, reviewer action and journey checklist](docs/evidence/after/en-guided-referral.jpg) | ![Arabic guided referral showing the action to open the filtered audit log](docs/evidence/after/ar-guided-referral.jpg) |
 
+At the delivery step, choose **Practice recovery with an unconfirmed first delivery** to see the referral enter the staff exception queue. Retry from that queue and check the unconfirmed and confirmed events in the audit log. [Delivery-recovery exercise][delivery-exercise]
+
 For an independent usability session, start a **Timed usability review** before intake. The observer can mark steps that required help, complete the review at the audit log, and download the timing and outcome as a CSV. [Usability review instructions][timed-review]
 
 ## Staff appointment backlog
@@ -117,7 +119,7 @@ The browser workspace and translations are in `public/`. The HTTP API, persisten
 
 | Check | Observed result |
 | --- | --- |
-| Application tests | **17 passed** locally on the baseline portal and **27 passed** locally on the portfolio preview. The preview also passed local catalog regeneration and Docker startup as UID 1000. |
+| Application tests | **17 passed** locally on the baseline portal and **28 passed** locally on the portfolio preview. The preview also passed local catalog regeneration and Docker startup as UID 1000. |
 | GitHub Actions | The preview workflow verifies the application tests, the guided referral in English and Arabic, and packaged startup. [Preview workflow runs][ci] |
 | Browser journeys | The English and Arabic desktop and mobile checks passed for the latest application revision, including the guided referral, a stale booking slot, waitlist refresh, and retry. The verification report includes earlier audit checks at 320 px with Extra large text. [Audit and browser evidence][audit] |
 | FHIR and recovery | A local HTTPS fixture returned the existing receipt after a restore and retry, leaving one receiver record. Withdrawn consent blocked the retry until a fresh grant. [Recovery evidence][recovery] |
@@ -147,3 +149,4 @@ To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. 
 [coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/capability-coverage.md
 [readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/readiness.md
 [timed-review]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/walkthrough.md#run-a-timed-usability-review
+[delivery-exercise]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/walkthrough.md#practice-unconfirmed-delivery

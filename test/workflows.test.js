@@ -116,6 +116,42 @@ test('referral lifecycle, tenancy, role restrictions, export and audit', async t
   await call('/api/referrals', { ...p, expected: 401 })
 })
 
+test('the demo can rehearse a single unconfirmed referral delivery under current consent', async t => {
+  const { call, login } = await demoClient(t)
+  const patient = { cookie: await login('patient') }
+  const reviewer = { cookie: await login('reviewer') }
+  const coordinator = { cookie: await login('coordinator') }
+  const id = randomUUID()
+  const path = '/api/referrals/' + id
+  await call('/api/referrals', { ...patient, data: { id, service: 'cardiology', reason: 'Synthetic follow-up' }, expected: 201 })
+  await call(path + '/transition', { ...reviewer, data: { action: 'approve', version: 1 } })
+  const exchange = path + '/exchange'
+  const { recipient } = (await call(exchange, patient)).json
+  const grant = { action: 'grant', recipient: recipient.key, confirm: true, version: 0 }
+  const send = { action: 'send', recipient: recipient.key, confirm: true, version: 1 }
+  const simulate = { ...send, simulateUnconfirmed: true }
+  await call(exchange, { ...coordinator, data: simulate, expected: 403 })
+  assert.equal((await call(exchange, { ...reviewer, data: simulate, expected: 409 })).json.error, 'exchange_consent_required')
+  await call(exchange, { ...patient, data: grant })
+  await call(exchange, { ...reviewer, data: { ...simulate, simulateUnconfirmed: 'true' }, expected: 400 })
+
+  const first = (await call(exchange, { ...reviewer, data: simulate })).json
+  assert.deepEqual([first.state, first.attempts, first.receipt, first.error], ['retryable', 1, null, 'delivery_unconfirmed'])
+  assert.deepEqual((await call('/api/exchange?status=retryable', coordinator)).json.rows.map(row => row.referral), [id])
+  assert.deepEqual((await call('/api/operations', reviewer)).json.exchange, { retryable: 1, rejected: 0 })
+
+  await call(exchange, { ...patient, data: { ...grant, action: 'withdraw', version: 1 } })
+  assert.equal((await call(exchange, { ...reviewer, data: send, expected: 409 })).json.error, 'exchange_consent_required')
+  await call(exchange, { ...patient, data: { ...grant, version: 2 } })
+  const retry = (await call(exchange, { ...reviewer, data: { ...simulate, version: 3 } })).json
+  assert.deepEqual([retry.state, retry.attempts, retry.receipt], ['delivered', 2, 'demo-' + id])
+  assert.deepEqual((await call(exchange, { ...reviewer, data: { ...send, version: 3 } })).json, retry)
+  assert.deepEqual((await call('/api/operations', reviewer)).json.exchange, { retryable: 0, rejected: 0 })
+  const { rows } = (await call('/api/audit?size=25&ref=' + id, reviewer)).json
+  assert.deepEqual(rows.map(row => row.action).filter(action => action.startsWith('fhir_dispatch_')),
+    ['fhir_dispatch_delivered', 'fhir_dispatch_started', 'fhir_dispatch_unconfirmed', 'fhir_dispatch_started'])
+})
+
 test('clarification preserves the original reason and service correction history is staff-scoped', async t => {
   const { call, login } = await demoClient(t)
   const [patient, coordinator, reviewer, outside] = await Promise.all([
