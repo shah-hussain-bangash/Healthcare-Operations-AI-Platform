@@ -1089,7 +1089,15 @@ async function journey(lang, width, height) {
     const openSlots = await page(`fetch('/api/appointment-slots?referral=' + ${quote(referral)})
       .then(response => response.json()).then(data => data.rows)`)
     assert.ok(openSlots.length > 0)
+    const refreshQueue = '[data-schedule-action=refresh-waitlist]'
+    const checkedTime = '[data-waitlist-checked]'
+    const initialChecked = await page(`${query(checkedTime)}.dateTime`)
+    await visible(`${bookingLayout} [data-schedule-action=book]`)
     for (const slot of openSlots) await changeSlot(slot.id, 'close')
+    await click(refreshQueue)
+    await wait(`document.activeElement === ${query(refreshQueue)} && ${query(checkedTime)}?.dateTime > ${quote(initialChecked)}`)
+    assert.equal(await page('location.hash'), '#waitlist?referral=' + referral)
+    assert.equal(await page(`Boolean(${query(bookingLayout + ' [data-schedule-action=book]')})`), false)
     const waitingLink = '[data-patient-waitlist-waiting] a[href="#waitlist"]'
     await go('overview', waitingLink)
     await click(waitingLink)

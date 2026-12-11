@@ -233,9 +233,15 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
           ${patient() ? action('leaveWaitlist', { 'schedule-action': 'leave', referral: row.referral }) : ''}
         </div>`
       ]), ['reference', 'service', 'waitlistJoined', 'firstMatchingSlot', 'status', 'action'], 'waitlist', waitlist.hasNext,
-      waitlistReferral ? `<h2 id="selected-waitlist-title" tabindex="-1">${t('waitlistEntryDetails')}</h2>
-        <a class="button secondary" href="${escape(wholeWaitlist)}" data-return-waitlist>
-          ${t(wholeWaitlist === '#waitlist' ? 'allWaitlistEntries' : 'backToWaitlist')}</a>` : '',
+      `<div>
+        ${waitlistReferral ? `<h2 id="selected-waitlist-title" tabindex="-1">${t('waitlistEntryDetails')}</h2>` : ''}
+        <p class="muted">${t('appointmentSnapshotTime')} · <time datetime="${escape(waitlist.asOf)}" data-waitlist-checked>${date(waitlist.asOf)}</time></p>
+      </div>
+      <div class="schedule-actions">
+        ${button('refreshWaitlist', 'secondary', 'data-schedule-action="refresh-waitlist"')}
+        ${waitlistReferral ? `<a class="button secondary" href="${escape(wholeWaitlist)}" data-return-waitlist>
+          ${t(wholeWaitlist === '#waitlist' ? 'allWaitlistEntries' : 'backToWaitlist')}</a>` : ''}
+      </div>`,
       waitlistReferral ? 1 : waitlistPage, waitlistReferral ? 'waitlistEntryUnavailable'
         : ref ? 'noWaitlistReferenceMatches'
         : ({ open: 'noWaitlistOpenings', waiting: 'noPendingWaitlistEntries', 'waiting-week': 'noWeekWaitlistEntries' })[availability] ?? 'scheduleEmpty') : ''}`
@@ -364,6 +370,17 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       return render()
     }
     switch (scheduleAction) {
+      case 'refresh-waitlist': {
+        const previousFrame = frame()
+        await render()
+        if (frame() !== previousFrame + 1) return
+        const refresh = document.querySelector('[data-schedule-action=refresh-waitlist]')
+        if (refresh) {
+          refresh.focus({ preventScroll: true })
+          notify(t('waitlistRefreshed'))
+        }
+        return
+      }
       case 'book':
       case 'reschedule':
         return booking(referral, previous, { preferredStart })

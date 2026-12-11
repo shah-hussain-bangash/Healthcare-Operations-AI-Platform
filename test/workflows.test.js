@@ -954,7 +954,9 @@ test('approved referrals can book, reschedule, cancel and fill recovered slots t
 
   await post(waitlist, patient, { action: 'join', referral: second })
   await post(waitlist, patient, { action: 'join', referral: second })
-  const waiting = (await call(waitlist, coordinator)).json.rows
+  const checkedWaitlist = (await call(waitlist, coordinator)).json
+  assert.equal(new Date(checkedWaitlist.asOf).toISOString(), checkedWaitlist.asOf)
+  const waiting = checkedWaitlist.rows
   assert.equal(waiting[0].waitHours, 0)
   assert.deepEqual((await call(waitlist + '?availability=open', coordinator)).json.rows.map(row => row.referral), [second])
   assert.deepEqual((await call(waitlist + '?availability=open&service=cardiology', coordinator)).json.rows.map(row => row.referral), [second])

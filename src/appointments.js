@@ -290,6 +290,7 @@ export function waitlist(db, user, query) {
   }
   const patient = user.role === 'patient' ? [user.id] : []
   const current = Date.now()
+  const asOf = new Date(current).toISOString()
   const filters = {
     open: 'WHERE nextStart IS NOT NULL',
     waiting: 'WHERE nextStart IS NULL',
@@ -306,13 +307,16 @@ export function waitlist(db, user, query) {
     ) SELECT * FROM entries
     ${filters[availability] ?? ''}
     ORDER BY ${sort === 'earliest' ? 'nextStart ASC NULLS LAST,' : ''}joined,referral LIMIT ? OFFSET ?`)
-    .all(new Date(current).toISOString(), user.facility, ...patient, ...(referral ? [referral] : []), ...(service ? [service] : []),
+    .all(asOf, user.facility, ...patient, ...(referral ? [referral] : []), ...(service ? [service] : []),
       ...(reference ? [reference + '%'] : []),
       ...(availability === 'waiting-week' ? [new Date(current - waitlistWeek).toISOString()] : []), pageSize + 1, page(query))
-  return result(rows.map(row => ({
-    ...row, available: Number(row.nextStart !== null),
-    waitHours: Math.max(0, Math.floor((current - Date.parse(row.joined)) / 3600000))
-  })))
+  return {
+    ...result(rows.map(row => ({
+      ...row, available: Number(row.nextStart !== null),
+      waitHours: Math.max(0, Math.floor((current - Date.parse(row.joined)) / 3600000))
+    }))),
+    asOf
+  }
 }
 
 export function changeWaitlist(db, user, input) {
