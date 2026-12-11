@@ -178,7 +178,9 @@ function signIn() {
         </div>
       </main>
       <aside class="sign-brand" aria-labelledby="welcome-title">
-        <img class="sign-photo" src="${photo.source}" width="${photo.width}" height="${photo.height}" alt="${photo.alt}" fetchpriority="high">
+        <div class="sign-visual">
+          <img class="sign-photo" src="${photo.source}" width="${photo.width}" height="${photo.height}" alt="${photo.alt}" fetchpriority="high">
+        </div>
         <div class="sign-story">
           <h2 id="welcome-title">${photo.title}</h2>
           <p>${photo.description}</p>
