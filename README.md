@@ -2,13 +2,40 @@
 
 **A bilingual referral operations workspace for patients, coordinators, reviewers, and auditors.**
 
-CareOps follows a referral from service discovery and intake to review, booking, and consent-gated exchange. The portfolio preview demonstrates how the application handles access boundaries, uncertain delivery, and recovery using synthetic data.
+CareOps follows a referral from service discovery and intake through staff review, appointment booking, and consent-gated exchange. Patients and staff use English or Arabic workspaces with adjustable text size. The demo uses synthetic records and simulates delivery.
 
 [Watch the 47-second demo (.mp4)](docs/evidence/after/careops-referral-walkthrough.mp4) · [Run the portfolio demo](#run-the-portfolio-demo) · [Architecture](#architecture) · [Verification](#verification) · [Review the source changes][portfolio-pr]
 
-![Updated CareOps dashboard with a clinical team photo, referral and appointment shortcuts, and live work queues](docs/evidence/after/en-staff-operations-overview.jpg)
+![CareOps staff dashboard showing referral and appointment shortcuts, the current referral breakdown, and work queues](docs/evidence/after/en-staff-dashboard-current.jpg)
 
-*Captured from the refreshed staff overview in the portfolio preview. The referral, appointment, and waitlist counts come from the synthetic demo database.*
+*Staff overview from the portfolio preview, captured with synthetic records on 11 December 2026.*
+
+The default `main` branch contains the baseline portal. The screenshots and scheduling updates below describe the active portfolio preview. [Draft PR #23][portfolio-pr]
+
+## Staff appointment backlog
+
+Staff can review waiting and overdue appointment replies by specialty, switch between facility-wide and individual ownership views, and sort services by their earliest reply deadline. The dashboard links to the corresponding referral queue and exports the selected view as CSV.
+
+![CareOps staff appointment backlog showing unassigned referrals, two bookings awaiting reply, the earliest deadline, and CSV and share controls](docs/evidence/after/en-staff-appointment-backlog.jpg)
+
+<details>
+<summary>Shared backlog link and sign-in</summary>
+
+A shared link carries the specialty, ownership, reply status, and sort settings. Staff can confirm those settings before signing in and open the same view afterward.
+
+![CareOps staff sign-in with the shared cardiology backlog set to unassigned, overdue only, and earliest reply deadline](docs/evidence/after/en-shared-backlog-signin.jpg)
+
+</details>
+
+## Current scheduling workflows
+
+| Workspace | What the portfolio preview supports |
+| --- | --- |
+| **Patient** | Open the next appointment from the dashboard, download a calendar event, or follow rescheduling history. Choose when reminders appear and open the associated booking from the inbox. |
+| **Patient and staff waitlists** | Search by referral reference, filter by specialty and availability, and sort by longest wait or earliest matching time. Refresh to see the last-checked time. If refresh fails, the current results and any filter edits stay on screen. |
+| **Staff waitlist operations** | Review the oldest unmatched entries and those waiting seven days or more by specialty, download a snapshot as CSV, and book released slots from the filtered waitlist. |
+
+![CareOps staff waitlist with specialty selection, availability filters, elapsed wait times, matching appointments, and the Refresh waitlist button](docs/evidence/after/en-staff-waitlist-current.jpg)
 
 ## See the workflow
 
@@ -34,7 +61,7 @@ The captioned walkthrough follows one synthetic referral from the patient portal
 
 ## Run the portfolio demo
 
-The screenshots and engineering evidence below come from the portfolio preview in [draft PR #23][portfolio-pr]. To run that version, use Node.js 24 and clone its branch.
+Install Git and Node.js 24, then run these commands in PowerShell or a terminal. They clone the portfolio preview from [draft PR #23][portfolio-pr].
 
 ```sh
 git clone --branch codex/careops-portfolio https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform.git CareOps-portfolio
@@ -43,16 +70,18 @@ npm ci --ignore-scripts
 npm run demo
 ```
 
-Open [CareOps sign-in](http://localhost:3000/signin) and keep the terminal running. Choose the same demo facility as you switch roles. The demo binds to loopback and stores synthetic records in `data/demo.sqlite`. The header provides English, Arabic, and text-size options.
+Once the terminal reports `Healthcare operations server listening`, open the local sign-in page and leave the server running. [Staff sign-in](http://localhost:3000/signin?workspace=staff) · [Patient sign-in](http://localhost:3000/signin?workspace=patient)
+
+Choose the same demo facility as you switch roles. The demo binds to loopback and stores synthetic records in `data/demo.sqlite`. The header provides English, Arabic, and text-size options.
 
 | Role | What to try |
 | --- | --- |
 | **Patient** | Browse a service, submit a referral, answer a request for information, book an appointment or join a waitlist, and manage consent. |
 | **Coordinator** | Open the referral queue, assign a record, request information, and coordinate appointment slots. |
-| **Reviewer** | Approve the referral, start consent-gated exchange, and follow the delivery into the audit log. |
+| **Reviewer** | Approve a referral, review appointment reply deadlines, and follow consent-gated delivery into the audit log. |
 | **Auditor** | Review facility activity and search audit history by reference. |
 
-The local demo simulates delivery within CareOps. [Step-by-step walkthrough][walkthrough]
+For the baseline portal, omit `--branch codex/careops-portfolio` from the clone command. The walkthrough uses the portfolio preview. [Step-by-step walkthrough][walkthrough]
 
 ## Architecture
 
@@ -78,26 +107,33 @@ The browser workspace and translations are in `public/`. The HTTP API, persisten
 
 | Check | Observed result |
 | --- | --- |
-| Application tests and CI | **20 tests passed**. GitHub Actions verified catalog regeneration, the Docker build, and startup as a non-root user. [Application revision CI][ci] |
-| Browser journeys | **Four synthetic end-to-end journeys passed** across English and Arabic on desktop and mobile. The audit log was also checked at 320 px with Extra large text. [Audit and browser evidence][audit] |
+| Application tests | **17 passed** locally on the baseline portal and **27 passed** locally on the portfolio preview. The preview also passed local catalog regeneration and Docker startup as UID 1000. |
+| GitHub Actions | The linked preview run could not start because GitHub reported an account billing or spending-limit issue. An earlier preview run passed its CI checks. [Preview run][ci] · [Earlier successful run][ci-earlier] |
+| Browser journeys | The English and Arabic desktop and mobile checks passed for the latest application revision, including waitlist refresh, failed-request recovery, and retry. The verification report includes earlier audit checks at 320 px with Extra large text. [Audit and browser evidence][audit] |
 | FHIR and recovery | A local HTTPS fixture returned the existing receipt after a restore and retry, leaving one receiver record. Withdrawn consent blocked the retry until a fresh grant. [Recovery evidence][recovery] |
 | Runtime image | The Linux amd64 Distroless image measured **156 MB**, down from **234 MB**. In the recorded Trivy database snapshot the new image had zero critical and zero high findings, with 30 medium and 14 low. [Scan comparison][container] |
 
 ## Scope and review status
 
-CareOps is a portfolio application exercised with synthetic records. The capability catalog indexes **490 requirements** and records each item's implementation status. Approved receiver testing, independent Arabic and usability reviews, and operational acceptance remain open. The readiness register records the remaining work and its dependencies. [Capability coverage][coverage] · [Readiness register][readiness]
+The portfolio preview catalogs **490 requirements across 12 areas**. As of 11 December 2026, the app reports **14 supported workflows**, **18 partially covered requirements**, and **458 planned requirements**. The remaining **476** include the partial and planned entries. [Requirements PDF][requirements] · [Preview capability coverage][coverage]
+
+In the staff workspace, open **Capability catalog → Remaining to implement** to filter or export the work still open. **Remaining requirements by area** shows the count for each area and links to its matching entries.
+
+CareOps is a synthetic-data portfolio application. Approved FHIR receiver testing, independent Arabic and usability reviews, and operational acceptance remain open. [Readiness register][readiness]
 
 To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. To regenerate the catalog, run `npm run catalog:generate` with Python 3 and Poppler.
 
 [portfolio-pr]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/pull/23
 [walkthrough]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/walkthrough.md
-[deployment]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/deployment.md
-[receiver]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/deployment.md#receiver-preflight-and-acceptance
-[ai]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/ai-evaluation.md
-[verification]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md
-[recovery]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#sqlite-recovery-follow-up
-[container]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#container-hardening-follow-up
-[audit]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/verification.md#audit-history-filtering
-[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/47991926924
-[coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/capability-coverage.md
-[readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/6fa08bb28ae63c38ed4579b56117fe7a5e1fd01f/docs/readiness.md
+[deployment]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/deployment.md
+[receiver]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/deployment.md#receiver-preflight-and-acceptance
+[ai]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/ai-evaluation.md
+[verification]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md
+[recovery]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#sqlite-recovery-follow-up
+[container]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#container-hardening-follow-up
+[audit]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#audit-history-filtering
+[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/48762420418
+[ci-earlier]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/48299952079
+[requirements]: docs/healthcare-ai-capabilities-490.pdf
+[coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/capability-coverage.md
+[readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/readiness.md
