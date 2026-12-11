@@ -1108,7 +1108,35 @@ async function journey(lang, width, height) {
     const waitlistEntry = `${bookingLayout} [data-open-waitlist-entry="${referral}"]`
     await visible(waitlistEntry)
     const serviceFilter = '#waitlist-filters select[name=service]'
+    const listChecked = await page(`${query(checkedTime)}.dateTime`)
     await fill(serviceFilter, 'neurology')
+    const failedRequests = await page(`new Promise(resolve => {
+      const originalFetch = window.fetch
+      let requests = 0
+      window.fetch = (url, ...args) => {
+        if (!url.startsWith('/api/appointment-waitlist?')) return originalFetch(url, ...args)
+        requests++
+        return new Promise((_, reject) => setTimeout(() => {
+          window.fetch = originalFetch
+          reject(new Error('Temporary connection failure'))
+          resolve(requests)
+        }, 100))
+      }
+      const button = ${query(refreshQueue)}
+      button.focus()
+      button.click()
+      button.click()
+    })`)
+    assert.equal(failedRequests, 1)
+    await wait("document.querySelector('#notice.problem.visible')?.textContent === 'Could not refresh the waitlist. Try again.'")
+    await visible(waitlistEntry)
+    assert.equal(await page(`${query(checkedTime)}.dateTime`), listChecked)
+    assert.equal(await page(`${query(serviceFilter)}.value`), 'neurology')
+    await click(refreshQueue)
+    await wait(`${query(checkedTime)}?.dateTime > ${quote(listChecked)}`)
+    await visible(waitlistEntry)
+    assert.equal(await page('location.hash'), '#waitlist?availability=waiting')
+    assert.equal(await page(`${query(serviceFilter)}.value`), 'neurology')
     await submit('#waitlist-filters')
     await wait("location.hash === '#waitlist?availability=waiting&service=neurology' && document.querySelector('.schedule-card .empty')")
     await fill(serviceFilter, 'cardiology')

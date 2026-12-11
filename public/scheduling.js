@@ -122,20 +122,16 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       : { appointment: '', inbox: '', dashboard: false, list: '', reply: '', period: '', page: pages.appointments }
     const listURL = appointmentsURL({ reply, period, page: appointmentPage })
     const appointmentQuery = new URLSearchParams(appointment ? { appointment } : { page: appointmentPage, reply, period })
-    const selectedReferral = selected === 'waitlist' && patient()
-      ? new URLSearchParams(location.hash.split('?')[1]).get('referral') : null
-    const waitlistReferral = /^[a-f0-9-]{36}$/i.test(selectedReferral ?? '') ? selectedReferral : ''
-    const waitlistFiltersState = waitlistState(services)
-    const { availability, service, sort, ref, page: waitlistPage } = waitlistFiltersState
-    const wholeWaitlist = waitlistURL(waitlistFiltersState)
-    const waitlistQuery = new URLSearchParams(waitlistReferral ? { referral: waitlistReferral } : waitlistFiltersState)
+    const waitlistContext = currentWaitlist()
+    const { filters: waitlistFiltersState, referral: waitlistReferral } = waitlistContext
+    const { availability, service, sort, ref } = waitlistFiltersState
     const [appointments, slots, waitlist] = await Promise.all([
       selected === 'appointments' ? request('/api/appointments?' + appointmentQuery).catch(error => {
         if (appointment && error.message === 'not_found') return { rows: [], hasNext: false }
         throw error
       }) : null,
       selected === 'slots' && staff() ? request('/api/appointment-slots?page=' + pages.slots) : null,
-      selected === 'waitlist' && (staff() || patient()) ? request('/api/appointment-waitlist?' + waitlistQuery) : null
+      selected === 'waitlist' && (staff() || patient()) ? loadWaitlist(waitlistContext) : null
     ])
     const editable = role() !== 'auditor'
     const headings = ['reference', 'service', 'appointmentTime', 'status', ...(editable ? ['action'] : [])]
@@ -215,7 +211,25 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         </select></label>
         <button class="button secondary" type="submit">${t('applyFilters')}</button>
       </form>` : ''}
-      ${waitlist ? section(null, waitlist.rows.map(row => [
+      ${waitlist ? waitlistResults(waitlist, waitlistContext) : ''}`
+  }
+
+  function currentWaitlist() {
+    const selection = patient() ? new URLSearchParams(location.hash.split('?')[1]).get('referral') : null
+    return {
+      referral: /^[a-f0-9-]{36}$/i.test(selection ?? '') ? selection : '',
+      filters: waitlistState(services)
+    }
+  }
+
+  function loadWaitlist({ referral, filters }) {
+    return request('/api/appointment-waitlist?' + new URLSearchParams(referral ? { referral } : filters))
+  }
+
+  function waitlistResults(waitlist, { referral: waitlistReferral, filters: waitlistFiltersState }) {
+    const { availability, ref, page: waitlistPage } = waitlistFiltersState
+    const wholeWaitlist = waitlistURL(waitlistFiltersState)
+    return section(null, waitlist.rows.map(row => [
         patient() && !waitlistReferral
           ? `<a href="${escape(waitlistURL({ ...waitlistFiltersState, referral: row.referral }))}" data-open-waitlist-entry="${escape(row.referral)}"
             aria-label="${t('viewWaitlistEntry')} #${escape(row.referral.slice(0, 8).toUpperCase())}">${reference(row.referral)}</a>`
@@ -244,7 +258,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       </div>`,
       waitlistReferral ? 1 : waitlistPage, waitlistReferral ? 'waitlistEntryUnavailable'
         : ref ? 'noWaitlistReferenceMatches'
-        : ({ open: 'noWaitlistOpenings', waiting: 'noPendingWaitlistEntries', 'waiting-week': 'noWeekWaitlistEntries' })[availability] ?? 'scheduleEmpty') : ''}`
+        : ({ open: 'noWaitlistOpenings', waiting: 'noPendingWaitlistEntries', 'waiting-week': 'noWeekWaitlistEntries' })[availability] ?? 'scheduleEmpty')
   }
 
   function form(dialog, submit, onSuccess, onError) {
@@ -353,6 +367,30 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     })
   }
 
+  async function refreshWaitlist(control) {
+    const panel = control.closest('.schedule-card')
+    if (control.getAttribute('aria-disabled') === 'true') return
+    const context = currentWaitlist()
+    const hash = location.hash
+    const isCurrent = () => panel.isConnected && location.hash === hash
+    control.setAttribute('aria-disabled', 'true')
+    panel.setAttribute('aria-busy', 'true')
+    try {
+      const waitlist = await loadWaitlist(context)
+      if (!isCurrent()) return
+      const restoreFocus = panel.contains(document.activeElement)
+      const parent = panel.parentElement
+      panel.outerHTML = waitlistResults(waitlist, context)
+      if (restoreFocus) parent.querySelector('[data-schedule-action=refresh-waitlist]').focus({ preventScroll: true })
+      notify(t('waitlistRefreshed'))
+    } catch {
+      if (isCurrent()) notify(t('waitlistRefreshFailed'), true)
+    } finally {
+      control.removeAttribute('aria-disabled')
+      panel.removeAttribute('aria-busy')
+    }
+  }
+
   async function handle(control) {
     const { scheduleAction, referral, previous, appointment, slot, schedulePage, step, preferredStart } = control.dataset
     if (schedulePage === 'appointments' && patient()) {
@@ -370,17 +408,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       return render()
     }
     switch (scheduleAction) {
-      case 'refresh-waitlist': {
-        const previousFrame = frame()
-        await render()
-        if (frame() !== previousFrame + 1) return
-        const refresh = document.querySelector('[data-schedule-action=refresh-waitlist]')
-        if (refresh) {
-          refresh.focus({ preventScroll: true })
-          notify(t('waitlistRefreshed'))
-        }
-        return
-      }
+      case 'refresh-waitlist':
+        return refreshWaitlist(control)
       case 'book':
       case 'reschedule':
         return booking(referral, previous, { preferredStart })
