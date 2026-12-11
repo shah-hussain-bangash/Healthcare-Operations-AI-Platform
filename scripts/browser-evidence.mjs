@@ -1168,6 +1168,13 @@ async function journey(lang, width, height) {
     await submit('#waitlist-filters')
     await visible(`${bookingLayout} [data-schedule-action=book][data-referral="${referral}"]`)
     assert.equal(await page('location.hash'), '#waitlist?service=cardiology&sort=earliest&ref=' + shortReference)
+    const waitlistReferralDetails = `${bookingLayout} [data-open="${referral}"]`
+    await openDialog(waitlistReferralDetails, '.referral-summary')
+    assert.equal(await page("document.querySelector('#dialog .referral-summary .ref').title"), referral)
+    await close()
+    await wait(`!document.querySelector('#dialog').open && document.activeElement === ${query(waitlistReferralDetails)}`)
+    assert.equal(await page('location.hash'), '#waitlist?service=cardiology&sort=earliest&ref=' + shortReference)
+    assert.equal(await page(`${query(referenceFilter)}.value`), shortReference)
     await signOut()
     await signIn('patient')
     await go('waitlist?availability=open&service=cardiology', waitlistEntry)

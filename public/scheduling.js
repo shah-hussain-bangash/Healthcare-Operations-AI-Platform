@@ -225,6 +225,8 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         row.nextStart ? `<time datetime="${escape(row.nextStart)}">${date(row.nextStart)}</time>` : '—',
         status(row.available ? 'slotOpen' : 'waiting'),
         `<div class="schedule-actions">
+          ${staff() ? button('details', 'secondary', `data-open="${escape(row.referral)}"
+            aria-label="${t('details')} #${escape(row.referral.slice(0, 8).toUpperCase())}"`) : ''}
           ${row.available ? action('bookAppointment', {
             'schedule-action': 'book', referral: row.referral,
             ...(patient() ? { 'preferred-start': row.nextStart } : {})
