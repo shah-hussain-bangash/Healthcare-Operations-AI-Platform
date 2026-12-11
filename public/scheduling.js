@@ -62,17 +62,24 @@ function waitlistState(services) {
   return {
     availability: waitlistFilters.some(([value]) => value === availability) ? availability : '',
     service: services.includes(service) ? service : '',
+    ref: normalizeWaitlistReference(query.get('ref')),
     sort: query.get('sort') === 'earliest' ? 'earliest' : '',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
 
-function waitlistURL({ referral, availability, service, sort, page = 1 }) {
+function normalizeWaitlistReference(value) {
+  const reference = (value ?? '').trim().replace(/^#/, '').toLowerCase()
+  return /^[a-f0-9]{8}(?:-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})?$/.test(reference) ? reference : ''
+}
+
+function waitlistURL({ referral, availability, service, sort, ref, page = 1 }) {
   const query = new URLSearchParams()
   if (referral) query.set('referral', referral)
   if (availability) query.set('availability', availability)
   if (service) query.set('service', service)
   if (sort) query.set('sort', sort)
+  if (ref) query.set('ref', ref)
   if (page > 1) query.set('page', page)
   return '#waitlist' + (query.size ? '?' + query : '')
 }
@@ -119,7 +126,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       ? new URLSearchParams(location.hash.split('?')[1]).get('referral') : null
     const waitlistReferral = /^[a-f0-9-]{36}$/i.test(selectedReferral ?? '') ? selectedReferral : ''
     const waitlistFiltersState = waitlistState(services)
-    const { availability, service, sort, page: waitlistPage } = waitlistFiltersState
+    const { availability, service, sort, ref, page: waitlistPage } = waitlistFiltersState
     const wholeWaitlist = waitlistURL(waitlistFiltersState)
     const waitlistQuery = new URLSearchParams(waitlistReferral ? { referral: waitlistReferral } : waitlistFiltersState)
     const [appointments, slots, waitlist] = await Promise.all([
@@ -191,10 +198,15 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
       ]), ['service', 'appointmentTime', 'status', 'action'], 'slots', slots.hasNext,
       action('createSlot', { 'schedule-action': 'create-slot' })) : ''}
       ${waitlist && !waitlistReferral ? `<nav class="queue-tabs" aria-label="${t('waitlistAvailabilityFilter')}">
-        ${waitlistFilters.map(([value, label]) => `<a href="${escape(waitlistURL({ availability: value, service, sort }))}" data-waitlist-availability="${value || 'all'}"
+        ${waitlistFilters.map(([value, label]) => `<a href="${escape(waitlistURL({ availability: value, service, sort, ref }))}" data-waitlist-availability="${value || 'all'}"
           ${availability === value ? 'aria-current="page"' : ''}>${t(label)}</a>`).join('')}
       </nav>
       <form class="filters waitlist-filters" id="waitlist-filters">
+        <label>${t('searchRef')}<input name="ref" type="search" maxlength="37" dir="ltr" value="${escape(ref)}"
+          pattern="#?[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}-4[A-Fa-f0-9]{3}-[89AaBb][A-Fa-f0-9]{3}-[A-Fa-f0-9]{12})?"
+          aria-describedby="waitlist-reference-hint">
+          <small id="waitlist-reference-hint" class="muted">${t('auditReferenceHint')}</small>
+        </label>
         <label>${t('service')}<select name="service">
           ${option('', t('allServices'), service)}${services.map(key => option(key, t(key), service)).join('')}
         </select></label>
@@ -224,6 +236,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         <a class="button secondary" href="${escape(wholeWaitlist)}" data-return-waitlist>
           ${t(wholeWaitlist === '#waitlist' ? 'allWaitlistEntries' : 'backToWaitlist')}</a>` : '',
       waitlistReferral ? 1 : waitlistPage, waitlistReferral ? 'waitlistEntryUnavailable'
+        : ref ? 'noWaitlistReferenceMatches'
         : ({ open: 'noWaitlistOpenings', waiting: 'noPendingWaitlistEntries', 'waiting-week': 'noWeekWaitlistEntries' })[availability] ?? 'scheduleEmpty') : ''}`
   }
 
@@ -378,9 +391,9 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
     }
   }
 
-  function filterWaitlist(service, sort) {
+  function filterWaitlist({ service, sort, ref }) {
     const { availability } = waitlistState(services)
-    location.hash = waitlistURL({ availability, service, sort })
+    location.hash = waitlistURL({ availability, service, sort, ref: normalizeWaitlistReference(ref) })
   }
 
   return { view, handle, filterWaitlist, reset: () => { pages = { appointments: 1, slots: 1 } } }

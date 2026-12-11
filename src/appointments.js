@@ -277,8 +277,10 @@ export function waitlist(db, user, query) {
   const availability = query.get('availability') ?? ''
   const service = query.get('service') ?? ''
   const sort = query.get('sort') ?? ''
+  const search = (query.get('ref') ?? '').trim().toLowerCase()
+  const reference = search.replace(/^#/, '')
   if (!['', 'open', 'waiting', 'waiting-week'].includes(availability) || (service && !services.includes(service)) ||
-      !['', 'earliest'].includes(sort)) {
+      !['', 'earliest'].includes(sort) || (search && !/^[a-f0-9]{8}$/.test(reference) && !referralId.test(reference))) {
     throw new HttpError(400, 'invalid_filter')
   }
   const referral = query.get('referral')
@@ -300,10 +302,12 @@ export function waitlist(db, user, query) {
     WHERE r.facility=? ${patient.length ? 'AND r.patient=?' : ''}
     ${referral ? 'AND r.id=?' : ''}
     ${service ? 'AND r.service=?' : ''}
+    ${reference ? 'AND r.id LIKE ?' : ''}
     ) SELECT * FROM entries
     ${filters[availability] ?? ''}
     ORDER BY ${sort === 'earliest' ? 'nextStart ASC NULLS LAST,' : ''}joined,referral LIMIT ? OFFSET ?`)
     .all(new Date(current).toISOString(), user.facility, ...patient, ...(referral ? [referral] : []), ...(service ? [service] : []),
+      ...(reference ? [reference + '%'] : []),
       ...(availability === 'waiting-week' ? [new Date(current - waitlistWeek).toISOString()] : []), pageSize + 1, page(query))
   return result(rows.map(row => ({
     ...row, available: Number(row.nextStart !== null),
