@@ -301,7 +301,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
     await Promise.race([firstDeliveryReceived, pending.then(() => { throw new Error('Outbound request did not arrive') })])
     assert.equal((await api(path, cookie, send, 409)).error, 'exchange_in_progress')
     assert.equal((await api('/exchange?status=sending', cookie)).rows[0].referral, id)
-    assert.deepEqual((await api('/operations', cookie)).exchange, { retryable: 0, retryableConsentGranted: 0, retryableConsentNeeded: 0, rejected: 0 })
+    assert.partialDeepStrictEqual((await api('/operations', cookie)).exchange, { retryable: 0, retryableConsentGranted: 0, retryableConsentNeeded: 0, rejected: 0 })
     await api('/exchange', patientCookie, undefined, 403)
     const withdrawn = await api(path, patientCookie, { action: 'withdraw', recipient, version: 1, confirm: true })
     assert.equal(withdrawn.version, 2)
@@ -310,7 +310,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   }
   assert.equal((await pending).state, 'retryable')
   assert.equal((await api('/exchange?status=retryable', cookie)).rows[0].referral, id)
-  assert.deepEqual((await api('/operations', cookie)).exchange, { retryable: 1, retryableConsentGranted: 0, retryableConsentNeeded: 1, rejected: 0 })
+  assert.partialDeepStrictEqual((await api('/operations', cookie)).exchange, { retryable: 1, retryableConsentGranted: 0, retryableConsentNeeded: 1, rejected: 0 })
   await api(path, cookie, send, 409)
   assert.equal(outbound.length, 1)
   // Capture a live rollback point after the receiver has accepted the first delivery.
@@ -340,7 +340,7 @@ test('patient-to-staff referral journey across OIDC, booking, messaging, FHIR, a
   assert.equal(final.delivery.state, 'delivered')
   assert.equal((await api('/exchange?status=delivered', cookie)).rows[0].attempts, 2)
   assert.deepEqual((await api('/exchange?status=rejected', cookie)).rows, [])
-  assert.deepEqual((await api('/operations', cookie)).exchange, { retryable: 0, retryableConsentGranted: 0, retryableConsentNeeded: 0, rejected: 0 })
+  assert.partialDeepStrictEqual((await api('/operations', cookie)).exchange, { retryable: 0, retryableConsentGranted: 0, retryableConsentNeeded: 0, rejected: 0 })
   const audit = await api('/audit', cookie)
   assert.equal(audit.rows.filter(row => row.action === 'fhir_dispatch_started').length, 2)
   assert.equal(audit.rows.filter(row => row.action === 'fhir_dispatch_delivered').length, 1)

@@ -706,7 +706,7 @@ async function overviewView() {
   const next = appointmentData?.rows.find(row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now())
   const updates = isPatient ? inboxUI.summary(extra) : ''
   return `
-    ${operationsStaff() ? deliveryAttention(operations?.exchange) : ''}
+    ${operationsStaff() ? deliverySnapshot(operations?.exchange) : ''}
     ${isPatient ? patientNextStep(data.referralActions, next) : ''}
     ${isPatient ? patientWaitlistSummary(data.referralActions) : ''}
     ${isPatient ? `<div class="patient-overview-grid">${nextAppointmentCard(next, appointmentData, extra)}${updates}</div>
@@ -907,15 +907,21 @@ function waitlistServiceSummary({ waitlistByService, asOf }) {
   </section>`
 }
 
-function deliveryAttention(exchange) {
+function deliverySnapshot(exchange) {
+  if (!exchange) return ''
   const exceptions = [['retryable', 'unconfirmedDeliveries'], ['rejected', 'rejectedDeliveries']]
-    .filter(([status]) => exchange?.[status] > 0)
-  if (!exceptions.length) return ''
-  return `<section class="card delivery-attention" aria-labelledby="delivery-attention-title" data-delivery-attention>
-    <h2 id="delivery-attention-title">${t('deliveryAttention')}</h2>
-    <p>${t('deliveryAttentionDetail')}</p>
-    <div class="schedule-actions">${exceptions.map(([status, label]) => `
-      <a class="button secondary" href="#${escape(exchangeRoute({ status }))}">${t(label)} · ${number(exchange[status])}</a>`).join('')}</div>
+    .filter(([status]) => exchange[status] > 0)
+  const active = exceptions.length > 0
+  const checked = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(exchange.asOf))
+  return `<section class="card delivery-snapshot${active ? ' delivery-attention' : ''}" aria-labelledby="delivery-attention-title"
+    data-exchange-snapshot${active ? ' data-delivery-attention' : ''}>
+    <header class="delivery-snapshot-heading"><div>
+      <h2 id="delivery-attention-title">${t(active ? 'deliveryAttention' : 'deliverySnapshot')}</h2>
+      <p>${t(active ? 'deliveryAttentionDetail' : 'noDeliveryExceptions')}</p>
+      <p class="muted">${t('appointmentSnapshotTime')} · <time datetime="${escape(exchange.asOf)}" data-exchange-snapshot-time>${checked}</time></p>
+    </div>${button('refreshDeliverySnapshot', 'secondary', 'data-refresh-exchange-snapshot')}</header>
+    ${active ? `<div class="schedule-actions">${exceptions.map(([status, label]) => `
+      <a class="button secondary" href="#${escape(exchangeRoute({ status }))}">${t(label)} · ${number(exchange[status])}</a>`).join('')}</div>` : ''}
     ${exchange.retryable ? `<div class="delivery-consent-breakdown">
       <h3>${t('unconfirmedConsentBreakdown')}</h3>
       <ul class="schedule-actions">
@@ -961,7 +967,8 @@ function operationsCenter(operations, appointmentScope) {
           ${Number.isInteger(unassignedCorrective)
             ? queueLink('correctiveActions?status=unassigned', t('unassignedCorrective'), unassignedCorrective) : ''}
           ${exchange ? ['retryable', 'rejected'].map(status =>
-            queueLink('exchange?status=' + status, t(status === 'retryable' ? 'unconfirmedDeliveries' : 'rejectedDeliveries'), exchange[status])).join('') : ''}
+            queueLink(exchangeRoute({ status }), t(status === 'retryable' ? 'unconfirmedDeliveries' : 'rejectedDeliveries'),
+              exchange[status], status, 'exchange')).join('') : ''}
         </ul>
         ${exchange ? '' : `<p class="muted">${t('exchange_unavailable')}</p>`}
       </section>
@@ -977,6 +984,33 @@ function operationsCenter(operations, appointmentScope) {
       ${appointmentQuestionsByService(operations, appointmentScope)}
     </div>
   </section>`
+}
+
+async function refreshDeliverySnapshot(control) {
+  const panel = control.closest('[data-exchange-snapshot]')
+  if (panel.getAttribute('aria-busy') === 'true') return
+  const hash = location.hash
+  const isActive = () => panel.isConnected && location.hash === hash
+  control.setAttribute('aria-disabled', 'true')
+  panel.setAttribute('aria-busy', 'true')
+  try {
+    const exchange = await request('/api/exchange/summary')
+    if (!isActive()) return
+    if (!exchange) throw new Error('exchange_unavailable')
+    const restoreFocus = panel.contains(document.activeElement)
+    const view = panel.parentElement
+    panel.outerHTML = deliverySnapshot(exchange)
+    for (const item of view.querySelectorAll('[data-exchange-count]')) {
+      item.textContent = number(exchange[item.dataset.exchangeCount])
+    }
+    if (restoreFocus) view.querySelector('[data-refresh-exchange-snapshot]')?.focus({ preventScroll: true })
+    notify(t('deliverySnapshotRefreshed'))
+  } catch {
+    if (isActive()) notify(t('deliverySnapshotRefreshFailed'), true)
+  } finally {
+    control.removeAttribute('aria-disabled')
+    panel.removeAttribute('aria-busy')
+  }
 }
 
 async function refreshOperationsSnapshot(control) {
@@ -2375,6 +2409,8 @@ app.addEventListener('click', async event => {
       }
     } else if (control.dataset.handover) {
       openHandover(control.dataset.handover)
+    } else if (control.hasAttribute('data-refresh-exchange-snapshot')) {
+      await refreshDeliverySnapshot(control)
     } else if (control.matches('[data-refresh-appointment-snapshot], [data-refresh-waitlist-snapshot]')) {
       await refreshOperationsSnapshot(control)
     } else if (control.matches('[data-copy-appointment-backlog-link]')) {

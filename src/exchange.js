@@ -119,12 +119,14 @@ export function exchangeExceptions(db, user, config) {
   allow(user, 'coordinator', 'reviewer')
   const target = recipient(config, user)
   if (!target) return null
-  return db.prepare(`${facilityDeliveries}
+  const checked = Date.now()
+  const counts = db.prepare(`${facilityDeliveries}
     SELECT COUNT(CASE WHEN status='retryable' THEN 1 END) AS retryable,
       COUNT(CASE WHEN status='retryable' AND consentState='granted' THEN 1 END) AS retryableConsentGranted,
       COUNT(CASE WHEN status='retryable' AND consentState<>'granted' THEN 1 END) AS retryableConsentNeeded,
       COUNT(CASE WHEN status='rejected' THEN 1 END) AS rejected
-    FROM facility_deliveries`).get(Date.now() - lease, target.key, user.facility)
+    FROM facility_deliveries`).get(checked - lease, target.key, user.facility)
+  return { ...counts, asOf: new Date(checked).toISOString() }
 }
 
 export function changeConsent(db, user, id, config, input) {

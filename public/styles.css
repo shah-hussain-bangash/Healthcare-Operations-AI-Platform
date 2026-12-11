@@ -187,7 +187,7 @@ small { font-size: .875rem; }
   background: var(--soft);
   font-weight: 650;
 }
-:is([data-refresh-appointment-snapshot], [data-refresh-waitlist-snapshot], [data-schedule-action="refresh-waitlist"])[aria-disabled="true"] { cursor: progress; opacity: .65; }
+:is([data-refresh-appointment-snapshot], [data-refresh-waitlist-snapshot], [data-refresh-exchange-snapshot], [data-schedule-action="refresh-waitlist"])[aria-disabled="true"] { cursor: progress; opacity: .65; }
 .operations-center > h2 { margin-block-end: .65rem; }
 .operations-card { display: grid; align-content: start; padding: var(--panel-pad); gap: .5rem; }
 .operations-card h3 { display: flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
@@ -652,12 +652,21 @@ dialog h2:focus { outline: none; }
   .demo-guide-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
+.delivery-snapshot { padding: var(--panel-pad); }
+.delivery-snapshot-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .75rem;
+}
+.delivery-snapshot-heading h2 { margin-block: 0 .4rem; }
+.delivery-snapshot-heading p { margin-block: .3rem; }
+.delivery-snapshot-heading + .schedule-actions { margin-block-start: .65rem; }
 .delivery-attention {
-  padding: var(--panel-pad);
   border-inline-start: .3rem solid #9e561c;
   background: #fff8ee;
 }
-.delivery-attention h2 { margin-block: 0 .4rem; }
 
 .demo-guide-main { display: grid; min-inline-size: 0; gap: var(--gap); }
 .demo-review-panel h2 { margin-block-start: 0; }

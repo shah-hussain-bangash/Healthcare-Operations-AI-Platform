@@ -1619,8 +1619,29 @@ async function guidedReferral(lang, width, height) {
       assert.equal(response.status, 200)
       return response.json()
     }
+    const refreshDeliveries = '[data-refresh-exchange-snapshot]'
+    const checkedTime = '[data-exchange-snapshot-time]'
+    await go('overview', consentNotice('granted'))
+    const priorChecked = await page(`${query(checkedTime)}.dateTime`)
+    const reportFilter = '#reply-service-filters select[name=replyService]'
+    await fill(reportFilter, 'neurology')
     const withdrawn = await changeConsent('withdraw', consent.version)
-    await go('overview', consentNotice('needed'))
+    await page(`(() => {
+      const fetchNormally = window.fetch
+      window.fetch = (url, options) => {
+        if (url !== '/api/exchange/summary') return fetchNormally(url, options)
+        window.fetch = fetchNormally
+        return Promise.resolve(Response.json({ error: 'server_error' }, { status: 503 }))
+      }
+    })()`)
+    await click(refreshDeliveries)
+    await visible('#notice.visible.problem')
+    assert.equal(await page(`${query(checkedTime)}.dateTime`), priorChecked)
+    assert.deepEqual([await consentCount('granted'), await consentCount('needed')], [1, 0])
+    await click(refreshDeliveries)
+    await wait(`${query(checkedTime)}?.dateTime > ${quote(priorChecked)} && document.activeElement === ${query(refreshDeliveries)}`)
+    assert.equal(await page('location.hash'), '#overview')
+    assert.equal(await page(`${query(reportFilter)}.value`), 'neurology')
     assert.deepEqual([await consentCount('granted'), await consentCount('needed')], [0, 1])
     await checkpoint('guided-exchange-consent-dashboard', true, '[data-delivery-attention]')
     await click(consentNotice('needed'))
@@ -1705,14 +1726,18 @@ async function guidedReferral(lang, width, height) {
       if (url !== '/api/operations') return response
       window.fetch = fetchNormally
       const data = await response.json()
-      return Response.json({ ...data, exchange: { retryable: 2, retryableConsentGranted: 1, retryableConsentNeeded: 1, rejected: 1 } })
+      return Response.json({ ...data, exchange: { ...data.exchange, retryable: 2, retryableConsentGranted: 1, retryableConsentNeeded: 1, rejected: 1 } })
     }
   })()`)
   await go('overview?section=scheduling', '[data-delivery-attention]')
   await visible('[data-delivery-attention] a[href="#exchange?status=retryable"]')
   await visible('[data-delivery-attention] a[href="#exchange?status=rejected"]')
-  await click('[data-delivery-attention] a[href="#exchange?status=retryable"]')
-  await wait("document.querySelector('#exchange-filters select')?.value === 'retryable'")
+  const queueCount = status => page(`Number(${query(`[data-exchange-count=${status}]`)}.textContent)`)
+  assert.deepEqual([await queueCount('retryable'), await queueCount('rejected')], [2, 1])
+  await click('[data-refresh-exchange-snapshot]')
+  await wait("document.querySelector('[data-exchange-snapshot]') && !document.querySelector('[data-delivery-attention]')")
+  assert.deepEqual([await queueCount('retryable'), await queueCount('rejected')], [0, 0])
+  await visible('[data-refresh-exchange-snapshot]')
   console.log(JSON.stringify({ name: 'guided-referral-verified', lang, width, elapsedMs: Date.now() - started }))
 }
 
