@@ -553,13 +553,13 @@ dialog h2:focus { outline: none; }
 .activity-title, .activity-list dd { overflow-wrap: anywhere; }
 .activity-list .button { min-height: 2.65rem; }
 .filters.exchange-filters {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   align-items: start;
 }
 .exchange-filters small { font-weight: 400; }
 .exchange-filters .queue-filter-actions { padding-block-start: 1.65rem; }
 .exchange-empty-actions { padding: 0 var(--panel-pad) var(--panel-pad); }
-@media (max-width: 800px) {
+@media (max-width: 920px) {
   .filters.exchange-filters { grid-template-columns: minmax(0, 1fr); }
   .exchange-filters .queue-filter-actions { padding-block-start: 0; }
 }

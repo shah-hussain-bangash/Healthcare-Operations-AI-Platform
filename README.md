@@ -20,7 +20,7 @@ Start the demo, then choose **Guided referral demo** on the sign-in page. The gu
 | --- | --- |
 | ![English guided referral with its reference, reviewer action and journey checklist](docs/evidence/after/en-guided-referral.jpg) | ![Arabic guided referral showing the action to open the filtered audit log](docs/evidence/after/ar-guided-referral.jpg) |
 
-At the delivery step, choose **Practice recovery with an unconfirmed first delivery** to see the referral enter the staff exception queue. Open the exact referral from the guide, retry in the exchange queue, and check both audit events. Staff can also search the exchange queue by full or short referral reference. [Delivery-recovery exercise][delivery-exercise]
+At the delivery step, choose **Practice recovery with an unconfirmed first delivery** to see the referral enter the staff exception queue. Open the exact referral from the guide, retry in the exchange queue, and check both audit events. Staff can search by full or short referral reference and filter unconfirmed deliveries by whether patient consent is granted or needed. [Delivery-recovery exercise][delivery-exercise]
 
 For an independent usability session, start a **Timed usability review** before intake. The observer can mark steps that required help, complete the review at the audit log, and download the timing and outcome as a CSV. [Usability review instructions][timed-review]
 

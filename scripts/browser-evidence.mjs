@@ -1593,6 +1593,44 @@ async function guidedReferral(lang, width, height) {
     await wait(`location.hash === ${quote('#' + filteredQueue + shortRef)} && document.querySelector('#view[aria-busy=false]')`)
     await visible(referralInQueue)
     assert.equal(await page(`${query('[data-clear-exchange-ref]')}.hash`), '#exchange?status=retryable')
+    const consentSelect = '#exchange-filters select[name=consent]'
+    const patientHeaders = { Origin: origin, 'Content-Type': 'application/json' }
+    const patientSession = await fetch(origin + '/auth/demo', {
+      method: 'POST', headers: patientHeaders, body: JSON.stringify({ role: 'patient', facility: 'meridian' })
+    })
+    assert.equal(patientSession.status, 200)
+    patientHeaders.Cookie = patientSession.headers.get('set-cookie').split(';')[0]
+    const exchange = origin + '/api/referrals/' + ref + '/exchange'
+    const consentSnapshot = await fetch(exchange, { headers: patientHeaders })
+    assert.equal(consentSnapshot.status, 200)
+    const { recipient, consent } = await consentSnapshot.json()
+    const changeConsent = async (action, version) => {
+      const response = await fetch(exchange, {
+        method: 'POST', headers: patientHeaders,
+        body: JSON.stringify({ action, version, recipient: recipient.key, confirm: true })
+      })
+      assert.equal(response.status, 200)
+      return response.json()
+    }
+    const withdrawn = await changeConsent('withdraw', consent.version)
+    await fill(consentSelect, 'needed')
+    await submit('#exchange-filters')
+    const neededRoute = '#' + filteredQueue + shortRef + '&consent=needed'
+    await wait(`location.hash === ${quote(neededRoute)} && document.querySelector('#view[aria-busy=false] .table-scroll .badge.withdrawn')`)
+    await checkpoint('guided-exchange-consent-needed', true, '.table-scroll')
+    await openDialog(referralInQueue, '[data-exchange-consent-block]')
+    assert.equal(await page("Boolean(document.querySelector('#exchange-form'))"), false)
+    await changeConsent('grant', withdrawn.version)
+    await openDialog('#dialog [data-referral-exchange]', '#exchange-form')
+    assert.equal(await page("Boolean(document.querySelector('[data-exchange-consent-block]'))"), false)
+    await close()
+    await submit('#exchange-filters')
+    await visible('[data-exchange-all-consent]')
+    assert.equal(await page('location.hash'), neededRoute)
+    await fill(consentSelect, 'granted')
+    await submit('#exchange-filters')
+    const grantedRoute = '#' + filteredQueue + shortRef + '&consent=granted'
+    await wait(`location.hash === ${quote(grantedRoute)} && document.querySelector('#view[aria-busy=false] .table-scroll .badge.granted')`)
     await checkpoint('guided-unconfirmed-delivery', true, '.table-scroll')
     await openDialog(referralInQueue, '#exchange-form')
     await click('#exchange-form input[required]')
@@ -1600,10 +1638,10 @@ async function guidedReferral(lang, width, height) {
     await visible('#dialog .badge.delivered')
     await close()
     await visible('[data-exchange-all-states]')
-    assert.equal(await page('location.hash'), '#' + filteredQueue + shortRef)
+    assert.equal(await page('location.hash'), grantedRoute)
     await click('[data-exchange-all-states]')
     await visible(referralInQueue)
-    assert.equal(await page('location.hash'), '#exchange?ref=' + shortRef)
+    assert.equal(await page('location.hash'), '#exchange?ref=' + shortRef + '&consent=granted')
     await click(guide)
   } else {
     await submit('#exchange-form')

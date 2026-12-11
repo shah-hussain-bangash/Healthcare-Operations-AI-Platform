@@ -28,7 +28,9 @@ The guide includes recovery notes at booking and delivery. The browser check clo
 2. Close the panel and open **Unconfirmed deliveries** from the guide to see the exact referral. From the staff dashboard, the same queue accepts either the eight-character reference or the full referral ID. Open the referral’s exchange details.
 3. Confirm the recipient and choose **Retry delivery**. Check the simulated receipt. When the referral leaves the unconfirmed queue, **Show all statuses for this reference** keeps the search and shows the confirmed delivery. Open the audit log from the guide and find both events.
 
-The exercise is optional and available in demo mode. Retry still requires current consent. The HTTPS fixture separately verifies conditional retry against a receiver that already holds the resource. [Unconfirmed queue screenshot](evidence/after/en-guided-unconfirmed-delivery.jpg)
+The exchange queue shows the current sharing consent for the selected recipient. Combine **Unconfirmed** with **Consent needed** to find cases waiting on the patient. If the patient withdraws consent after an attempt, the exchange details explain why retry is blocked. After the patient grants consent again, refresh the exchange details before retrying. [Consent-needed queue screenshot](evidence/after/en-exchange-consent-needed.jpg)
+
+The exercise is optional and available in demo mode. The HTTPS fixture separately verifies conditional retry against a receiver that already holds the resource. [Unconfirmed queue screenshot](evidence/after/en-guided-unconfirmed-delivery.jpg)
 
 ### Run a timed usability review
 

@@ -1685,21 +1685,23 @@ function currentExchangeFilters() {
   return {
     status: params.get('status') ?? '',
     ref: params.get('ref') ?? '',
+    consent: params.get('consent') ?? '',
     page: Number.isSafeInteger(page) && page >= 1 && page <= 10000 ? page : 1
   }
 }
 
-function exchangeRoute({ status, ref, page = 1 }) {
+function exchangeRoute({ status, ref, consent, page = 1 }) {
   const params = new URLSearchParams()
   if (status) params.set('status', status)
   if (ref) params.set('ref', ref.trim().replace(/^#/, '').toLowerCase())
+  if (consent) params.set('consent', consent)
   if (page > 1) params.set('page', page)
   return 'exchange' + (params.size ? '?' + params : '')
 }
 
 async function exchangeView() {
-  const { status, ref, page } = currentExchangeFilters()
-  const result = await request('/api/exchange?' + new URLSearchParams({ status, ref, page })).catch(error => {
+  const { status, ref, consent, page } = currentExchangeFilters()
+  const result = await request('/api/exchange?' + new URLSearchParams({ status, ref, consent, page })).catch(error => {
     if (error.message === 'invalid_filter') return { enabled: true, rows: [], hasNext: false, invalid: true }
     throw error
   })
@@ -1707,7 +1709,7 @@ async function exchangeView() {
   const records = result.rows.map(row => {
     const reference = '#' + escape(row.referral.slice(0, 8).toUpperCase())
     return [
-      `<bdi class="ref">${reference}</bdi>`, t(row.service), badge(row.status), number(row.attempts),
+      `<bdi class="ref">${reference}</bdi>`, t(row.service), badge(row.status), badge(row.consentState), number(row.attempts),
       `<time class="muted" datetime="${escape(row.updated)}">${date(row.updated)}</time>`,
       button('view', 'secondary', `data-referral-exchange="${escape(row.referral)}" aria-label="${t('view')} ${reference}"`)
     ]
@@ -1722,14 +1724,21 @@ async function exchangeView() {
         ${option('', t('allStatuses'), status)}
         ${deliveryStatuses.map(key => option(key, t(key), status)).join('')}
       </select></label>
+      <label>${t('consentLabel')}<select name="consent">
+        ${option('', t('exchangeAllConsent'), consent)}
+        ${option('granted', t('granted'), consent)}
+        ${option('needed', t('exchangeConsentNeeded'), consent)}
+      </select></label>
       <div class="queue-filter-actions"><button type="submit" class="button secondary">${t('applyFilters')}</button>
-        ${ref ? `<a class="button text" href="#${escape(exchangeRoute({ status: deliveryStatuses.includes(status) ? status : '' }))}" data-clear-exchange-ref>${t('clearReference')}</a>` : ''}
+        ${result.invalid ? `<a class="button text" href="#exchange">${t('resetFilters')}</a>`
+          : ref ? `<a class="button text" href="#${escape(exchangeRoute({ status, consent }))}" data-clear-exchange-ref>${t('clearReference')}</a>` : ''}
       </div>
     </form>
     ${result.invalid ? `<p class="inline-error" role="alert">${t('invalid_filter')}</p>` :
-      activityRecords(['reference', 'service', 'deliveryLabel', 'attemptsLabel', 'updated', 'action'], records, 1, 'exchangeEmpty')}
-    ${records.length === 0 && status && ref && !result.invalid ? `<div class="exchange-empty-actions">
-      <a class="button secondary" href="#${escape(exchangeRoute({ ref }))}" data-exchange-all-states>${t('exchangeAllStatesForReference')}</a></div>` : ''}
+      activityRecords(['reference', 'service', 'deliveryLabel', 'consentLabel', 'attemptsLabel', 'updated', 'action'], records, 1, 'exchangeEmpty')}
+    ${records.length === 0 && !result.invalid && ((status && ref) || consent) ? `<div class="exchange-empty-actions schedule-actions">
+      ${status && ref ? `<a class="button secondary" href="#${escape(exchangeRoute({ ref, consent }))}" data-exchange-all-states>${t('exchangeAllStatesForReference')}</a>` : ''}
+      ${consent ? `<a class="button secondary" href="#${escape(exchangeRoute({ status, ref }))}" data-exchange-all-consent>${t('exchangeAllConsent')}</a>` : ''}</div>` : ''}
     ${result.invalid ? '' : pager(page, result.hasNext && page < 10000)}
     </section>`
 }
@@ -1757,6 +1766,7 @@ async function openExchange(id, guided = false) {
   const received = delivery.state === 'delivered'
   const permission = consent.state === 'granted'
   const allowSend = data.canSend && permission && !received && delivery.state !== 'sending'
+  const waitingOnConsent = !patient() && delivery.state === 'retryable' && !permission
   const consentAction = permission ? 'withdraw' : 'grant'
   const sendAction = delivery.attempts ? 'retryExchange' : 'sendExchange'
   const canSimulateUnconfirmed = guided && session.demo && recipient.demo && delivery.attempts === 0
@@ -1771,6 +1781,7 @@ async function openExchange(id, guided = false) {
     </dl>
     ${delivery.receipt ? `<p><strong>${t('receiptLabel')}</strong> <bdi class="ref">${escape(delivery.receipt)}</bdi></p>` : ''}
     ${delivery.error ? `<p class="inline-error">${t(delivery.error)}</p>` : ''}
+    ${waitingOnConsent ? `<p data-exchange-consent-block>${t('exchangeConsentBlocksRetry')}</p>` : ''}
     ${patient() ? `<form id="exchange-form" class="stack">
       <p class="muted">${t('withdrawScope')}</p>
       <label class="check"><input type="checkbox" required> ${t('confirm_' + consentAction)}</label>
@@ -1783,7 +1794,7 @@ async function openExchange(id, guided = false) {
       <button class="button primary" type="submit">${t(sendAction)}</button>
     </form>` : ''}
     ${showAudit() ? `<a class="button secondary" href="#${auditRoute(id)}" data-close-modal>${t('auditReferenceLink')}</a>` : ''}
-    ${delivery.state === 'sending' ? button('refreshExchange', 'secondary', `data-referral-exchange="${escape(id)}"`) : ''}
+    ${delivery.state === 'sending' || waitingOnConsent ? button('refreshExchange', 'secondary', `data-referral-exchange="${escape(id)}"`) : ''}
     ${back}`)
   dialog.querySelector('#exchange-form')?.addEventListener('submit', event => {
     event.preventDefault()

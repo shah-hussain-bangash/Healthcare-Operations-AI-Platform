@@ -138,7 +138,10 @@ test('the demo can rehearse a single unconfirmed referral delivery under current
   const first = (await call(exchange, { ...reviewer, data: simulate })).json
   assert.deepEqual([first.state, first.attempts, first.receipt, first.error], ['retryable', 1, null, 'delivery_unconfirmed'])
   const queue = (filters, session = coordinator) => call('/api/exchange?' + new URLSearchParams(filters), session)
-  assert.deepEqual((await queue({ status: 'retryable' })).json.rows.map(row => row.referral), [id])
+  const eligible = (await queue({ status: 'retryable', consent: 'granted', ref: id })).json.rows
+  assert.deepEqual(eligible.map(row => [row.referral, row.consentState]), [[id, 'granted']])
+  assert.deepEqual((await queue({ status: 'retryable', consent: 'needed', ref: id })).json.rows, [])
+  assert.equal((await queue({ consent: 'unknown' }, { ...coordinator, expected: 400 })).json.error, 'invalid_filter')
   assert.deepEqual((await queue({ status: 'retryable', ref: '#' + id.slice(0, 8).toUpperCase() })).json.rows.map(row => row.referral), [id])
   assert.deepEqual((await queue({ ref: id.toUpperCase() })).json.rows.map(row => row.referral), [id])
   assert.deepEqual((await queue({ status: 'delivered', ref: id })).json.rows, [])
@@ -153,8 +156,13 @@ test('the demo can rehearse a single unconfirmed referral delivery under current
   assert.deepEqual((await call('/api/operations', reviewer)).json.exchange, { retryable: 1, rejected: 0 })
 
   await call(exchange, { ...patient, data: { ...grant, action: 'withdraw', version: 1 } })
+  assert.deepEqual((await queue({ status: 'retryable', consent: 'granted', ref: id })).json.rows, [])
+  const blocked = (await queue({ status: 'retryable', consent: 'needed', ref: id })).json.rows
+  assert.deepEqual(blocked.map(row => [row.referral, row.consentState]), [[id, 'withdrawn']])
   assert.equal((await call(exchange, { ...reviewer, data: send, expected: 409 })).json.error, 'exchange_consent_required')
   await call(exchange, { ...patient, data: { ...grant, version: 2 } })
+  assert.deepEqual((await queue({ status: 'retryable', consent: 'needed', ref: id })).json.rows, [])
+  assert.equal((await queue({ status: 'retryable', consent: 'granted', ref: id })).json.rows[0].consentState, 'granted')
   const retry = (await call(exchange, { ...reviewer, data: { ...simulate, version: 3 } })).json
   assert.deepEqual([retry.state, retry.attempts, retry.receipt], ['delivered', 2, 'demo-' + id])
   assert.deepEqual((await call(exchange, { ...reviewer, data: { ...send, version: 3 } })).json, retry)

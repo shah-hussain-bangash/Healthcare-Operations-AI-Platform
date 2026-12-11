@@ -6,8 +6,10 @@ const timeout = 8000
 const lease = 30000
 const facilityDeliveries = `WITH facility_deliveries AS (
   SELECT d.referral,r.service,d.attempts,d.updated,
-    CASE WHEN d.state='sending' AND d.started<=? THEN 'retryable' ELSE d.state END AS status
+    CASE WHEN d.state='sending' AND d.started<=? THEN 'retryable' ELSE d.state END AS status,
+    COALESCE(c.state,'not_granted') AS consentState
   FROM referral_deliveries d JOIN referrals r ON r.id=d.referral
+  LEFT JOIN referral_sharing_consent c ON c.referral=d.referral AND c.recipient=d.recipient
   WHERE d.recipient=? AND r.facility=?
 )`
 
@@ -86,10 +88,12 @@ export function exchangeQueue(db, user, config, query) {
   const target = recipient(config, user)
   if (!target) return { enabled: false, rows: [], hasNext: false }
   const status = query.get('status') || ''
+  const consentFilter = query.get('consent') || ''
   const search = (query.get('ref') ?? '').trim().toLowerCase()
   const ref = search.replace(/^#/, '')
   const page = Number(query.get('page') ?? 1)
   if ((status && !['sending', 'retryable', 'rejected', 'delivered'].includes(status)) ||
+      !['', 'granted', 'needed'].includes(consentFilter) ||
       (search && !/^[a-f0-9]{8}$/.test(ref) && !referralId.test(ref)) ||
       !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
   const conditions = []
@@ -102,6 +106,7 @@ export function exchangeQueue(db, user, config, query) {
     conditions.push('referral LIKE ?')
     parameters.push(ref + '%')
   }
+  if (consentFilter) conditions.push(consentFilter === 'granted' ? "consentState='granted'" : "consentState<>'granted'")
   const rows = db.prepare(`
     ${facilityDeliveries}
     SELECT * FROM facility_deliveries ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''}
