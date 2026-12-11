@@ -1118,12 +1118,16 @@ async function journey(lang, width, height) {
     const oldestWait = '.waitlist-service-summary .table-scroll [data-oldest-waitlist-entry]'
     await go('overview', oldestWait)
     assert.equal(await page(`${query(oldestWait)}.dateTime`), joined)
-    const header = 'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc,oldest_waiting_since_utc\r\n'
+    const header = 'service,total_waitlisted,with_matching_time,still_waiting,snapshot_utc,oldest_waiting_since_utc,waiting_7_days_or_more\r\n'
     const waitingSnapshot = await page("document.querySelector('[data-waitlist-snapshot]').dateTime")
     await verifyDownload('[data-waitlist-csv]', 'careops-waitlist-by-service.csv',
-      header + 'cardiology,1,0,1,' + waitingSnapshot + ',' + joined + '\r\n')
+      header + 'cardiology,1,0,1,' + waitingSnapshot + ',' + joined + ',0\r\n')
     await click(oldestWait)
     await visible('[data-waitlist-availability=waiting][aria-current=page]')
+    await click('[data-waitlist-availability=waiting-week]')
+    await visible('[data-waitlist-availability=waiting-week][aria-current=page]')
+    await visible('.schedule-card .empty')
+    assert.equal(await page('location.hash'), '#waitlist?availability=waiting-week&service=cardiology')
     await go('overview', oldestWait)
     for (const slot of openSlots) await changeSlot(slot.id, 'reopen')
     const staffOpening = '.waitlist-service-summary .table-scroll a[href="#waitlist?availability=open&service=cardiology"]'
@@ -1138,7 +1142,7 @@ async function journey(lang, width, height) {
     const waitlistSnapshot = await page("document.querySelector('[data-waitlist-snapshot]').dateTime")
     assert.ok(Date.parse(waitlistSnapshot) > Date.parse(waitingSnapshot))
     await verifyDownload(waitlistCSV, 'careops-waitlist-by-service.csv',
-      header + 'cardiology,1,1,0,' + waitlistSnapshot + ',\r\n')
+      header + 'cardiology,1,1,0,' + waitlistSnapshot + ',,0\r\n')
     await click(staffOpening)
     await visible('[data-waitlist-availability=open][aria-current=page]')
     assert.equal(await page(`${query(serviceFilter)}.value`), 'cardiology')

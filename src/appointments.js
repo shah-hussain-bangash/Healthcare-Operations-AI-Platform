@@ -5,6 +5,7 @@ import { allow, HttpError, pendingBookingMessages, referralId } from './referral
 
 const staff = ['coordinator', 'reviewer']
 const duration = 30 * 60000
+const waitlistWeek = 7 * 86400000
 const now = () => new Date().toISOString()
 const pageSize = 12
 const patientFree = `NOT EXISTS (SELECT 1 FROM appointments a JOIN referrals booked ON booked.id=a.referral
@@ -130,8 +131,10 @@ export function schedulingSnapshot(db, user) {
     FROM appointment_waitlist w JOIN referrals r ON r.id=w.referral WHERE r.facility=?
     )
     SELECT service,COUNT(*) AS total,SUM(hasMatch) AS matching,
-      MIN(CASE WHEN NOT hasMatch THEN joined END) AS oldestWaiting
-    FROM entries GROUP BY service ORDER BY matching DESC,total DESC,service`).all(startsAfter, user.facility)
+      MIN(CASE WHEN NOT hasMatch THEN joined END) AS oldestWaiting,
+      COUNT(CASE WHEN NOT hasMatch AND joined<=? THEN 1 END) AS waitingWeek
+    FROM entries GROUP BY service ORDER BY matching DESC,total DESC,service`)
+    .all(startsAfter, user.facility, new Date(current - waitlistWeek).toISOString())
   const waiting = waitlistByService.reduce((sum, row) => sum + row.total, 0)
   const matching = waitlistByService.reduce((sum, row) => sum + row.matching, 0)
   return { upcoming, waiting, matching, waitlistByService, asOf: startsAfter }
@@ -274,7 +277,7 @@ export function waitlist(db, user, query) {
   const availability = query.get('availability') ?? ''
   const service = query.get('service') ?? ''
   const sort = query.get('sort') ?? ''
-  if (!['', 'open', 'waiting'].includes(availability) || (service && !services.includes(service)) ||
+  if (!['', 'open', 'waiting', 'waiting-week'].includes(availability) || (service && !services.includes(service)) ||
       !['', 'earliest'].includes(sort)) {
     throw new HttpError(400, 'invalid_filter')
   }
@@ -284,6 +287,12 @@ export function waitlist(db, user, query) {
     checkedId(referral)
   }
   const patient = user.role === 'patient' ? [user.id] : []
+  const current = Date.now()
+  const filters = {
+    open: 'WHERE nextStart IS NOT NULL',
+    waiting: 'WHERE nextStart IS NULL',
+    'waiting-week': 'WHERE nextStart IS NULL AND joined<=?'
+  }
   const rows = db.prepare(`WITH entries AS (
     SELECT r.id AS referral,r.service,w.joined,
     (SELECT MIN(s.starts) FROM appointment_slots s ${matchingSlotWhere}) AS nextStart
@@ -292,9 +301,10 @@ export function waitlist(db, user, query) {
     ${referral ? 'AND r.id=?' : ''}
     ${service ? 'AND r.service=?' : ''}
     ) SELECT * FROM entries
-    ${availability === 'open' ? 'WHERE nextStart IS NOT NULL' : availability === 'waiting' ? 'WHERE nextStart IS NULL' : ''}
-    ORDER BY ${sort === 'earliest' ? 'nextStart ASC NULLS LAST,' : ''}joined,referral LIMIT ? OFFSET ?`).all(now(), user.facility, ...patient,
-    ...(referral ? [referral] : []), ...(service ? [service] : []), pageSize + 1, page(query))
+    ${filters[availability] ?? ''}
+    ORDER BY ${sort === 'earliest' ? 'nextStart ASC NULLS LAST,' : ''}joined,referral LIMIT ? OFFSET ?`)
+    .all(new Date(current).toISOString(), user.facility, ...patient, ...(referral ? [referral] : []), ...(service ? [service] : []),
+      ...(availability === 'waiting-week' ? [new Date(current - waitlistWeek).toISOString()] : []), pageSize + 1, page(query))
   return result(rows.map(row => ({ ...row, available: Number(row.nextStart !== null) })))
 }
 

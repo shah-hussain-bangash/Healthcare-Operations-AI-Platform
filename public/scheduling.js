@@ -4,7 +4,10 @@ const appointmentFilters = [['', 'allAppointmentReplyStatuses'], ['waiting', 'wa
 const appointmentPeriods = [['', 'allAppointments'], ['upcoming', 'upcomingAppointmentList'], ['history', 'pastAppointmentList']]
 const periodEmpty = { upcoming: 'noUpcomingAppointments', history: 'noAppointmentHistory' }
 const appointmentEmpty = { waiting: 'noAppointmentsAwaitingReply', unread: 'noAppointmentsWithUnreadReplies' }
-const waitlistFilters = [['', 'allWaitlistEntries'], ['open', 'waitlistAvailableTimes'], ['waiting', 'waitlistWaitingTimes']]
+const waitlistFilters = [
+  ['', 'allWaitlistEntries'], ['open', 'waitlistAvailableTimes'], ['waiting', 'waitlistWaitingTimes'],
+  ['waiting-week', 'waitlistWaitingWeek']
+]
 
 function appointmentListState(query) {
   const reply = query.get('reply')
@@ -213,7 +216,7 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
         <a class="button secondary" href="${escape(wholeWaitlist)}" data-return-waitlist>
           ${t(wholeWaitlist === '#waitlist' ? 'allWaitlistEntries' : 'backToWaitlist')}</a>` : '',
       waitlistReferral ? 1 : waitlistPage, waitlistReferral ? 'waitlistEntryUnavailable'
-        : ({ open: 'noWaitlistOpenings', waiting: 'noPendingWaitlistEntries' })[availability] ?? 'scheduleEmpty') : ''}`
+        : ({ open: 'noWaitlistOpenings', waiting: 'noPendingWaitlistEntries', 'waiting-week': 'noWeekWaitlistEntries' })[availability] ?? 'scheduleEmpty') : ''}`
   }
 
   function form(dialog, submit, onSuccess, onError) {
