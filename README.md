@@ -61,6 +61,8 @@ If a referral changes during review, the panel pauses submissions. **Reload refe
 
 **Patient replies by specialty** shows the number of replies awaiting review and the longest wait for each specialty. Staff can open a specialty’s queue with the oldest replies first. **Download CSV** exports specialty counts, oldest reply times, whole wait hours, and the UTC snapshot time for shift handover. The file contains aggregate data only. **Refresh counts** updates the specialty breakdown, CSV, dashboard total, and oldest-reply shortcut from the same snapshot. If refresh fails, the previous snapshot stays available. [Specialty snapshot screenshot](docs/evidence/after/en-staff-clarification-snapshot.jpg)
 
+**Patient replies waiting 24+ hours** opens referrals still awaiting review at least 24 elapsed hours after the latest patient reply, with the longest wait first. [24-hour dashboard shortcut](docs/evidence/after/en-staff-clarification-24h.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |

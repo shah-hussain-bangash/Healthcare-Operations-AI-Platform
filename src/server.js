@@ -272,7 +272,6 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, {
           pending: oldestPendingReferrals(db, user),
           ...pendingClarificationSummary(db, user),
-          clarificationAsOf: new Date().toISOString(),
           ownership: referralOwnershipCounts(db, user),
           ...replyQueueCounts(db, user, responseHours, dueSoonHours),
           ...(user.role === 'reviewer' ? { unassignedCorrective: unassignedCorrectiveActions(db, user) } : {}),

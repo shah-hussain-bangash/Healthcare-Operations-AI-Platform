@@ -28,6 +28,7 @@ export const referralTimelineActions = [
 ]
 export const referralId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const careStaff = ['coordinator', 'reviewer']
+const clarificationWaitHours = 24
 const activeCareStaff = "active=1 AND role IN ('coordinator','reviewer')"
 const ownershipJoin = `LEFT JOIN referral_ownership o ON o.referral=r.id
   LEFT JOIN users owner ON owner.id=o.assignee AND owner.facility=r.facility
@@ -118,17 +119,22 @@ export function overview(db, user) {
 
 export function pendingClarificationSummary(db, user) {
   allow(user, ...careStaff)
+  const now = Date.now()
   const rows = db.prepare(`WITH ranked AS (
     SELECT r.id,r.service,clarification.responded,
       COUNT(*) OVER (PARTITION BY r.service) AS pending,
+      COUNT(CASE WHEN clarification.responded<=? THEN 1 END) OVER (PARTITION BY r.service) AS pending24h,
       ROW_NUMBER() OVER (PARTITION BY r.service ORDER BY clarification.responded,r.id) AS position
     FROM referrals r ${latestClarificationJoin}
     WHERE r.facility=? AND r.status='submitted'
   )
-  SELECT id,service,responded,pending FROM ranked WHERE position=1 ORDER BY responded,id`).all(user.facility)
+  SELECT id,service,responded,pending,pending24h FROM ranked WHERE position=1 ORDER BY responded,id`)
+    .all(responseCutoff(clarificationWaitHours, now), user.facility)
   const oldest = rows[0]
   return {
     pendingClarifications: rows.reduce((sum, row) => sum + row.pending, 0),
+    pendingClarifications24h: rows.reduce((sum, row) => sum + row.pending24h, 0),
+    clarificationAsOf: new Date(now).toISOString(),
     oldestPendingClarification: oldest ? { id: oldest.id, service: oldest.service, responded: oldest.responded } : null,
     clarificationsByService: rows.map(({ service, pending, responded }) => ({ service, pending, oldestReplyAt: responded }))
   }
@@ -439,7 +445,8 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const search = (query.get('q') || '').trim().toLowerCase()
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
-  const clarificationOnly = attention === 'clarification'
+  const clarification24h = attention === 'clarification-24h'
+  const clarificationOnly = attention === 'clarification' || clarification24h
   const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
   const dueSoonOnly = attention === 'appointment-due-soon'
   const appointmentOnly = attention === 'appointment' || attention === 'appointment-overdue' || dueSoonOnly
@@ -467,6 +474,10 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const dueSoonCutoff = appointmentOnly ? responseCutoff(responseHours - dueSoonHours, now) : null
   if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
   if (clarificationOnly) constraints.push("r.status='submitted'")
+  if (clarification24h) {
+    constraints.push('clarification.responded<=?')
+    parameters.push(responseCutoff(clarificationWaitHours, now))
+  }
   const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created'
     : clarificationOnly ? 'clarification.responded' : 'r.updated'
   if (overdueOnly) {

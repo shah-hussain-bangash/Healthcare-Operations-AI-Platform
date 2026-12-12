@@ -406,13 +406,18 @@ function isReplyQueue(attention) {
   return attention === 'reply' || attention === 'overdue' || isAppointmentReplyQueue(attention)
 }
 
+function isClarificationQueue(attention) {
+  return attention === 'clarification' || attention === 'clarification-24h'
+}
+
 function table(rows, filters = null, selected = null, asOf) {
   const replyQueue = isReplyQueue(filters?.attention)
-  const clarificationQueue = filters?.attention === 'clarification'
+  const clarificationQueue = isClarificationQueue(filters?.attention)
   const overdue = filters?.attention === 'overdue'
   const myOverdue = overdue && filters.ownership === 'mine'
   const appointmentOnly = isAppointmentReplyQueue(filters?.attention)
-  const emptyLabel = clarificationQueue ? 'clarificationQueueEmpty' : filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
+  const emptyLabel = filters?.attention === 'clarification-24h' ? 'clarification24hEmpty'
+    : clarificationQueue ? 'clarificationQueueEmpty' : filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
     : filters?.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsEmpty'
     : appointmentOnly ? 'appointmentQuestionsEmpty' : myOverdue ? 'myOverdueRepliesEmpty'
     : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty' : 'empty'
@@ -480,7 +485,7 @@ function pager(page, hasNext) {
 
 function filtersBar(filters) {
   const tabs = [['', 'allStatuses'], ...statuses.map(status => [status, status])]
-  const clarificationQueue = filters.attention === 'clarification'
+  const clarificationQueue = isClarificationQueue(filters.attention)
   const newest = isReplyQueue(filters.attention) ? 'latestReplyDeadlines' : clarificationQueue ? 'latestClarifications' : 'newestUpdates'
   const oldest = isReplyQueue(filters.attention) ? 'earliestReplyDeadlines' : clarificationQueue ? 'oldestClarifications' : 'oldestUpdates'
   const filtered = filters.q || filters.service || filters.ownership || filters.attention || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
@@ -499,6 +504,7 @@ function filtersBar(filters) {
     ${operationsStaff() ? `<label>${t('queueAttention')}<select name="attention">
       ${option('', t('allAttention'), filters.attention)}
       ${option('clarification', t('clarificationQueue'), filters.attention)}
+      ${option('clarification-24h', t('clarificationQueue24h'), filters.attention)}
       ${option('reply', t('patientReplyQueue'), filters.attention)}
       ${option('appointment', t('appointmentQuestions'), filters.attention)}
       ${option('appointment-due-soon', t('appointmentQuestionsDueSoon'), filters.attention)}
@@ -1015,7 +1021,7 @@ function operationsCenter(operations, appointmentScope) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, pendingClarifications, oldestPendingClarification, exchange, ownership, scheduling,
+  const { pending, pendingClarifications, pendingClarifications24h, oldestPendingClarification, exchange, ownership, scheduling,
     unassignedCorrective, waitingForReply, appointmentQuestions,
     appointmentQuestionsDueSoon, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
   const queueLink = (target, title, value, snapshotCount, group = 'appointment') => `<li><a href="#${target}"><span>${title}</span>
@@ -1037,6 +1043,7 @@ function operationsCenter(operations, appointmentScope) {
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'clarification', sort: 'oldest' }), t('clarificationQueue'), pendingClarifications, 'pending', 'clarification')}
+          ${queueLink(queueHash({ attention: 'clarification-24h', sort: 'oldest' }), t('clarificationQueue24h'), pendingClarifications24h, 'pending24h', 'clarification')}
           <li data-oldest-clarification-slot${oldestPendingClarification ? '' : ' hidden'}>${oldestClarificationLink(operations)}</li>
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
           ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions, 'appointmentQuestions')}
@@ -1111,6 +1118,7 @@ async function refreshClarificationSnapshot(control) {
     oldest.innerHTML = oldestClarificationLink(operations)
     oldest.hidden = !operations.oldestPendingClarification
     center.querySelector('[data-clarification-count=pending]').textContent = number(operations.pendingClarifications)
+    center.querySelector('[data-clarification-count=pending24h]').textContent = number(operations.pendingClarifications24h)
     if (restoreFocus) center.querySelector('[data-refresh-clarification-snapshot]').focus({ preventScroll: true })
     notify(t('clarificationSnapshotRefreshed'))
   } catch {
@@ -1427,10 +1435,11 @@ async function queueView(outcome) {
   const replyIntro = dueSoonHours ? dueSoonAppointmentIntro(dueSoonHours) : t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
       : filters.attention === 'appointment' ? 'appointmentQuestionsIntro' : 'patientReplyQueueIntro')
+  const clarificationQueue = isClarificationQueue(filters.attention)
+  const clarificationIntro = filters.attention === 'clarification-24h' ? 'clarification24hIntro' : 'clarificationQueueIntro'
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
-    : t(filters.attention === 'clarification' ? 'clarificationQueueIntro' : 'queueIntro')
+    : t(clarificationQueue ? clarificationIntro : 'queueIntro')
   const close = escape(queueHash(filters))
-  const clarificationQueue = filters.attention === 'clarification'
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
     appointmentScope: Object.hasOwn(appointmentScopes, filters.ownership) ? filters.ownership : 'facility',
@@ -1974,7 +1983,7 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
           resubmit: 'resubmittedNext', correct_service: 'serviceCorrectionSaved' }
         if (panel && frame === renderId && panel.isConnected && ['approve', 'request_information'].includes(action)) {
           const filters = currentQueueFilters()
-          if (filters.attention === 'clarification') {
+          if (isClarificationQueue(filters.attention)) {
             history.replaceState(null, '', '#' + queueHash({ ...filters, page: 1 }))
             await render({ clarificationOutcome: { action, id } })
             return

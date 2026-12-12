@@ -1576,6 +1576,15 @@ async function guidedReferral(lang, width, height) {
   await go('overview', clarificationQueue)
   const formattedCount = value => page(`new Intl.NumberFormat(document.documentElement.lang).format(${value})`)
   assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(2))
+  const agedQueue = 'a:has([data-clarification-count=pending24h])'
+  assert.equal(await page(`${query(agedQueue + ' strong')}.textContent`), await formattedCount(0))
+  await checkpoint(`staff-clarifications-24h-${lang}`, lang === 'en', agedQueue)
+  await click(agedQueue)
+  await visible('[data-queue-page] .empty')
+  assert.equal(await page('location.hash'), '#queue?attention=clarification-24h&sort=oldest')
+  assert.equal(await page(`${query('#queue-filters [name=attention]')}.value`), 'clarification-24h')
+  await visible('[data-refresh-clarifications]')
+  await go('overview', clarificationQueue)
   const bySpecialty = '.clarification-service-summary'
   const serviceLink = service => `${bySpecialty} ${width < 600 ? '.activity-list' : 'table'} [data-clarification-service="${service}"]`
   await visible(serviceLink('cardiology'))
