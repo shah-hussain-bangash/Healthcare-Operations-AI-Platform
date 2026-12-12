@@ -305,8 +305,8 @@ test('clarification preserves the original reason and service correction history
   assert.equal(byService.oldestPendingClarification.id, id)
   assert.equal(byService.pendingClarifications, 2)
   assert.deepEqual(byService.clarificationsByService, [
-    { service: 'neurology', pending: 1, oldestReplyAt: '2026-12-08T12:03:00.000Z' },
-    { service: 'cardiology', pending: 1, oldestReplyAt: '2026-12-08T12:06:00.000Z' }
+    { service: 'neurology', pending: 1, pending24h: 0, oldestReplyAt: '2026-12-08T12:03:00.000Z' },
+    { service: 'cardiology', pending: 1, pending24h: 0, oldestReplyAt: '2026-12-08T12:06:00.000Z' }
   ])
   assert.deepEqual((await call(oldestQueue + '&service=cardiology', reviewer)).json.rows.map(row => row.id), [second])
   assert.deepEqual((await call('/api/operations', outside)).json.clarificationsByService, [])
@@ -324,6 +324,8 @@ test('clarification preserves the original reason and service correction history
   await call(agedQueue, { ...patient, expected: 403 })
   const agedSnapshot = (await call('/api/operations', reviewer)).json
   assert.equal(agedSnapshot.pendingClarifications24h, 1)
+  assert.deepEqual(agedSnapshot.clarificationsByService.map(row => [row.service, row.pending24h]), [['neurology', 1], ['cardiology', 0]])
+  assert.deepEqual((await call(agedQueue + '&service=neurology', reviewer)).json.rows.map(row => row.id), [id])
   assert.equal(agedSnapshot.clarificationAsOf, '2026-12-09T12:03:00.000Z')
   await send(reviewer, { action: 'approve', version: 6 })
   assert.equal((await call('/api/operations', reviewer)).json.pendingClarifications24h, 0)

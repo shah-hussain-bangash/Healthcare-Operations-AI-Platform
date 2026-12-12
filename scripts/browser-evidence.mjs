@@ -1596,13 +1596,19 @@ async function guidedReferral(lang, width, height) {
     return row.querySelector('time').dateTime
   })()`)))
   const expectedSummary = [
-    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc',
-    `cardiology,1,${summaryRows[0]},0,${snapshot}`,
-    `neurology,1,${summaryRows[1]},0,${snapshot}`,
+    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc,pending_replies_24h',
+    `cardiology,1,${summaryRows[0]},0,${snapshot},0`,
+    `neurology,1,${summaryRows[1]},0,${snapshot},0`,
     ''
   ].join('\r\n')
   await verifyDownload('[data-clarification-service-csv]', 'careops-patient-replies-by-specialty.csv', expectedSummary)
-  await checkpoint(`staff-clarification-snapshot-${lang}`, lang === 'en', bySpecialty)
+  const agedService = `${bySpecialty} ${width < 600 ? '.activity-list' : 'table'} [data-clarification-service-24h=neurology]`
+  assert.equal(await page(`${query(agedService)}.textContent`), await formattedCount(0))
+  await checkpoint(`staff-clarification-service-aging-${lang}`, lang === 'en', bySpecialty)
+  await click(agedService)
+  await visible('[data-queue-page] .empty')
+  assert.equal(await page('location.hash'), '#queue?service=neurology&attention=clarification-24h&sort=oldest')
+  await go('overview', serviceLink('cardiology'))
   await click(serviceLink('cardiology'))
   await visible('[data-refresh-clarifications]')
   assert.equal(await page('location.hash'), '#queue?service=cardiology&attention=clarification&sort=oldest')
@@ -1747,8 +1753,8 @@ async function guidedReferral(lang, width, height) {
   const newSnapshot = await page(`${query(snapshotTime)}.dateTime`)
   const newOldest = await page(`${query(oldestClarification + ' time')}.dateTime`)
   await verifyDownload(snapshotCsv, 'careops-patient-replies-by-specialty.csv', [
-    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc',
-    `neurology,1,${newOldest},0,${newSnapshot}`, ''
+    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc,pending_replies_24h',
+    `neurology,1,${newOldest},0,${newSnapshot},0`, ''
   ].join('\r\n'))
   await postFixture(otherTransition, coordinatorHeaders, { version: 5, action: 'request_information', request: question })
   await go('demo-guide', step('book'))

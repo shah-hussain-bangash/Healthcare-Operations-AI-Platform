@@ -974,9 +974,12 @@ function deliverySnapshot(exchange) {
 function clarificationServiceSummary({ clarificationsByService, clarificationAsOf }) {
   const records = clarificationsByService.map(row => {
     const href = queueHash({ service: row.service, attention: 'clarification', sort: 'oldest' })
+    const agedHref = queueHash({ service: row.service, attention: 'clarification-24h', sort: 'oldest' })
     return [
       escape(t(row.service)),
       `<span data-service-reply-count>${number(row.pending)}</span>`,
+      `<a href="#${escape(agedHref)}" data-clarification-service-24h="${escape(row.service)}"
+        aria-label="${escape(t(row.service))} · ${t('clarificationQueue24h')} · ${number(row.pending24h)}">${number(row.pending24h)}</a>`,
       `<div class="reply-deadline">
         <time datetime="${escape(row.oldestReplyAt)}">${date(row.oldestReplyAt)}</time>
         <small class="muted">${clarificationWait(row.oldestReplyAt, clarificationAsOf)}</small></div>`,
@@ -985,9 +988,9 @@ function clarificationServiceSummary({ clarificationsByService, clarificationAsO
     ]
   })
   const csv = [
-    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc',
-    ...clarificationsByService.map(({ service, pending, oldestReplyAt }) =>
-      [service, pending, oldestReplyAt, clarificationWaitHours(oldestReplyAt, clarificationAsOf), clarificationAsOf].join(','))
+    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc,pending_replies_24h',
+    ...clarificationsByService.map(({ service, pending, pending24h, oldestReplyAt }) =>
+      [service, pending, oldestReplyAt, clarificationWaitHours(oldestReplyAt, clarificationAsOf), clarificationAsOf, pending24h].join(','))
   ].join('\r\n') + '\r\n'
   return `<section class="card clarification-service-summary" aria-labelledby="clarification-service-title">
     <div class="card-head">
@@ -1002,7 +1005,7 @@ function clarificationServiceSummary({ clarificationsByService, clarificationAsO
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('downloadClarificationSnapshot')}</a>` : ''}
       </div>
     </div>
-    ${activityRecords(['service', 'clarificationPendingCount', 'oldestPendingClarification', 'action'], records, 0, 'clarificationSummaryEmpty')}
+    ${activityRecords(['service', 'clarificationPendingCount', 'clarificationWaiting24h', 'oldestPendingClarification', 'action'], records, 0, 'clarificationSummaryEmpty')}
   </section>`
 }
 

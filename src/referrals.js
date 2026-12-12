@@ -136,7 +136,7 @@ export function pendingClarificationSummary(db, user) {
     pendingClarifications24h: rows.reduce((sum, row) => sum + row.pending24h, 0),
     clarificationAsOf: new Date(now).toISOString(),
     oldestPendingClarification: oldest ? { id: oldest.id, service: oldest.service, responded: oldest.responded } : null,
-    clarificationsByService: rows.map(({ service, pending, responded }) => ({ service, pending, oldestReplyAt: responded }))
+    clarificationsByService: rows.map(({ service, pending, pending24h, responded }) => ({ service, pending, pending24h, oldestReplyAt: responded }))
   }
 }
 
