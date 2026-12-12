@@ -1593,7 +1593,7 @@ async function guidedReferral(lang, width, height) {
     ''
   ].join('\r\n')
   await verifyDownload('[data-clarification-service-csv]', 'careops-patient-replies-by-specialty.csv', expectedSummary)
-  await checkpoint(`staff-clarification-export-${lang}`, lang === 'en', bySpecialty)
+  await checkpoint(`staff-clarification-snapshot-${lang}`, lang === 'en', bySpecialty)
   await click(serviceLink('cardiology'))
   await visible('[data-refresh-clarifications]')
   assert.equal(await page('location.hash'), '#queue?service=cardiology&attention=clarification&sort=oldest')
@@ -1702,10 +1702,46 @@ async function guidedReferral(lang, width, height) {
   assert.equal(await page('document.activeElement.id'), 'clarification-outcome-title')
   assert.equal(await page(`${query('[data-clarification-outcome] .ref')}.title`), nextReferral)
   assert.equal(await page(`Boolean(${query(nextReplyLink)})`), false)
+  const refreshSnapshot = '[data-refresh-clarification-snapshot]'
+  const snapshotTime = '[data-clarification-service-snapshot]'
+  const snapshotCsv = '[data-clarification-service-csv]'
+  await go('overview', refreshSnapshot)
+  const previousSnapshot = await page(`${query(snapshotTime)}.dateTime`)
+  const previousCsv = await page(`${query(snapshotCsv)}.href`)
+  assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(1))
   await postFixture(otherTransition, coordinatorHeaders, { version: 3, action: 'request_information', request: question })
-  await go('overview', clarificationQueue)
-  assert.equal(await page(`Boolean(${query(oldestClarification)})`), false)
-  assert.equal(await page(`Boolean(${query(bySpecialty)})`), false)
+  await page(`(() => {
+    const fetchNormally = window.fetch
+    window.fetch = (url, options) => {
+      if (url !== '/api/operations') return fetchNormally(url, options)
+      window.fetch = fetchNormally
+      return Promise.resolve(new Response('{}', { status: 503 }))
+    }
+  })()`)
+  await click(refreshSnapshot)
+  await visible('#notice.visible.problem')
+  assert.equal(await page(`${query(snapshotTime)}.dateTime`), previousSnapshot)
+  assert.equal(await page(`${query(snapshotCsv)}.href`), previousCsv)
+  assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(1))
+  await click(refreshSnapshot)
+  await visible(bySpecialty + ' .empty')
+  assert.ok(await page(`${query(snapshotTime)}.dateTime > ${quote(previousSnapshot)}`))
+  assert.equal(await page(`Boolean(${query(oldestClarification)} || ${query(snapshotCsv)})`), false)
+  assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(0))
+  assert.equal(await page(`document.activeElement === ${query(refreshSnapshot)}`), true)
+  await postFixture(otherTransition, patientHeaders, { version: 4, action: 'resubmit', response: reply })
+  await click(refreshSnapshot)
+  await visible(snapshotCsv)
+  await visible(serviceLink('neurology'))
+  assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(1))
+  assert.ok(await page(`${query(oldestClarification)}.hash.endsWith(${quote('referral=' + otherReferral)})`))
+  const newSnapshot = await page(`${query(snapshotTime)}.dateTime`)
+  const newOldest = await page(`${query(oldestClarification + ' time')}.dateTime`)
+  await verifyDownload(snapshotCsv, 'careops-patient-replies-by-specialty.csv', [
+    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc',
+    `neurology,1,${newOldest},0,${newSnapshot}`, ''
+  ].join('\r\n'))
+  await postFixture(otherTransition, coordinatorHeaders, { version: 5, action: 'request_information', request: question })
   await go('demo-guide', step('book'))
   await switchRole('patient', 'book')
   await click(step('book') + ' summary')

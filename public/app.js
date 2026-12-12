@@ -966,7 +966,6 @@ function deliverySnapshot(exchange) {
 }
 
 function clarificationServiceSummary({ clarificationsByService, clarificationAsOf }) {
-  if (!clarificationsByService.length) return ''
   const records = clarificationsByService.map(row => {
     const href = queueHash({ service: row.service, attention: 'clarification', sort: 'oldest' })
     return [
@@ -991,11 +990,24 @@ function clarificationServiceSummary({ clarificationsByService, clarificationAsO
         <p class="muted">${t('clarificationQueueChecked')} · <time data-clarification-service-snapshot
           datetime="${escape(clarificationAsOf)}">${date(clarificationAsOf)}</time> <bdi>(${escape(timeZone())})</bdi></p>
       </div>
-      <a class="button secondary" data-clarification-service-csv download="careops-patient-replies-by-specialty.csv"
-        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('downloadClarificationSnapshot')}</a>
+      <div class="schedule-actions">
+        ${button('refreshAppointmentSnapshot', 'secondary', 'data-refresh-clarification-snapshot')}
+        ${records.length ? `<a class="button secondary" data-clarification-service-csv download="careops-patient-replies-by-specialty.csv"
+          href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('downloadClarificationSnapshot')}</a>` : ''}
+      </div>
     </div>
-    ${activityRecords(['service', 'clarificationPendingCount', 'oldestPendingClarification', 'action'], records, 0)}
+    ${activityRecords(['service', 'clarificationPendingCount', 'oldestPendingClarification', 'action'], records, 0, 'clarificationSummaryEmpty')}
   </section>`
+}
+
+function oldestClarificationLink({ oldestPendingClarification: oldest, clarificationAsOf }) {
+  if (!oldest) return ''
+  const href = queueHash({ attention: 'clarification', sort: 'oldest', referral: oldest.id })
+  return `<a class="oldest-clarification-link" data-oldest-clarification href="#${escape(href)}">
+    <span><strong>${t('oldestPendingClarification')}</strong>
+      <span class="muted">${t(oldest.service)} · ${clarificationWait(oldest.responded, clarificationAsOf)}</span>
+      <time datetime="${escape(oldest.responded)}">${date(oldest.responded)}</time></span>${icon('arrow')}
+  </a>`
 }
 
 function operationsCenter(operations, appointmentScope) {
@@ -1003,7 +1015,7 @@ function operationsCenter(operations, appointmentScope) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, pendingClarifications, oldestPendingClarification, clarificationAsOf, exchange, ownership, scheduling,
+  const { pending, pendingClarifications, oldestPendingClarification, exchange, ownership, scheduling,
     unassignedCorrective, waitingForReply, appointmentQuestions,
     appointmentQuestionsDueSoon, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
   const queueLink = (target, title, value, snapshotCount, group = 'appointment') => `<li><a href="#${target}"><span>${title}</span>
@@ -1025,13 +1037,7 @@ function operationsCenter(operations, appointmentScope) {
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'clarification', sort: 'oldest' }), t('clarificationQueue'), pendingClarifications, 'pending', 'clarification')}
-          ${oldestPendingClarification ? `<li><a class="oldest-clarification-link" data-oldest-clarification
-            href="#${escape(queueHash({ attention: 'clarification', sort: 'oldest', referral: oldestPendingClarification.id }))}">
-            <span><strong>${t('oldestPendingClarification')}</strong>
-              <span class="muted">${t(oldestPendingClarification.service)} · ${clarificationWait(oldestPendingClarification.responded, clarificationAsOf)}</span>
-              <time datetime="${escape(oldestPendingClarification.responded)}">${date(oldestPendingClarification.responded)}</time>
-            </span>${icon('arrow')}
-          </a></li>` : ''}
+          <li data-oldest-clarification-slot${oldestPendingClarification ? '' : ' hidden'}>${oldestClarificationLink(operations)}</li>
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
           ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions, 'appointmentQuestions')}
           ${queueLink(queueHash({ attention: 'appointment-due-soon', sort: 'oldest' }), t('appointmentQuestionsDueSoon'), appointmentQuestionsDueSoon, 'appointmentQuestionsDueSoon')}
@@ -1082,6 +1088,33 @@ async function refreshDeliverySnapshot(control) {
     notify(t('deliverySnapshotRefreshed'))
   } catch {
     if (isActive()) notify(t('deliverySnapshotRefreshFailed'), true)
+  } finally {
+    control.removeAttribute('aria-disabled')
+    panel.removeAttribute('aria-busy')
+  }
+}
+
+async function refreshClarificationSnapshot(control) {
+  if (control.getAttribute('aria-disabled') === 'true') return
+  const panel = control.closest('.clarification-service-summary')
+  const center = panel.closest('.operations-center')
+  const hash = location.hash
+  const isCurrent = () => panel.isConnected && hash === location.hash
+  control.setAttribute('aria-disabled', 'true')
+  panel.setAttribute('aria-busy', 'true')
+  try {
+    const operations = await request('/api/operations')
+    if (!isCurrent()) return
+    const oldest = center.querySelector('[data-oldest-clarification-slot]')
+    const restoreFocus = panel.contains(document.activeElement) || oldest.contains(document.activeElement)
+    panel.outerHTML = clarificationServiceSummary(operations)
+    oldest.innerHTML = oldestClarificationLink(operations)
+    oldest.hidden = !operations.oldestPendingClarification
+    center.querySelector('[data-clarification-count=pending]').textContent = number(operations.pendingClarifications)
+    if (restoreFocus) center.querySelector('[data-refresh-clarification-snapshot]').focus({ preventScroll: true })
+    notify(t('clarificationSnapshotRefreshed'))
+  } catch {
+    if (isCurrent()) notify(t('clarificationSnapshotRefreshFailed'), true)
   } finally {
     control.removeAttribute('aria-disabled')
     panel.removeAttribute('aria-busy')
@@ -2683,6 +2716,8 @@ app.addEventListener('click', async event => {
       openHandover(control.dataset.handover)
     } else if (control.hasAttribute('data-refresh-exchange-snapshot')) {
       await refreshDeliverySnapshot(control)
+    } else if (control.matches('[data-refresh-clarification-snapshot]')) {
+      await refreshClarificationSnapshot(control)
     } else if (control.matches('[data-refresh-appointment-snapshot], [data-refresh-waitlist-snapshot]')) {
       await refreshOperationsSnapshot(control)
     } else if (control.matches('[data-copy-appointment-backlog-link]')) {

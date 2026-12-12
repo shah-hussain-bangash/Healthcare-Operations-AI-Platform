@@ -223,6 +223,7 @@ small { font-size: .875rem; }
 .task-list > li { padding: 0; }
 .task-list a { min-height: 2.6rem; padding: .48rem .35rem; text-decoration: none; border-radius: var(--control-radius); }
 .task-list a:hover { background: var(--soft); color: var(--accent); }
+[data-oldest-clarification-slot][hidden] { display: none; }
 .oldest-clarification-link > span { display: grid; gap: .15rem; }
 .task-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .task-list .line-icon { color: var(--accent); }

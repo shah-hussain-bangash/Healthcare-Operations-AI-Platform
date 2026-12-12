@@ -59,7 +59,7 @@ If a referral changes during review, the panel pauses submissions. **Reload refe
 
 **Refresh replies** checks the queue again and updates the **Last checked** time. The current filters and any filter edits stay in place. If refresh fails, the previous results remain available. [Queue refresh screenshot](docs/evidence/after/en-staff-clarification-refresh.jpg)
 
-**Patient replies by specialty** shows the number of replies awaiting review and the longest wait for each specialty. Staff can open a specialty’s queue with the oldest replies first. **Download CSV** exports specialty counts, oldest reply times, whole wait hours, and the UTC snapshot time for shift handover. The file contains aggregate data only. [Specialty summary and CSV screenshot](docs/evidence/after/en-staff-clarification-export.jpg)
+**Patient replies by specialty** shows the number of replies awaiting review and the longest wait for each specialty. Staff can open a specialty’s queue with the oldest replies first. **Download CSV** exports specialty counts, oldest reply times, whole wait hours, and the UTC snapshot time for shift handover. The file contains aggregate data only. **Refresh counts** updates the specialty breakdown, CSV, dashboard total, and oldest-reply shortcut from the same snapshot. If refresh fails, the previous snapshot stays available. [Specialty snapshot screenshot](docs/evidence/after/en-staff-clarification-snapshot.jpg)
 
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
