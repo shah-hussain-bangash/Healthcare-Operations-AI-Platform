@@ -279,6 +279,12 @@ td .button { min-height: 2.1rem; padding: .25rem .5rem; }
 .referral-summary { display: grid; gap: .45rem; background: var(--gold-soft); padding: .9rem; border-radius: .65rem; }
 .referral-summary h3 { font-size: 1.2rem; }
 .referral-summary p { color: var(--ink); }
+.patient-referral-reply {
+  display: grid; gap: .7rem; padding: .9rem; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--soft);
+}
+.patient-referral-reply h3 { margin: 0; }
+.patient-referral-reply .entered { margin: 0; background: #fff; }
 .patient-referral-progress > h3 { margin-block-end: .55rem; }
 .patient-progress-grid {
   display: grid;

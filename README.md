@@ -47,7 +47,7 @@ A shared link carries the specialty, ownership, reply status, and sort settings.
 
 ## Current scheduling workflows
 
-Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can reply to a request for information, open the appointment or waitlist entry for that referral, and check consent and delivery separately.
+Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can open the appointment or waitlist entry for that referral and check consent and delivery separately. When the care team asks for information, **Overview → Respond to request** opens the exact referral and places focus in the reply field beside the care team’s question. [Patient reply screenshot](docs/evidence/after/en-patient-referral-reply.jpg)
 
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 

@@ -1115,7 +1115,7 @@ function patientNextStep(actions, appointment) {
   if (needsInfo) {
     heading = t('nextStepReply')
     description = t(needsInfo.service)
-    action = button('respondToRequest', 'primary', `data-open="${escape(needsInfo.id)}"`)
+    action = button('respondToRequest', 'primary', `data-open="${escape(needsInfo.id)}" data-open-referral-reply`)
   } else if (appointment) {
     heading = t('nextStepAppointment')
     description = t(appointment.service)
@@ -1575,6 +1575,18 @@ function ownershipForm(row) {
   </details>`
 }
 
+function patientReferralReply(row) {
+  return `<section class="patient-referral-reply" aria-labelledby="referral-request-title">
+    <h3 id="referral-request-title">${t('requestLabel')}</h3>
+    <p id="referral-request-text" class="entered" dir="auto">${escape(row.request)}</p>
+    <form class="stack transition" data-transition="resubmit">
+      <label>${t('clarificationReply')}<textarea name="response" required maxlength="1200"
+        rows="5" dir="auto" aria-describedby="referral-request-text"></textarea></label>
+      <button class="button primary" type="submit">${t('sendReferralReply')}</button>
+    </form>
+  </section>`
+}
+
 function patientReferralProgress(row) {
   const reference = escape(row.id)
   const approved = row.status === 'approved'
@@ -1604,7 +1616,6 @@ function patientReferralProgress(row) {
       <section class="patient-progress-item" data-referral-review-stage="${escape(row.status)}">
         <h4>${t('patientReferralReview')}</h4>
         <p>${t(reviewNotes[row.status])}</p>
-        ${row.status === 'needs_info' ? button('respondToRequest', 'primary', 'data-focus-referral-reply') : ''}
       </section>
       <section class="patient-progress-item" data-referral-appointment-stage="${appointmentStage}">
         <h4>${t('appointmentDetails')}</h4>${scheduling}
@@ -1619,7 +1630,7 @@ function patientReferralProgress(row) {
   </section>`
 }
 
-async function openReferral(id, panel = null) {
+async function openReferral(id, panel = null, { focusReply = false } = {}) {
   const frame = renderId
   const dialog = panel ? null : modal('details', `<p role="status">${t('loading')}</p>`)
   const revision = dialog?.dataset.revision
@@ -1656,12 +1667,13 @@ async function openReferral(id, panel = null) {
       <h3>${t(row.service)}</h3>
       ${patient() ? '' : `<p>${t(staffNextAction)}</p>`}
     </div>
+    ${resubmit ? patientReferralReply(row) : ''}
     ${patient() ? patientReferralProgress(row) : ''}
     ${row.ownership ? ownershipForm(row) : ''}
     <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
       <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
     <h3>${t('reason')}</h3><p class="entered" dir="auto">${escape(row.reason)}</p>
-    ${row.request ? `<h3>${t('requestLabel')}</h3><p class="entered" dir="auto">${escape(row.request)}</p>` : ''}
+    ${row.request && !resubmit ? `<h3>${t('requestLabel')}</h3><p class="entered" dir="auto">${escape(row.request)}</p>` : ''}
     ${row.serviceCorrections?.length ? `<section class="referral-history">
       <h3>${t('serviceCorrectionHistory')}</h3>
       <ol class="timeline">${row.serviceCorrections.map(item => `<li>
@@ -1684,9 +1696,6 @@ async function openReferral(id, panel = null) {
     ${approve ? `<form class="stack transition approval" data-transition="approve">
       <label class="check"><input type="checkbox" required> ${t('confirmApprove')}</label>
       <button class="button primary" type="submit">${t('approve')}</button></form>` : ''}
-    ${resubmit ? `<form class="stack transition" data-transition="resubmit">
-      <label>${t('clarificationReply')}<textarea name="response" required maxlength="1200" rows="5" dir="auto"></textarea></label>
-      <button class="button primary" type="submit">${t('resubmit')}</button></form>` : ''}
     ${row.clarifications.length ? `<section class="referral-history" aria-label="${t('clarifications')}">
       <h3>${t('clarifications')}</h3>
       <ol class="timeline">${row.clarifications.map(item => `<li>
@@ -1715,6 +1724,7 @@ async function openReferral(id, panel = null) {
     modal('details', details)
   }
   const target = panel ?? dialog
+  if (focusReply && resubmit) target.querySelector('[name=response]').focus()
   target.querySelector('#ownership-form')?.addEventListener('submit', event => {
     event.preventDefault()
     const form = event.currentTarget
@@ -2441,8 +2451,6 @@ app.addEventListener('click', async event => {
       if (frame + 1 === renderId) document.querySelector('#guide-review-title')?.focus()
     } else if (session.demo && patient() && control.hasAttribute('data-guide-create')) {
       await newReferral('cardiology', true)
-    } else if (control.hasAttribute('data-focus-referral-reply')) {
-      document.querySelector('#dialog [data-transition=resubmit] textarea')?.focus()
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
     } else if (control.dataset.editService) {
@@ -2494,7 +2502,7 @@ app.addEventListener('click', async event => {
     } else if (control.dataset.referralMessages) {
       await openMessages(control.dataset.referralMessages, 1, control.dataset.appointment)
     } else if (control.dataset.open) {
-      await openReferral(control.dataset.open)
+      await openReferral(control.dataset.open, null, { focusReply: control.hasAttribute('data-open-referral-reply') })
     } else if (control.matches('[data-schedule-action], [data-schedule-page]')) {
       await schedule.handle(control)
     } else if (control.matches('[data-retry]')) {
