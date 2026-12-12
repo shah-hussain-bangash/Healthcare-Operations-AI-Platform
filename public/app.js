@@ -1685,6 +1685,15 @@ function patientReferralProgress(row) {
   </section>`
 }
 
+function showReferralConflict(content) {
+  content.insertAdjacentHTML('afterbegin', `<div data-referral-conflict>
+    <p class="inline-error" id="referral-conflict-message" role="alert" tabindex="-1">${t('referralReviewConflict')}</p>
+    ${button('reloadReferralDetails', 'secondary', 'data-reload-referral aria-describedby="referral-conflict-message"')}
+  </div>`)
+  content.querySelector('[data-reload-referral]').addEventListener('click', () => render())
+  content.querySelector('#referral-conflict-message').focus()
+}
+
 async function openReferral(id, panel = null, { focusReply = false } = {}) {
   const frame = renderId
   const dialog = panel ? null : modal('details', `<p role="status">${t('loading')}</p>`)
@@ -1798,13 +1807,22 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
       notify(t('ownershipSaved'))
     })
   })
+  let stale = false
   for (const form of target.querySelectorAll('.transition')) {
-    form.addEventListener('submit', event => {
+    form.addEventListener('submit', async event => {
       event.preventDefault()
+      if (stale) return
       const data = Object.fromEntries(new FormData(form))
-      commit(form, async () => {
+      await commit(form, async () => {
         const action = form.dataset.transition
-        await request('/api/referrals/' + id + '/transition', { ...data, action, version: row.version })
+        try {
+          await request('/api/referrals/' + id + '/transition', { ...data, action, version: row.version })
+        } catch (error) {
+          if (error.message !== 'conflict' || !content) throw error
+          if (!stale && frame === renderId && content.isConnected) showReferralConflict(content)
+          stale = true
+          return
+        }
         if (action === 'resubmit' && frame === renderId && dialog?.open && dialog.contains(form)) {
           modal('referralReplySent', `<div class="referral-summary" data-referral-reply-confirmation>
             <bdi class="ref" title="${escape(id)}">#${escape(id.slice(0, 8).toUpperCase())}</bdi>
@@ -1840,6 +1858,9 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
           render()
         }
       })
+      if (stale) {
+        for (const control of target.querySelectorAll('.transition button[type=submit]')) control.disabled = true
+      }
     })
   }
   target.querySelector('#export')?.addEventListener('submit', event => {

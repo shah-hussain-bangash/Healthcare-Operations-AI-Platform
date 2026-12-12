@@ -1603,10 +1603,35 @@ async function guidedReferral(lang, width, height) {
   assert.equal(await page(`${query(nextReplyLink)}.hash`), '#' + filteredQueue + '&referral=' + nextReferral)
   await checkpoint(`staff-clarification-outcome-${lang}`, lang === 'en', '[data-clarification-outcome]')
   await click(nextReplyLink)
-  await visible(`[data-referral-panel="${nextReferral}"] [data-latest-clarification]`)
-  await click('details:has([data-transition=request_information]) > summary')
-  await fill('[data-transition=request_information] textarea', lang === 'ar' ? 'أي يوم يناسبك؟' : 'Which day works for you?')
-  await submit('[data-transition=request_information]')
+  const nextPanel = `[data-referral-panel="${nextReferral}"]`
+  await visible(nextPanel + ' [data-latest-clarification]')
+  const requestForm = '[data-transition=request_information]'
+  const requestText = requestForm + ' textarea'
+  const requestToggle = `details:has(${requestForm}) > summary`
+  const nextQuestion = lang === 'ar' ? 'أي يوم يناسبك؟' : 'Which day works for you?'
+  await click(requestToggle)
+  await fill(requestText, nextQuestion)
+  const correction = 'Synthetic correction from a second staff session'
+  await postFixture(nextTransition, coordinatorHeaders, { version: 3, action: 'correct_service', service: 'neurology', rationale: correction })
+  await submit(requestForm)
+  const conflict = '[data-referral-conflict]'
+  await visible(conflict)
+  assert.equal(await page('document.activeElement.id'), 'referral-conflict-message')
+  assert.equal(await page(`${query(requestText)}.value`), nextQuestion)
+  assert.ok(await page(`Array.from(${query(nextPanel)}.querySelectorAll('.transition button[type=submit]')).every(button => button.disabled)`))
+  assert.equal(await page('location.hash'), '#' + filteredQueue + '&referral=' + nextReferral)
+  await checkpoint(`staff-referral-conflict-${lang}`, lang === 'en', conflict)
+  await click('[data-reload-referral]')
+  await wait(`${query(nextPanel + ' .referral-panel-body')}?.textContent.includes(${quote(correction)})`)
+  assert.equal(await page('location.hash'), '#' + filteredQueue + '&referral=' + nextReferral)
+  assert.equal(await page('document.activeElement.id'), 'referral-panel-title')
+  assert.equal(await page(`Boolean(${query(conflict)})`), false)
+  assert.equal(await page(`${query(requestText)}.value`), '')
+  assert.equal(await page(`${query(requestForm + ' button')}.disabled`), false)
+  await click(requestToggle)
+  await fill(requestText, nextQuestion)
+  await submit(requestForm)
+  await visible('[data-clarification-outcome]')
   await visible('.queue-results .empty')
   assert.equal(await page('location.hash'), '#' + filteredQueue)
   assert.equal(await page('document.activeElement.id'), 'clarification-outcome-title')

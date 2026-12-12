@@ -55,6 +55,8 @@ Staff can open **Work queues → Patient replies to review** to see which referr
 
 After approving a referral or asking for more information, staff see which referral they handled. **Review next reply** opens the first remaining reply in the current filter and sort order. [Queue confirmation screenshot](docs/evidence/after/en-staff-clarification-outcome.jpg)
 
+If a referral changes during review, the panel pauses submissions. **Reload referral details** refreshes the selected referral and queue with the same filters. Staff review the current record before trying the action again. [Concurrent review screenshot](docs/evidence/after/en-staff-referral-conflict.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |
