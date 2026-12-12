@@ -53,6 +53,8 @@ After sending, patients see a confirmation with the referral reference and can r
 
 Staff can open **Work queues → Patient replies to review** to see which referrals came back with answers. The dashboard links directly to the longest-waiting reply, and the queue shows how long each reply has been waiting. Open a referral to see the latest question and reply together before deciding how to proceed. [Dashboard screenshot](docs/evidence/after/en-oldest-clarification.jpg) [Staff review screenshot](docs/evidence/after/en-staff-clarification-review.jpg)
 
+After approving a referral or asking for more information, staff see which referral they handled. **Review next reply** opens the first remaining reply in the current filter and sort order. [Queue confirmation screenshot](docs/evidence/after/en-staff-clarification-outcome.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |

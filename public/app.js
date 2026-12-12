@@ -1264,7 +1264,18 @@ async function conversationsView() {
     <div id="all-conversations">${await conversationResults(location.hash)}</div>`
 }
 
-async function queueView() {
+function clarificationReviewOutcome(outcome, nextLink) {
+  const approved = outcome.action === 'approve'
+  return `<section class="card card-head clarification-outcome" aria-labelledby="clarification-outcome-title" data-clarification-outcome>
+    <div>
+      <h2 id="clarification-outcome-title" tabindex="-1">${t(approved ? 'referral_approved' : 'information_requested')}</h2>
+      <p><bdi class="ref" title="${escape(outcome.id)}">#${escape(outcome.id.slice(0, 8).toUpperCase())}</bdi></p>
+    </div>
+    ${nextLink ? `<a class="button primary" href="#${escape(nextLink)}" data-next-clarification>${t('reviewNextClarification')}</a>` : ''}
+  </section>`
+}
+
+async function queueView(outcome) {
   const frame = renderId
   const hash = location.hash
   const filters = currentQueueFilters()
@@ -1291,6 +1302,7 @@ async function queueView() {
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
     : t(filters.attention === 'clarification' ? 'clarificationQueueIntro' : 'queueIntro')
   const close = escape(queueHash(filters))
+  const nextLink = outcome && rows.length ? queueHash({ ...filters, referral: rows[0].id }) : ''
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
     appointmentScope: Object.hasOwn(appointmentScopes, filters.ownership) ? filters.ownership : 'facility',
@@ -1299,6 +1311,7 @@ async function queueView() {
   }) : ''
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">
     <div class="queue-results">
+      ${outcome ? clarificationReviewOutcome(outcome, nextLink) : ''}
       <p class="page-intro">${intro}</p>
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
       ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
@@ -1808,6 +1821,14 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
         }
         const feedback = { request_information: 'requestSentNext', approve: 'approvalNext',
           resubmit: 'resubmittedNext', correct_service: 'serviceCorrectionSaved' }
+        if (panel && frame === renderId && panel.isConnected && ['approve', 'request_information'].includes(action)) {
+          const filters = currentQueueFilters()
+          if (filters.attention === 'clarification') {
+            history.replaceState(null, '', '#' + queueHash({ ...filters, page: 1 }))
+            await render({ clarificationOutcome: { action, id } })
+            return
+          }
+        }
         notify(t(feedback[action]))
         if (frame !== renderId || (dialog?.open && !dialog.contains(form))) return
         if (panel) {
@@ -2340,7 +2361,7 @@ function updatePage(route, control) {
   document.querySelector('#main')?.focus()
 }
 
-async function render() {
+async function render({ clarificationOutcome } = {}) {
   const frame = ++renderId
   document.documentElement.lang = lang
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
@@ -2357,7 +2378,7 @@ async function render() {
   shell(route)
   const view = document.querySelector('#view')
   try {
-    const content = await views[route]()
+    const content = route === 'queue' ? await queueView(clarificationOutcome) : await views[route]()
     if (frame !== renderId) return
     view.innerHTML = content
     if (route === 'overview') {
@@ -2371,10 +2392,12 @@ async function render() {
   } catch (error) {
     if (frame !== renderId) return
     const key = ['invalid_filter', 'forbidden'].includes(error.message) ? error.message : 'server_error'
-    view.innerHTML = `<p class="inline-error" role="alert">${t(key)}</p>${button('retry', 'secondary', 'data-retry')}`
+    view.innerHTML = `${clarificationOutcome ? clarificationReviewOutcome(clarificationOutcome) : ''}
+      <p class="inline-error" role="alert">${t(key)}</p>${button('retry', 'secondary', 'data-retry')}`
   } finally {
     view.setAttribute('aria-busy', 'false')
   }
+  if (clarificationOutcome) view.querySelector('#clarification-outcome-title')?.focus()
   if (route === 'directory') directory.bind(view)
   if (route === 'complaints') complaints.bind(view)
   if (route === 'incidents') incidents.bind(view)

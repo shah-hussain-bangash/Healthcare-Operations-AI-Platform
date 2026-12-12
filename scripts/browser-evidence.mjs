@@ -1571,10 +1571,47 @@ async function guidedReferral(lang, width, height) {
   assert.deepEqual(await page(`Array.from(${query(latest)}.querySelectorAll('.entered'), item => item.textContent)`), [question, reply])
   assert.equal(await page(`${query(latest + ' time')}.dateTime`), queueTime)
   await checkpoint(`staff-clarification-review-${lang}`, lang === 'en', latest)
+  const demoHeaders = async role => {
+    const headers = { Origin: origin, 'Content-Type': 'application/json' }
+    const response = await fetch(origin + '/auth/demo', {
+      method: 'POST', headers, body: JSON.stringify({ role, facility: 'meridian' })
+    })
+    assert.equal(response.status, 200)
+    return { ...headers, Cookie: response.headers.get('set-cookie').split(';')[0] }
+  }
+  const patientHeaders = await demoHeaders('patient')
+  const coordinatorHeaders = await demoHeaders('coordinator')
+  const postFixture = async (path, headers, data, expected = 200) => {
+    const response = await fetch(origin + path, { method: 'POST', headers, body: JSON.stringify(data) })
+    assert.equal(response.status, expected, path)
+  }
+  const nextReferral = await page('crypto.randomUUID()')
+  const nextTransition = '/api/referrals/' + nextReferral + '/transition'
+  await postFixture('/api/referrals', patientHeaders, { id: nextReferral, service: 'cardiology', reason: 'Synthetic review queue case' }, 201)
+  await postFixture(nextTransition, coordinatorHeaders, { version: 1, action: 'request_information', request: question })
+  await postFixture(nextTransition, patientHeaders, { version: 2, action: 'resubmit', response: reply })
+
+  const filteredQueue = 'queue?service=cardiology&attention=clarification&sort=oldest'
+  await go(filteredQueue + '&referral=' + ref, latest)
   await click('[data-transition=approve] input')
   await submit('[data-transition=approve]')
+  const nextReplyLink = '[data-next-clarification]'
+  await visible(nextReplyLink)
+  assert.equal(await page('location.hash'), '#' + filteredQueue)
+  assert.equal(await page('document.activeElement.id'), 'clarification-outcome-title')
+  assert.equal(await page(`${query('[data-clarification-outcome] .ref')}.title`), ref)
+  assert.equal(await page(`${query(nextReplyLink)}.hash`), '#' + filteredQueue + '&referral=' + nextReferral)
+  await checkpoint(`staff-clarification-outcome-${lang}`, lang === 'en', '[data-clarification-outcome]')
+  await click(nextReplyLink)
+  await visible(`[data-referral-panel="${nextReferral}"] [data-latest-clarification]`)
+  await click('details:has([data-transition=request_information]) > summary')
+  await fill('[data-transition=request_information] textarea', lang === 'ar' ? 'أي يوم يناسبك؟' : 'Which day works for you?')
+  await submit('[data-transition=request_information]')
   await visible('.queue-results .empty')
-  assert.equal(await page('location.hash'), '#queue?attention=clarification&sort=oldest')
+  assert.equal(await page('location.hash'), '#' + filteredQueue)
+  assert.equal(await page('document.activeElement.id'), 'clarification-outcome-title')
+  assert.equal(await page(`${query('[data-clarification-outcome] .ref')}.title`), nextReferral)
+  assert.equal(await page(`Boolean(${query(nextReplyLink)})`), false)
   await go('overview', clarificationQueue)
   assert.equal(await page(`Boolean(${query(oldestClarification)})`), false)
   await go('demo-guide', step('book'))
@@ -1584,14 +1621,8 @@ async function guidedReferral(lang, width, height) {
   await openDialog(step('book') + ' [data-schedule-action=book]', 'select[name=slot]')
   const select = '#dialog select[name=slot]'
   const firstSlot = await page(`${query(select)}.options[1].value`)
-  const headers = { Origin: origin, 'Content-Type': 'application/json' }
-  const coordinator = await fetch(origin + '/auth/demo', {
-    method: 'POST', headers, body: JSON.stringify({ role: 'coordinator', facility: 'meridian' })
-  })
-  assert.equal(coordinator.status, 200)
-  headers.Cookie = coordinator.headers.get('set-cookie').split(';')[0]
   const changeSlot = action => fetch(origin + '/api/appointment-slots', {
-    method: 'POST', headers, body: JSON.stringify({ id: firstSlot, action })
+    method: 'POST', headers: coordinatorHeaders, body: JSON.stringify({ id: firstSlot, action })
   })
   assert.equal((await changeSlot('close')).status, 200)
   await fill(select, firstSlot)
