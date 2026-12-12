@@ -1585,13 +1585,43 @@ async function guidedReferral(lang, width, height) {
     const response = await fetch(origin + path, { method: 'POST', headers, body: JSON.stringify(data) })
     assert.equal(response.status, expected, path)
   }
+  const filteredQueue = 'queue?service=cardiology&attention=clarification&sort=oldest'
+  const refresh = '[data-refresh-clarifications]'
+  const checked = '[data-clarification-checked]'
+  await go(filteredQueue, '.review-workspace:not(.has-selection) ' + refresh)
+  const beforeRefresh = await page(`${query(checked)}.dateTime`)
+  const search = '#queue-filters [name=q]'
+  await fill(search, 'deadbeef')
   const nextReferral = await page('crypto.randomUUID()')
   const nextTransition = '/api/referrals/' + nextReferral + '/transition'
   await postFixture('/api/referrals', patientHeaders, { id: nextReferral, service: 'cardiology', reason: 'Synthetic review queue case' }, 201)
   await postFixture(nextTransition, coordinatorHeaders, { version: 1, action: 'request_information', request: question })
   await postFixture(nextTransition, patientHeaders, { version: 2, action: 'resubmit', response: reply })
 
-  const filteredQueue = 'queue?service=cardiology&attention=clarification&sort=oldest'
+  const nextRecord = `${width < 600 ? '.referral-list' : 'table'} a[href*="referral=${nextReferral}"]`
+  assert.equal(await page(`Boolean(${query(nextRecord)})`), false)
+  await click(refresh)
+  await visible(nextRecord)
+  const afterRefresh = await page(`${query(checked)}.dateTime`)
+  assert.ok(afterRefresh > beforeRefresh)
+  assert.equal(await page(`${query(search)}.value`), 'deadbeef')
+  assert.equal(await page('location.hash'), '#' + filteredQueue)
+  assert.equal(await page(`document.activeElement === ${query(refresh)}`), true)
+  await checkpoint(`staff-clarification-refresh-${lang}`, lang === 'en', refresh)
+
+  await page(`(() => {
+    const fetchNormally = window.fetch
+    window.fetch = (url, options) => {
+      if (!url.startsWith('/api/referrals?')) return fetchNormally(url, options)
+      window.fetch = fetchNormally
+      return Promise.resolve(new Response('{}', { status: 503 }))
+    }
+  })()`)
+  await click(refresh)
+  await visible('#notice.visible.problem')
+  await visible(nextRecord)
+  assert.equal(await page(`${query(checked)}.dateTime`), afterRefresh)
+  assert.equal(await page(`${query(search)}.value`), 'deadbeef')
   await go(filteredQueue + '&referral=' + ref, latest)
   await click('[data-transition=approve] input')
   await submit('[data-transition=approve]')
@@ -1611,6 +1641,13 @@ async function guidedReferral(lang, width, height) {
   const nextQuestion = lang === 'ar' ? 'أي يوم يناسبك؟' : 'Which day works for you?'
   await click(requestToggle)
   await fill(requestText, nextQuestion)
+  if (await page(`${query(refresh)}.checkVisibility()`)) {
+    const panelChecked = await page(`${query(checked)}.dateTime`)
+    await click(refresh)
+    await wait(`${query(checked)}.dateTime > ${quote(panelChecked)}`)
+    assert.equal(await page(`${query(requestText)}.value`), nextQuestion)
+    await visible(nextPanel + ' ' + requestText)
+  }
   const correction = 'Synthetic correction from a second staff session'
   await postFixture(nextTransition, coordinatorHeaders, { version: 3, action: 'correct_service', service: 'neurology', rationale: correction })
   await submit(requestForm)

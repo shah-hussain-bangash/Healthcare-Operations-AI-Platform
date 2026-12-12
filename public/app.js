@@ -1264,37 +1264,94 @@ async function conversationsView() {
     <div id="all-conversations">${await conversationResults(location.hash)}</div>`
 }
 
-function clarificationReviewOutcome(outcome, nextLink) {
+function nextClarificationAction(filters, row) {
+  if (!row) return ''
+  const href = queueHash({ ...filters, referral: row.id })
+  return `<a class="button primary" href="#${escape(href)}" data-next-clarification>${t('reviewNextClarification')}</a>`
+}
+
+function clarificationReviewOutcome(outcome, nextAction = '') {
   const approved = outcome.action === 'approve'
   return `<section class="card card-head clarification-outcome" aria-labelledby="clarification-outcome-title" data-clarification-outcome>
     <div>
       <h2 id="clarification-outcome-title" tabindex="-1">${t(approved ? 'referral_approved' : 'information_requested')}</h2>
       <p><bdi class="ref" title="${escape(outcome.id)}">#${escape(outcome.id.slice(0, 8).toUpperCase())}</bdi></p>
     </div>
-    ${nextLink ? `<a class="button primary" href="#${escape(nextLink)}" data-next-clarification>${t('reviewNextClarification')}</a>` : ''}
+    <div data-clarification-outcome-next${nextAction ? '' : ' hidden'}>${nextAction}</div>
   </section>`
+}
+
+async function loadQueuePage(filters) {
+  const load = () => request('/api/referrals?' + new URLSearchParams(filters))
+  let result = await load()
+  if (!result.rows.length && filters.page > 1) {
+    filters.page -= 1
+    result = await load()
+    if (!result.rows.length && filters.page > 1) {
+      filters.page = 1
+      result = await load()
+    }
+  }
+  return result
+}
+
+function queuePageRecords(result, filters, selected) {
+  return `${table(result.rows, operationsStaff() ? filters : null, selected, result.asOf)}
+    ${filters.page > 1 || result.hasNext ? pager(filters.page, result.hasNext) : ''}`
+}
+
+async function refreshClarificationQueue(control) {
+  if (control.getAttribute('aria-disabled') === 'true') return
+  const hash = location.hash
+  const view = control.closest('.queue-results')
+  const records = view.querySelector('[data-queue-page]')
+  const next = view.querySelector('[data-clarification-outcome-next]')
+  const filters = currentQueueFilters()
+  const previousPage = filters.page
+  const panel = view.parentElement.querySelector('[data-referral-panel]')
+  const selected = panel?.dataset.referralPanel
+  const current = () => control.isConnected && location.hash === hash
+  control.setAttribute('aria-disabled', 'true')
+  records.setAttribute('aria-busy', 'true')
+  try {
+    const result = await loadQueuePage(filters)
+    if (!current()) return
+    if (previousPage !== filters.page) {
+      history.replaceState(null, '', '#' + queueHash({ ...filters, referral: selected }))
+      const back = panel?.querySelector('[data-back-to-queue]')
+      if (back) back.href = '#' + queueHash(filters)
+    }
+    const focused = document.activeElement
+    if (records.contains(focused) || next?.contains(focused)) control.focus({ preventScroll: true })
+    records.innerHTML = queuePageRecords(result, filters, selected)
+    if (next) {
+      next.innerHTML = nextClarificationAction(filters, result.rows[0])
+      next.hidden = !result.rows.length
+    }
+    const checked = view.querySelector('[data-clarification-checked]')
+    checked.dateTime = result.asOf
+    checked.textContent = date(result.asOf)
+    notify(t('clarificationQueueRefreshed'))
+  } catch {
+    if (current()) notify(t('clarificationQueueRefreshFailed'), true)
+  } finally {
+    control.removeAttribute('aria-disabled')
+    records.removeAttribute('aria-busy')
+  }
 }
 
 async function queueView(outcome) {
   const frame = renderId
   const hash = location.hash
   const filters = currentQueueFilters()
+  const previousPage = filters.page
   const selection = new URLSearchParams(hash.split('?')[1]).get('referral')
   const selected = operationsStaff() && /^[a-f0-9-]{36}$/.test(selection ?? '') ? selection : null
-  const loadPage = () => request('/api/referrals?' + new URLSearchParams(filters))
-  let result = await loadPage()
-  if (!result.rows.length && filters.page > 1) {
-    filters.page -= 1
-    result = await loadPage()
-    if (!result.rows.length && filters.page > 1) {
-      filters.page = 1
-      result = await loadPage()
-    }
-    if (frame === renderId && hash === location.hash) {
-      history.replaceState(null, '', '#' + queueHash({ ...filters, referral: selected }))
-    }
+  const result = await loadQueuePage(filters)
+  if (previousPage !== filters.page && frame === renderId && hash === location.hash) {
+    history.replaceState(null, '', '#' + queueHash({ ...filters, referral: selected }))
   }
-  const { rows, hasNext, responseHours, dueSoonHours, asOf } = result
+  const { rows, responseHours, dueSoonHours, asOf } = result
   const overdueIntro = filters.ownership === 'mine' ? 'myOverdueReplyQueueIntro' : 'overdueReplyQueueIntro'
   const replyIntro = dueSoonHours ? dueSoonAppointmentIntro(dueSoonHours) : t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
@@ -1302,7 +1359,7 @@ async function queueView(outcome) {
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
     : t(filters.attention === 'clarification' ? 'clarificationQueueIntro' : 'queueIntro')
   const close = escape(queueHash(filters))
-  const nextLink = outcome && rows.length ? queueHash({ ...filters, referral: rows[0].id }) : ''
+  const clarificationQueue = filters.attention === 'clarification'
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
     appointmentScope: Object.hasOwn(appointmentScopes, filters.ownership) ? filters.ownership : 'facility',
@@ -1311,18 +1368,23 @@ async function queueView(outcome) {
   }) : ''
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">
     <div class="queue-results">
-      ${outcome ? clarificationReviewOutcome(outcome, nextLink) : ''}
+      ${outcome ? clarificationReviewOutcome(outcome, nextClarificationAction(filters, rows[0])) : ''}
       <p class="page-intro">${intro}</p>
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
       ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
         ${t('viewAppointmentBacklog')}</a></p>` : ''}
-      <section class="card">${filtersBar(filters)}${table(rows, operationsStaff() ? filters : null, selected, asOf)}
-        ${filters.page > 1 || hasNext ? pager(filters.page, hasNext) : ''}</section>
+      <section class="card">
+        ${clarificationQueue ? `<div class="card-head clarification-refresh">
+          <p class="muted">${t('clarificationQueueChecked')} · <time data-clarification-checked datetime="${escape(asOf)}">${date(asOf)}</time></p>
+          ${button('refreshClarificationQueue', 'secondary', 'data-refresh-clarifications')}
+        </div>` : ''}
+        ${filtersBar(filters)}<div data-queue-page>${queuePageRecords(result, filters, selected)}</div>
+      </section>
     </div>
     ${selected ? `<section class="card referral-panel" data-referral-panel="${escape(selected)}"
        aria-labelledby="referral-panel-title">
       <header class="card-head"><h2 id="referral-panel-title" tabindex="-1">${t('details')}</h2>
-        <a class="button secondary" href="#${close}">${t('backToQueue')}</a></header>
+        <a class="button secondary" href="#${close}" data-back-to-queue>${t('backToQueue')}</a></header>
       <div class="referral-panel-body" aria-busy="true"><p role="status">${t('loading')}</p></div>
     </section>` : ''}
   </div>`
@@ -2475,8 +2537,15 @@ async function render({ clarificationOutcome } = {}) {
     event.preventDefault()
     go(exchangeRoute(Object.fromEntries(new FormData(event.currentTarget))))
   })
-  for (const control of view.querySelectorAll('[data-page]')) {
-    control.addEventListener('click', () => updatePage(route, control))
+  if (route === 'queue') {
+    view.querySelector('[data-queue-page]')?.addEventListener('click', event => {
+      const control = event.target.closest('button[data-page]:enabled')
+      if (control) updatePage(route, control)
+    })
+  } else {
+    for (const control of view.querySelectorAll('[data-page]')) {
+      control.addEventListener('click', () => updatePage(route, control))
+    }
   }
   const panel = view.querySelector('[data-referral-panel]')
   if (panel) {
@@ -2505,7 +2574,9 @@ app.addEventListener('click', async event => {
   const control = event.target.closest('button')
   if (!control) return
   try {
-    if (control.matches('[data-language]')) {
+    if (control.matches('[data-refresh-clarifications]')) {
+      await refreshClarificationQueue(control)
+    } else if (control.matches('[data-language]')) {
       lang = lang === 'en' ? 'ar' : 'en'
       localStorage.setItem('careops-language', lang)
       render()
