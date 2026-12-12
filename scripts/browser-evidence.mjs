@@ -1553,24 +1553,6 @@ async function guidedReferral(lang, width, height) {
   await wait(`!document.querySelector('#dialog').open && ${query(`[data-open-referral-reply][data-open="${ref}"]`)} === null`)
   await go('demo-guide', step('approve'))
   await switchRole('reviewer', 'approve')
-  const clarificationQueue = 'a:has([data-clarification-count=pending])'
-  await go('overview', clarificationQueue)
-  assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`),
-    await page('new Intl.NumberFormat(document.documentElement.lang).format(1)'))
-  const oldestClarification = '[data-oldest-clarification]'
-  await visible(oldestClarification)
-  const oldestTime = await page(`${query(oldestClarification + ' time')}.dateTime`)
-  await checkpoint(`staff-oldest-clarification-${lang}`, lang === 'en', oldestClarification)
-  await click(oldestClarification)
-  const latest = `[data-referral-panel="${ref}"] [data-latest-clarification]`
-  await visible(latest)
-  const record = `${width < 600 ? '.referral-list' : 'table'} a[href*="referral=${ref}"]`
-  const queueTime = await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-received]').dateTime`)
-  assert.ok(await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-wait]').textContent.trim()`))
-  assert.equal(queueTime, oldestTime)
-  assert.deepEqual(await page(`Array.from(${query(latest)}.querySelectorAll('.entered'), item => item.textContent)`), [question, reply])
-  assert.equal(await page(`${query(latest + ' time')}.dateTime`), queueTime)
-  await checkpoint(`staff-clarification-review-${lang}`, lang === 'en', latest)
   const demoHeaders = async role => {
     const headers = { Origin: origin, 'Content-Type': 'application/json' }
     const response = await fetch(origin + '/auth/demo', {
@@ -1585,6 +1567,40 @@ async function guidedReferral(lang, width, height) {
     const response = await fetch(origin + path, { method: 'POST', headers, body: JSON.stringify(data) })
     assert.equal(response.status, expected, path)
   }
+  const otherReferral = await page('crypto.randomUUID()')
+  const otherTransition = '/api/referrals/' + otherReferral + '/transition'
+  await postFixture('/api/referrals', patientHeaders, { id: otherReferral, service: 'neurology', reason: 'Synthetic second specialty case' }, 201)
+  await postFixture(otherTransition, coordinatorHeaders, { version: 1, action: 'request_information', request: question })
+  await postFixture(otherTransition, patientHeaders, { version: 2, action: 'resubmit', response: reply })
+  const clarificationQueue = 'a:has([data-clarification-count=pending])'
+  await go('overview', clarificationQueue)
+  const formattedCount = value => page(`new Intl.NumberFormat(document.documentElement.lang).format(${value})`)
+  assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(2))
+  const bySpecialty = '.clarification-service-summary'
+  const serviceLink = service => `${bySpecialty} ${width < 600 ? '.activity-list' : 'table'} [data-clarification-service="${service}"]`
+  await visible(serviceLink('cardiology'))
+  await visible(serviceLink('neurology'))
+  assert.equal(await page(`${query(serviceLink('cardiology'))}.closest('li, tr').querySelector('[data-service-reply-count]').textContent`), await formattedCount(1))
+  await checkpoint(`staff-clarification-services-${lang}`, lang === 'en', bySpecialty)
+  await click(serviceLink('cardiology'))
+  await visible('[data-refresh-clarifications]')
+  assert.equal(await page('location.hash'), '#queue?service=cardiology&attention=clarification&sort=oldest')
+  assert.deepEqual(await page(`Array.from(new Set(Array.from(document.querySelectorAll('[data-queue-page] .ref'), el => el.title)))`), [ref])
+  await go('overview', '[data-oldest-clarification]')
+  const oldestClarification = '[data-oldest-clarification]'
+  await visible(oldestClarification)
+  const oldestTime = await page(`${query(oldestClarification + ' time')}.dateTime`)
+  await checkpoint(`staff-oldest-clarification-${lang}`, lang === 'en', oldestClarification)
+  await click(oldestClarification)
+  const latest = `[data-referral-panel="${ref}"] [data-latest-clarification]`
+  await visible(latest)
+  const record = `${width < 600 ? '.referral-list' : 'table'} a[href*="referral=${ref}"]`
+  const queueTime = await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-received]').dateTime`)
+  assert.ok(await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-wait]').textContent.trim()`))
+  assert.equal(queueTime, oldestTime)
+  assert.deepEqual(await page(`Array.from(${query(latest)}.querySelectorAll('.entered'), item => item.textContent)`), [question, reply])
+  assert.equal(await page(`${query(latest + ' time')}.dateTime`), queueTime)
+  await checkpoint(`staff-clarification-review-${lang}`, lang === 'en', latest)
   const filteredQueue = 'queue?service=cardiology&attention=clarification&sort=oldest'
   const refresh = '[data-refresh-clarifications]'
   const checked = '[data-clarification-checked]'
@@ -1674,8 +1690,10 @@ async function guidedReferral(lang, width, height) {
   assert.equal(await page('document.activeElement.id'), 'clarification-outcome-title')
   assert.equal(await page(`${query('[data-clarification-outcome] .ref')}.title`), nextReferral)
   assert.equal(await page(`Boolean(${query(nextReplyLink)})`), false)
+  await postFixture(otherTransition, coordinatorHeaders, { version: 3, action: 'request_information', request: question })
   await go('overview', clarificationQueue)
   assert.equal(await page(`Boolean(${query(oldestClarification)})`), false)
+  assert.equal(await page(`Boolean(${query(bySpecialty)})`), false)
   await go('demo-guide', step('book'))
   await switchRole('patient', 'book')
   await click(step('book') + ' summary')

@@ -961,6 +961,26 @@ function deliverySnapshot(exchange) {
   </section>`
 }
 
+function clarificationServiceSummary({ clarificationsByService, clarificationAsOf }) {
+  if (!clarificationsByService.length) return ''
+  const records = clarificationsByService.map(row => {
+    const href = queueHash({ service: row.service, attention: 'clarification', sort: 'oldest' })
+    return [
+      escape(t(row.service)),
+      `<span data-service-reply-count>${number(row.pending)}</span>`,
+      `<div class="reply-deadline">
+        <time datetime="${escape(row.oldestReplyAt)}">${date(row.oldestReplyAt)}</time>
+        <small class="muted">${clarificationWait(row.oldestReplyAt, clarificationAsOf)}</small></div>`,
+      `<a class="button secondary" href="#${escape(href)}" data-clarification-service="${escape(row.service)}"
+        aria-label="${t('openQueue')} · ${escape(t(row.service))}">${t('openQueue')}</a>`
+    ]
+  })
+  return `<section class="card clarification-service-summary" aria-labelledby="clarification-service-title">
+    <div class="card-head"><h3 id="clarification-service-title">${t('clarificationRepliesByService')}</h3></div>
+    ${activityRecords(['service', 'clarificationPendingCount', 'oldestPendingClarification', 'action'], records, 0)}
+  </section>`
+}
+
 function operationsCenter(operations, appointmentScope) {
   if (!operations) return `<section class="card operations-center">
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
@@ -1017,6 +1037,7 @@ function operationsCenter(operations, appointmentScope) {
           ${queueLink('waitlist?availability=open', t('waitlistWithSlots'), scheduling.matching, 'matching', 'scheduling')}
         </ul>
       </section>
+      ${clarificationServiceSummary(operations)}
       ${waitlistServiceSummary(scheduling)}
       ${appointmentQuestionsByService(operations, appointmentScope)}
     </div>

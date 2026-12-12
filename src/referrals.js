@@ -118,13 +118,19 @@ export function overview(db, user) {
 
 export function pendingClarificationSummary(db, user) {
   allow(user, ...careStaff)
-  const row = db.prepare(`SELECT r.id,r.service,clarification.responded,COUNT(*) OVER () AS total
+  const rows = db.prepare(`WITH ranked AS (
+    SELECT r.id,r.service,clarification.responded,
+      COUNT(*) OVER (PARTITION BY r.service) AS pending,
+      ROW_NUMBER() OVER (PARTITION BY r.service ORDER BY clarification.responded,r.id) AS position
     FROM referrals r ${latestClarificationJoin}
     WHERE r.facility=? AND r.status='submitted'
-    ORDER BY clarification.responded,r.id LIMIT 1`).get(user.facility)
+  )
+  SELECT id,service,responded,pending FROM ranked WHERE position=1 ORDER BY responded,id`).all(user.facility)
+  const oldest = rows[0]
   return {
-    pendingClarifications: row?.total ?? 0,
-    oldestPendingClarification: row ? { id: row.id, service: row.service, responded: row.responded } : null
+    pendingClarifications: rows.reduce((sum, row) => sum + row.pending, 0),
+    oldestPendingClarification: oldest ? { id: oldest.id, service: oldest.service, responded: oldest.responded } : null,
+    clarificationsByService: rows.map(({ service, pending, responded }) => ({ service, pending, oldestReplyAt: responded }))
   }
 }
 
