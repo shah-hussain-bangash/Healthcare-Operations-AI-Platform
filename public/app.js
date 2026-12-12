@@ -52,6 +52,19 @@ const referralStatus = status => t(patient() && statuses.includes(status) ? 'pat
 const badge = status => `<span class="badge ${escape(status)}">${referralStatus(status)}</span>`
 const button = (label, classes, attributes = '') => `<button type="button" class="button ${classes}" ${attributes}>${t(label)}</button>`
 
+function waitDuration(hours) {
+  if (hours < 1) return t('waitlistUnderHour')
+  const unit = hours < 24 ? 'hour' : 'day'
+  const amount = unit === 'hour' ? hours : Math.floor(hours / 24)
+  return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'long' }).format(amount)
+}
+
+function clarificationWait(responded, asOf) {
+  const hours = Math.floor((Date.parse(asOf) - Date.parse(responded)) / 3600000)
+  return hours < 1 ? t('clarificationWaitingUnderHour')
+    : t('clarificationWaitingFor').replace('{duration}', waitDuration(hours))
+}
+
 function notify(message, error = false) {
   clearTimeout(toastTimer)
   toast.textContent = message
@@ -389,7 +402,7 @@ function isReplyQueue(attention) {
   return attention === 'reply' || attention === 'overdue' || isAppointmentReplyQueue(attention)
 }
 
-function table(rows, filters = null, selected = null) {
+function table(rows, filters = null, selected = null, asOf) {
   const replyQueue = isReplyQueue(filters?.attention)
   const clarificationQueue = filters?.attention === 'clarification'
   const overdue = filters?.attention === 'overdue'
@@ -431,7 +444,10 @@ function table(rows, filters = null, selected = null) {
         ? `<small class="muted">${t('lastPatientMessage')} · <time datetime="${escape(row.lastPatientMessage)}">${date(row.lastPatientMessage)}</time></small>`
         : ''}
     </div>`
-    if (clarificationQueue) return `<time data-clarification-received datetime="${escape(row.clarificationReceived)}">${date(row.clarificationReceived)}</time>`
+    if (clarificationQueue) return `<div class="reply-deadline">
+      <time data-clarification-received datetime="${escape(row.clarificationReceived)}">${date(row.clarificationReceived)}</time>
+      <small class="muted" data-clarification-wait>${clarificationWait(row.clarificationReceived, asOf)}</small>
+    </div>`
     const value = showReceived ? row.created : row.updated
     const display = showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
     return `<time class="muted" datetime="${escape(value)}">${display}</time>`
@@ -950,7 +966,8 @@ function operationsCenter(operations, appointmentScope) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, pendingClarifications, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions,
+  const { pending, pendingClarifications, oldestPendingClarification, clarificationAsOf, exchange, ownership, scheduling,
+    unassignedCorrective, waitingForReply, appointmentQuestions,
     appointmentQuestionsDueSoon, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
   const queueLink = (target, title, value, snapshotCount, group = 'appointment') => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count"${snapshotCount ? ` data-${group}-count="${snapshotCount}"` : ''}>${number(value)}</strong>${icon('arrow')}</a></li>`
@@ -971,6 +988,13 @@ function operationsCenter(operations, appointmentScope) {
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'clarification', sort: 'oldest' }), t('clarificationQueue'), pendingClarifications, 'pending', 'clarification')}
+          ${oldestPendingClarification ? `<li><a class="oldest-clarification-link" data-oldest-clarification
+            href="#${escape(queueHash({ attention: 'clarification', sort: 'oldest', referral: oldestPendingClarification.id }))}">
+            <span><strong>${t('oldestPendingClarification')}</strong>
+              <span class="muted">${t(oldestPendingClarification.service)} · ${clarificationWait(oldestPendingClarification.responded, clarificationAsOf)}</span>
+              <time datetime="${escape(oldestPendingClarification.responded)}">${date(oldestPendingClarification.responded)}</time>
+            </span>${icon('arrow')}
+          </a></li>` : ''}
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
           ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions, 'appointmentQuestions')}
           ${queueLink(queueHash({ attention: 'appointment-due-soon', sort: 'oldest' }), t('appointmentQuestionsDueSoon'), appointmentQuestionsDueSoon, 'appointmentQuestionsDueSoon')}
@@ -1259,7 +1283,7 @@ async function queueView() {
       history.replaceState(null, '', '#' + queueHash({ ...filters, referral: selected }))
     }
   }
-  const { rows, hasNext, responseHours, dueSoonHours } = result
+  const { rows, hasNext, responseHours, dueSoonHours, asOf } = result
   const overdueIntro = filters.ownership === 'mine' ? 'myOverdueReplyQueueIntro' : 'overdueReplyQueueIntro'
   const replyIntro = dueSoonHours ? dueSoonAppointmentIntro(dueSoonHours) : t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
@@ -1279,7 +1303,7 @@ async function queueView() {
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
       ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
         ${t('viewAppointmentBacklog')}</a></p>` : ''}
-      <section class="card">${filtersBar(filters)}${table(rows, operationsStaff() ? filters : null, selected)}
+      <section class="card">${filtersBar(filters)}${table(rows, operationsStaff() ? filters : null, selected, asOf)}
         ${filters.page > 1 || hasNext ? pager(filters.page, hasNext) : ''}</section>
     </div>
     ${selected ? `<section class="card referral-panel" data-referral-panel="${escape(selected)}"
@@ -1484,7 +1508,7 @@ async function auditView() {
 }
 
 const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, appointmentCalendarLink,
-  number, button, option, request, modal, commit, notify, render,
+  number, waitDuration, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
   request, modal, commit, notify, render, patient,

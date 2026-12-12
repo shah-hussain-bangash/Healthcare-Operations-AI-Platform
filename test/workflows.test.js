@@ -241,6 +241,7 @@ test('exchange summary and queue agree on the oldest unconfirmed update', async 
 })
 
 test('clarification preserves the original reason and service correction history is staff-scoped', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T12:00:00Z') })
   const { call, login } = await demoClient(t)
   const [patient, coordinator, reviewer, outside] = await Promise.all([
     login('patient'), login('coordinator'), login('reviewer'), login('reviewer', 'harbor')
@@ -276,20 +277,39 @@ test('clarification preserves the original reason and service correction history
   const queue = '/api/referrals?attention=clarification&q=' + id
   assert.deepEqual((await call(queue, reviewer)).json.rows.map(row => [row.id, row.clarificationReceived]),
     [[id, detail.clarifications[0].responded]])
-  assert.equal((await call('/api/operations', coordinator)).json.pendingClarifications, 1)
+  const firstSnapshot = (await call('/api/operations', coordinator)).json
+  assert.equal(firstSnapshot.pendingClarifications, 1)
+  assert.deepEqual(firstSnapshot.oldestPendingClarification, { id, service: 'neurology', responded: detail.clarifications[0].responded })
+  assert.equal((await call('/api/operations', outside)).json.oldestPendingClarification, null)
   assert.deepEqual((await call(queue, outside)).json.rows, [])
   await call(queue, { ...patient, expected: 403 })
   await send(coordinator, { action: 'request_information', version: 4, request: 'Confirm preferred day.' })
   assert.deepEqual((await call(queue, coordinator)).json.rows, [])
   assert.equal((await call('/api/operations', coordinator)).json.pendingClarifications, 0)
+  t.mock.timers.setTime(Date.parse('2026-12-08T12:03:00Z'))
   await send(patient, { action: 'resubmit', version: 5, response: 'Any weekday.' })
   const updated = (await call(path, reviewer)).json
   assert.deepEqual(updated.clarifications.map(row => row.response), ['Any weekday.', reply])
   assert.deepEqual((await call(queue, coordinator)).json.rows.map(row => row.clarificationReceived), [updated.clarifications[0].responded])
+  t.mock.timers.setTime(Date.parse('2026-12-08T12:06:00Z'))
+  const second = randomUUID()
+  await call('/api/referrals', { ...patient, data: { ...form, id: second }, expected: 201 })
+  const secondTransition = '/api/referrals/' + second + '/transition'
+  await call(secondTransition, { ...coordinator, data: { action: 'request_information', version: 1, request: question } })
+  await call(secondTransition, { ...patient, data: { action: 'resubmit', version: 2, response: reply } })
+  const oldestQueue = '/api/referrals?attention=clarification&sort=oldest'
+  const result = (await call(oldestQueue, reviewer)).json
+  assert.equal(result.asOf, '2026-12-08T12:06:00.000Z')
+  assert.deepEqual(result.rows.map(row => row.id), [id, second])
+  assert.equal((await call('/api/operations', reviewer)).json.oldestPendingClarification.id, id)
   await send(reviewer, { action: 'approve', version: 6 })
   await send(reviewer, { ...correction, version: 7 }, 409)
   assert.deepEqual((await call(queue, reviewer)).json.rows, [])
-  assert.equal((await call('/api/operations', reviewer)).json.pendingClarifications, 0)
+  assert.equal((await call('/api/operations', reviewer)).json.oldestPendingClarification.id, second)
+  await call(secondTransition, { ...reviewer, data: { action: 'approve', version: 3 } })
+  const emptySnapshot = (await call('/api/operations', reviewer)).json
+  assert.equal(emptySnapshot.pendingClarifications, 0)
+  assert.equal(emptySnapshot.oldestPendingClarification, null)
   const audit = (await call('/api/audit?ref=' + id, reviewer)).json.rows
   assert.equal(audit.filter(row => row.action === 'referral_service_corrected').length, 1)
   assert.ok(!JSON.stringify(audit).includes(correction.rationale))

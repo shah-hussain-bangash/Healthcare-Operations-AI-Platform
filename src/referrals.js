@@ -116,10 +116,16 @@ export function overview(db, user) {
   return { counts, byService, days }
 }
 
-export function pendingClarificationCount(db, user) {
+export function pendingClarificationSummary(db, user) {
   allow(user, ...careStaff)
-  return db.prepare(`SELECT COUNT(*) AS total FROM referrals r ${latestClarificationJoin}
-    WHERE r.facility=? AND r.status='submitted'`).get(user.facility).total
+  const row = db.prepare(`SELECT r.id,r.service,clarification.responded,COUNT(*) OVER () AS total
+    FROM referrals r ${latestClarificationJoin}
+    WHERE r.facility=? AND r.status='submitted'
+    ORDER BY clarification.responded,r.id LIMIT 1`).get(user.facility)
+  return {
+    pendingClarifications: row?.total ?? 0,
+    oldestPendingClarification: row ? { id: row.id, service: row.service, responded: row.responded } : null
+  }
 }
 
 export function oldestPendingReferrals(db, user) {
@@ -489,7 +495,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
     }
   }
   return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}),
-    ...(dueSoonOnly ? { dueSoonHours } : {}) }
+    ...(dueSoonOnly ? { dueSoonHours } : {}), ...(clarificationOnly ? { asOf: new Date(now).toISOString() } : {}) }
 }
 
 export function getReferral(db, user, id) {

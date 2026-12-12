@@ -1557,13 +1557,17 @@ async function guidedReferral(lang, width, height) {
   await go('overview', clarificationQueue)
   assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`),
     await page('new Intl.NumberFormat(document.documentElement.lang).format(1)'))
-  await click(clarificationQueue)
-  const record = `${width < 600 ? '.referral-list' : 'table'} a[href*="referral=${ref}"]`
-  await visible(record)
-  const queueTime = await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-received]').dateTime`)
-  await click(record)
-  const latest = '[data-referral-panel] [data-latest-clarification]'
+  const oldestClarification = '[data-oldest-clarification]'
+  await visible(oldestClarification)
+  const oldestTime = await page(`${query(oldestClarification + ' time')}.dateTime`)
+  await checkpoint(`staff-oldest-clarification-${lang}`, lang === 'en', oldestClarification)
+  await click(oldestClarification)
+  const latest = `[data-referral-panel="${ref}"] [data-latest-clarification]`
   await visible(latest)
+  const record = `${width < 600 ? '.referral-list' : 'table'} a[href*="referral=${ref}"]`
+  const queueTime = await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-received]').dateTime`)
+  assert.ok(await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-wait]').textContent.trim()`))
+  assert.equal(queueTime, oldestTime)
   assert.deepEqual(await page(`Array.from(${query(latest)}.querySelectorAll('.entered'), item => item.textContent)`), [question, reply])
   assert.equal(await page(`${query(latest + ' time')}.dateTime`), queueTime)
   await checkpoint(`staff-clarification-review-${lang}`, lang === 'en', latest)
@@ -1571,6 +1575,8 @@ async function guidedReferral(lang, width, height) {
   await submit('[data-transition=approve]')
   await visible('.queue-results .empty')
   assert.equal(await page('location.hash'), '#queue?attention=clarification&sort=oldest')
+  await go('overview', clarificationQueue)
+  assert.equal(await page(`Boolean(${query(oldestClarification)})`), false)
   await go('demo-guide', step('book'))
   await switchRole('patient', 'book')
   await click(step('book') + ' summary')

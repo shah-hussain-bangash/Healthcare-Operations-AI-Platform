@@ -85,7 +85,7 @@ function waitlistURL({ referral, availability, service, sort, ref, page = 1 }) {
 }
 
 export function scheduling({ t, escape, date, appointmentZone, appointmentReplyStatus, appointmentUnread, appointmentCalendarLink,
-  number, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
+  number, waitDuration, button, option, request, modal, commit, notify, render, patient, role, services, frame }) {
   let pages = { appointments: 1, slots: 1 }
   const staff = () => ['coordinator', 'reviewer'].includes(role())
   const reference = value => `<bdi class="ref" title="${escape(value)}">#${escape(value.slice(0, 8).toUpperCase())}</bdi>`
@@ -93,13 +93,6 @@ export function scheduling({ t, escape, date, appointmentZone, appointmentReplyS
   const upcoming = row => row.status === 'scheduled' && Date.parse(row.starts) > Date.now()
   const attributes = values => Object.entries(values).map(([key, value]) => `data-${key}="${escape(value)}"`).join(' ')
   const action = (label, data) => button(label, 'secondary', attributes(data))
-
-  function waitDuration(hours) {
-    if (hours < 1) return t('waitlistUnderHour')
-    const unit = hours < 24 ? 'hour' : 'day'
-    const amount = unit === 'hour' ? hours : Math.floor(hours / 24)
-    return new Intl.NumberFormat(document.documentElement.lang, { style: 'unit', unit, unitDisplay: 'long' }).format(amount)
-  }
 
   function section(title, rows, headings, kind, hasNext, extra = '', index = pages[kind], empty = 'scheduleEmpty') {
     return `<section class="card schedule-card">
