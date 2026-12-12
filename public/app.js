@@ -426,16 +426,21 @@ function table(rows, filters = null, selected = null, asOf) {
   const owner = row => operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
     ${row.escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</div>` : ''
   const details = row => session.user.role === 'auditor' ? '' : filters
-    ? `<a class="button secondary" href="#${escape(queueHash({ ...filters, referral: row.id }))}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"
+    ? `<a class="button secondary" href="#${escape(queueHash({ ...filters, referral: row.id }))}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}" data-queue-referral="${escape(row.id)}"
       ${row.id === selected ? ' aria-current="true"' : ''}>${t('view')}</a>`
     : button('view', 'secondary', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
-  const action = row => replyQueue
-    ? `<div class="schedule-actions">${button('replyToPatient', 'primary', `data-referral-messages="${escape(row.id)}"
-      aria-label="${t('replyToPatient')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)}
-      ${row.owner === null ? button('claimReferral', 'secondary', `data-claim-referral="${escape(row.id)}"
-        data-ownership-version="${escape(row.ownershipVersion)}"
-        aria-label="${t('claimReferral')} #${escape(row.id.slice(0, 8).toUpperCase())}"`) : ''}${details(row)}</div>`
-    : details(row)
+  const claim = row => button('claimReferral', 'secondary', `data-claim-referral="${escape(row.id)}"
+    data-ownership-version="${escape(row.ownershipVersion)}"
+    ${clarificationQueue ? `data-claim-queue="${escape(filters.attention)}" data-referral-version="${escape(row.version)}"` : ''}
+    aria-label="${t('claimReferral')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
+  const action = row => {
+    const canClaim = row.owner === null && (replyQueue || (clarificationQueue && !selected))
+    if (!replyQueue && !canClaim) return details(row)
+    return `<div class="schedule-actions">
+      ${replyQueue ? button('replyToPatient', 'primary', `data-referral-messages="${escape(row.id)}"
+        aria-label="${t('replyToPatient')} #${escape(row.id.slice(0, 8).toUpperCase())}"`) : ''}
+      ${canClaim ? claim(row) : ''}${details(row)}</div>`
+  }
   const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
   const dateLabel = replyQueue ? 'replyDeadline' : clarificationQueue ? 'clarificationReceived' : showReceived ? 'receivedUtc' : 'updated'
   const timestamp = row => {
@@ -2223,16 +2228,20 @@ function openHandover(id) {
 }
 
 async function claimReferral(control) {
-  const { claimReferral: id, ownershipVersion } = control.dataset
+  const { claimReferral: id, ownershipVersion, claimQueue, referralVersion } = control.dataset
   const frame = renderId
   const hash = location.hash
   let issue
   control.disabled = true
   try {
-    await request('/api/referrals/' + id + '/ownership', { action: 'claim', version: Number(ownershipVersion) })
+    await request('/api/referrals/' + id + '/ownership', {
+      action: 'claim', version: Number(ownershipVersion),
+      ...(claimQueue ? { queue: claimQueue, referralVersion: Number(referralVersion) } : {})
+    })
   } catch (error) {
     if (frame !== renderId || hash !== location.hash) return
-    if (!['ownership_conflict', 'referral_already_claimed', 'claim_reply_resolved'].includes(error.message)) throw error
+    if (!['ownership_conflict', 'referral_already_claimed', 'claim_reply_resolved', 'claim_clarification_resolved',
+      'claim_referral_changed'].includes(error.message)) throw error
     issue = error.message === 'ownership_conflict' ? 'claim_queue_changed' : error.message
   } finally {
     if (control.isConnected) control.disabled = false
@@ -2240,9 +2249,10 @@ async function claimReferral(control) {
   if (frame !== renderId || hash !== location.hash) return
   await render()
   if (renderId !== frame + 1 || hash !== location.hash) return
-  const replyButton = Array.from(document.querySelectorAll(`[data-referral-messages="${CSS.escape(id)}"]`))
-    .find(button => button.getClientRects().length)
-  const focusTarget = replyButton ?? document.querySelector('#main')
+  const focusAttribute = claimQueue ? 'data-queue-referral' : 'data-referral-messages'
+  const nextAction = Array.from(document.querySelectorAll(`[${focusAttribute}="${CSS.escape(id)}"]`))
+    .find(item => item.getClientRects().length)
+  const focusTarget = nextAction ?? document.querySelector('#main')
   focusTarget?.focus()
   if (issue) notify(t(issue), true)
   else notify(t('referralClaimed'))

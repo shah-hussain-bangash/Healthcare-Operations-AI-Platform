@@ -1613,6 +1613,15 @@ async function guidedReferral(lang, width, height) {
   await visible('[data-refresh-clarifications]')
   assert.equal(await page('location.hash'), '#queue?service=cardiology&attention=clarification&sort=oldest')
   assert.deepEqual(await page(`Array.from(new Set(Array.from(document.querySelectorAll('[data-queue-page] .ref'), el => el.title)))`), [ref])
+  const claim = `${width < 600 ? '.referral-list' : 'table'} [data-claim-referral="${ref}"]`
+  await visible(claim)
+  await checkpoint(`staff-clarification-claim-${lang}`, lang === 'en', claim)
+  await click(claim)
+  const claimed = `${width < 600 ? '.referral-list' : 'table'} [data-queue-referral="${ref}"]`
+  await wait(`!${query(claim)} && document.activeElement === ${query(claimed)}`)
+  assert.equal(await page('location.hash'), '#queue?service=cardiology&attention=clarification&sort=oldest')
+  const reviewerName = await page("fetch('/api/session').then(response => response.json()).then(session => session.user.name)")
+  assert.equal(await page(`${query(claimed)}.closest('li, tr').querySelector('.queue-owner bdi').textContent`), reviewerName)
   await go('overview', '[data-oldest-clarification]')
   const oldestClarification = '[data-oldest-clarification]'
   await visible(oldestClarification)

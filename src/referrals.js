@@ -499,8 +499,9 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
     ${clarificationOnly ? ',clarification.responded AS clarificationReceived' : ''}
+    ${clarificationOnly || awaitingReply ? ',COALESCE(o.version,0) AS ownershipVersion' : ''}
     ${awaitingReply ? `,${lastPatientMessage} AS lastPatientMessage,${updated} AS waitingSince,
-      COALESCE(o.version,0) AS ownershipVersion,${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion
+      ${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion
       ${appointmentOnly ? ',booking_pending.pendingBookings' : ''}${dueSoonOnly ? ',booking_pending.dueSoonBookings' : ''}` : ''}
     FROM referrals r ${staff ? ownershipJoin : ''}
     ${replyJoins} WHERE ${filter}
@@ -556,16 +557,19 @@ export function getReferral(db, user, id) {
 
 export function changeReferralOwnership(db, user, id, input) {
   allow(user, ...careStaff)
-  const { version } = input
+  const { version, queue, referralVersion } = input
   const claiming = input.action === 'claim'
+  const clarification = claiming && ['clarification', 'clarification-24h'].includes(queue)
   const assignee = claiming ? user.id : input.assignee
   if (!Number.isSafeInteger(version) || version < 0 ||
+      (claiming && queue !== undefined && !clarification) ||
+      (clarification && (!Number.isSafeInteger(referralVersion) || referralVersion < 1)) ||
       (!claiming && (!(assignee === null || (typeof assignee === 'string' && assignee.length > 0 && assignee.length <= 128)) ||
         typeof input.escalated !== 'boolean'))) {
     throw new HttpError(400, 'invalid_input')
   }
   return transaction(db, () => {
-    findReferral(db, user, id)
+    const referral = findReferral(db, user, id)
     const current = db.prepare(`SELECT o.assignee,owner.id AS activeAssignee,
         COALESCE(o.escalated,0) AS escalated,COALESCE(o.version,0) AS version
       FROM referrals r ${ownershipJoin} WHERE r.id=?`).get(id)
@@ -574,7 +578,16 @@ export function changeReferralOwnership(db, user, id, input) {
       throw new HttpError(409, 'referral_already_claimed')
     }
     if (current.version !== version) throw new HttpError(409, 'ownership_conflict')
-    if (claiming && !db.prepare(`SELECT 1 FROM referrals r ${latestMessageJoin}
+    if (clarification) {
+      const latest = db.prepare(`SELECT clarification.responded FROM referrals r ${latestClarificationJoin}
+        WHERE r.id=?`).get(id)
+      if (referral.status !== 'submitted' || !latest || (queue === 'clarification-24h' &&
+          latest.responded > responseCutoff(clarificationWaitHours))) {
+        throw new HttpError(409, 'claim_clarification_resolved')
+      }
+      if (referral.version !== referralVersion) throw new HttpError(409, 'claim_referral_changed')
+    }
+    if (claiming && !clarification && !db.prepare(`SELECT 1 FROM referrals r ${latestMessageJoin}
       WHERE r.id=? AND (latest.author=r.patient OR ${pendingAppointmentQuestion})`).get(id)) {
       throw new HttpError(409, 'claim_reply_resolved')
     }

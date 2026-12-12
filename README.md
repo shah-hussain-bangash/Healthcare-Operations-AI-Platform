@@ -63,6 +63,8 @@ If a referral changes during review, the panel pauses submissions. **Reload refe
 
 **Patient replies waiting 24+ hours** opens referrals still awaiting review at least 24 elapsed hours after the latest patient reply, with the longest wait first. [24-hour dashboard shortcut](docs/evidence/after/en-staff-clarification-24h.jpg)
 
+Staff can use **Claim** on an unassigned reply in either queue. The refreshed row shows who owns it, and the referral stays available for review. [Claim action screenshot](docs/evidence/after/en-staff-clarification-claim.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |

@@ -312,6 +312,7 @@ test('clarification preserves the original reason and service correction history
   assert.deepEqual((await call('/api/operations', outside)).json.clarificationsByService, [])
   t.mock.timers.setTime(Date.parse('2026-12-09T12:02:59.999Z'))
   reviewer.cookie = await login('reviewer')
+  coordinator.cookie = await login('coordinator')
   patient.cookie = await login('patient')
   outside.cookie = await login('reviewer', 'harbor')
   const agedQueue = '/api/referrals?attention=clarification-24h&sort=oldest'
@@ -327,12 +328,26 @@ test('clarification preserves the original reason and service correction history
   assert.deepEqual(agedSnapshot.clarificationsByService.map(row => [row.service, row.pending24h]), [['neurology', 1], ['cardiology', 0]])
   assert.deepEqual((await call(agedQueue + '&service=neurology', reviewer)).json.rows.map(row => row.id), [id])
   assert.equal(agedSnapshot.clarificationAsOf, '2026-12-09T12:03:00.000Z')
+  const candidate = (await call(agedQueue, reviewer)).json.rows[0]
+  const claim = { action: 'claim', queue: 'clarification-24h', version: candidate.ownershipVersion, referralVersion: candidate.version }
+  const own = path + '/ownership'
+  await call(own, { ...patient, data: claim, expected: 403 })
+  await call(own, { ...outside, data: claim, expected: 404 })
+  assert.equal((await call(own, { ...reviewer, data: { ...claim, referralVersion: 4 }, expected: 409 })).json.error, 'claim_referral_changed')
+  assert.equal((await call('/api/referrals/' + second + '/ownership',
+    { ...reviewer, data: { ...claim, referralVersion: 3 }, expected: 409 })).json.error, 'claim_clarification_resolved')
+  assert.deepEqual((await call(own, { ...reviewer, data: claim })).json, { version: 1 })
+  assert.equal((await call(own, { ...coordinator, data: claim, expected: 409 })).json.error, 'referral_already_claimed')
+  assert.deepEqual((await call(agedQueue + '&ownership=mine', reviewer)).json.rows.map(row => row.id), [id])
+  assert.deepEqual((await call(agedQueue + '&ownership=unassigned', coordinator)).json.rows, [])
   await send(reviewer, { action: 'approve', version: 6 })
   assert.equal((await call('/api/operations', reviewer)).json.pendingClarifications24h, 0)
   await send(reviewer, { ...correction, version: 7 }, 409)
   assert.deepEqual((await call(queue, reviewer)).json.rows, [])
   assert.equal((await call('/api/operations', reviewer)).json.oldestPendingClarification.id, second)
   await call(secondTransition, { ...reviewer, data: { action: 'approve', version: 3 } })
+  assert.equal((await call('/api/referrals/' + second + '/ownership',
+    { ...reviewer, data: { ...claim, queue: 'clarification', referralVersion: 3 }, expected: 409 })).json.error, 'claim_clarification_resolved')
   const emptySnapshot = (await call('/api/operations', reviewer)).json
   assert.equal(emptySnapshot.pendingClarifications, 0)
   assert.equal(emptySnapshot.oldestPendingClarification, null)
