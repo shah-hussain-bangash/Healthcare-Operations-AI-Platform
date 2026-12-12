@@ -273,8 +273,23 @@ test('clarification preserves the original reason and service correction history
   const patientDetail = (await call(path, patient)).json
   assert.deepEqual(patientDetail.clarifications, detail.clarifications)
   assert.equal(patientDetail.serviceCorrections, undefined)
-  await send(reviewer, { action: 'approve', version: 4 })
-  await send(reviewer, { ...correction, version: 5 }, 409)
+  const queue = '/api/referrals?attention=clarification&q=' + id
+  assert.deepEqual((await call(queue, reviewer)).json.rows.map(row => [row.id, row.clarificationReceived]),
+    [[id, detail.clarifications[0].responded]])
+  assert.equal((await call('/api/operations', coordinator)).json.pendingClarifications, 1)
+  assert.deepEqual((await call(queue, outside)).json.rows, [])
+  await call(queue, { ...patient, expected: 403 })
+  await send(coordinator, { action: 'request_information', version: 4, request: 'Confirm preferred day.' })
+  assert.deepEqual((await call(queue, coordinator)).json.rows, [])
+  assert.equal((await call('/api/operations', coordinator)).json.pendingClarifications, 0)
+  await send(patient, { action: 'resubmit', version: 5, response: 'Any weekday.' })
+  const updated = (await call(path, reviewer)).json
+  assert.deepEqual(updated.clarifications.map(row => row.response), ['Any weekday.', reply])
+  assert.deepEqual((await call(queue, coordinator)).json.rows.map(row => row.clarificationReceived), [updated.clarifications[0].responded])
+  await send(reviewer, { action: 'approve', version: 6 })
+  await send(reviewer, { ...correction, version: 7 }, 409)
+  assert.deepEqual((await call(queue, reviewer)).json.rows, [])
+  assert.equal((await call('/api/operations', reviewer)).json.pendingClarifications, 0)
   const audit = (await call('/api/audit?ref=' + id, reviewer)).json.rows
   assert.equal(audit.filter(row => row.action === 'referral_service_corrected').length, 1)
   assert.ok(!JSON.stringify(audit).includes(correction.rationale))

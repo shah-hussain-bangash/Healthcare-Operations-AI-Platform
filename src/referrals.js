@@ -37,6 +37,8 @@ export const latestMessageJoin = `JOIN referral_messages latest ON latest.rowid=
   SELECT m.rowid FROM referral_messages m WHERE m.referral=r.id
   ORDER BY m.created DESC,m.rowid DESC LIMIT 1
 )`
+const latestClarificationJoin = `JOIN referral_clarifications clarification ON clarification.referral=r.id
+  AND clarification.request_version=(SELECT MAX(c.request_version) FROM referral_clarifications c WHERE c.referral=r.id)`
 const afterLastReply = '(last_reply.rowid IS NULL OR (m.created,m.rowid)>(last_reply.created,last_reply.rowid))'
 // A follow-up deadline starts with the first patient message after the last team response.
 const unansweredMessageJoin = `LEFT JOIN referral_messages last_reply ON last_reply.rowid=(
@@ -112,6 +114,12 @@ export function overview(db, user) {
   const days = db.prepare(`SELECT substr(created,1,10) AS day, COUNT(*) AS count FROM referrals
     WHERE ${where} AND created >= date('now','-6 days') GROUP BY day ORDER BY day`).all(...parameters)
   return { counts, byService, days }
+}
+
+export function pendingClarificationCount(db, user) {
+  allow(user, ...careStaff)
+  return db.prepare(`SELECT COUNT(*) AS total FROM referrals r ${latestClarificationJoin}
+    WHERE r.facility=? AND r.status='submitted'`).get(user.facility).total
 }
 
 export function oldestPendingReferrals(db, user) {
@@ -419,6 +427,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const search = (query.get('q') || '').trim().toLowerCase()
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
+  const clarificationOnly = attention === 'clarification'
   const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
   const dueSoonOnly = attention === 'appointment-due-soon'
   const appointmentOnly = attention === 'appointment' || attention === 'appointment-overdue' || dueSoonOnly
@@ -427,12 +436,12 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
   if ((status && !statuses.includes(status)) || (service && !services.includes(service)) ||
-      (attention && !awaitingReply) || !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
+      (attention && !awaitingReply && !clarificationOnly) || !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
       (search && !/^[a-f0-9-]{1,36}$/.test(search)) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
 
-  if (ownership || awaitingReply) allow(user, ...careStaff)
+  if (ownership || awaitingReply || clarificationOnly) allow(user, ...careStaff)
   const [where, parameters] = scope(user, 'r.')
   const constraints = [where]
   addReceivedRange(constraints, parameters, receivedRange(query))
@@ -445,7 +454,9 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const cutoff = awaitingReply ? responseCutoff(responseHours, now) : null
   const dueSoonCutoff = appointmentOnly ? responseCutoff(responseHours - dueSoonHours, now) : null
   if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
-  const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created' : 'r.updated'
+  if (clarificationOnly) constraints.push("r.status='submitted'")
+  const updated = appointmentOnly ? 'booking_pending.firstMessage' : awaitingReply ? 'first_pending.created'
+    : clarificationOnly ? 'clarification.responded' : 'r.updated'
   if (overdueOnly) {
     constraints.push(updated + '<=?')
     parameters.push(cutoff)
@@ -458,11 +469,13 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const lastPatientMessage = appointmentOnly ? 'booking_pending.lastMessage' : 'latest.created'
   const replyJoins = appointmentOnly
     ? `JOIN (${pendingBookingsByReferral}) booking_pending ON booking_pending.id=r.id`
-    : awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin : ''
+    : awaitingReply ? latestMessageJoin + ' ' + unansweredMessageJoin
+      : clarificationOnly ? latestClarificationJoin : ''
   if (appointmentOnly) parameters.unshift(cutoff, cutoff, dueSoonCutoff, user.facility)
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
+    ${clarificationOnly ? ',clarification.responded AS clarificationReceived' : ''}
     ${awaitingReply ? `,${lastPatientMessage} AS lastPatientMessage,${updated} AS waitingSince,
       COALESCE(o.version,0) AS ownershipVersion,${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion
       ${appointmentOnly ? ',booking_pending.pendingBookings' : ''}${dueSoonOnly ? ',booking_pending.dueSoonBookings' : ''}` : ''}

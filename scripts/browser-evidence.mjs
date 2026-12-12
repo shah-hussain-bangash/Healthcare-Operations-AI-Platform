@@ -1553,10 +1553,25 @@ async function guidedReferral(lang, width, height) {
   await wait(`!document.querySelector('#dialog').open && ${query(`[data-open-referral-reply][data-open="${ref}"]`)} === null`)
   await go('demo-guide', step('approve'))
   await switchRole('reviewer', 'approve')
-  await openDialog(step('approve') + ' [data-open]', '[data-transition=approve]')
+  const clarificationQueue = 'a:has([data-clarification-count=pending])'
+  await go('overview', clarificationQueue)
+  assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`),
+    await page('new Intl.NumberFormat(document.documentElement.lang).format(1)'))
+  await click(clarificationQueue)
+  const record = `${width < 600 ? '.referral-list' : 'table'} a[href*="referral=${ref}"]`
+  await visible(record)
+  const queueTime = await page(`${query(record)}.closest('tr, li').querySelector('[data-clarification-received]').dateTime`)
+  await click(record)
+  const latest = '[data-referral-panel] [data-latest-clarification]'
+  await visible(latest)
+  assert.deepEqual(await page(`Array.from(${query(latest)}.querySelectorAll('.entered'), item => item.textContent)`), [question, reply])
+  assert.equal(await page(`${query(latest + ' time')}.dateTime`), queueTime)
+  await checkpoint(`staff-clarification-review-${lang}`, lang === 'en', latest)
   await click('[data-transition=approve] input')
   await submit('[data-transition=approve]')
-  await visible(step('book'))
+  await visible('.queue-results .empty')
+  assert.equal(await page('location.hash'), '#queue?attention=clarification&sort=oldest')
+  await go('demo-guide', step('book'))
   await switchRole('patient', 'book')
   await click(step('book') + ' summary')
   await visible(step('book') + ' details[open] p')

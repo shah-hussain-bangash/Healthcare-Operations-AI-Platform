@@ -391,10 +391,11 @@ function isReplyQueue(attention) {
 
 function table(rows, filters = null, selected = null) {
   const replyQueue = isReplyQueue(filters?.attention)
+  const clarificationQueue = filters?.attention === 'clarification'
   const overdue = filters?.attention === 'overdue'
   const myOverdue = overdue && filters.ownership === 'mine'
   const appointmentOnly = isAppointmentReplyQueue(filters?.attention)
-  const emptyLabel = filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
+  const emptyLabel = clarificationQueue ? 'clarificationQueueEmpty' : filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
     : filters?.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsEmpty'
     : appointmentOnly ? 'appointmentQuestionsEmpty' : myOverdue ? 'myOverdueRepliesEmpty'
     : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty' : 'empty'
@@ -414,7 +415,7 @@ function table(rows, filters = null, selected = null) {
         aria-label="${t('claimReferral')} #${escape(row.id.slice(0, 8).toUpperCase())}"`) : ''}${details(row)}</div>`
     : details(row)
   const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
-  const dateLabel = replyQueue ? 'replyDeadline' : showReceived ? 'receivedUtc' : 'updated'
+  const dateLabel = replyQueue ? 'replyDeadline' : clarificationQueue ? 'clarificationReceived' : showReceived ? 'receivedUtc' : 'updated'
   const timestamp = row => {
     if (replyQueue) return `<div class="reply-deadline">
       <time datetime="${escape(row.replyDueAt)}">${date(row.replyDueAt)}</time>
@@ -430,6 +431,7 @@ function table(rows, filters = null, selected = null) {
         ? `<small class="muted">${t('lastPatientMessage')} · <time datetime="${escape(row.lastPatientMessage)}">${date(row.lastPatientMessage)}</time></small>`
         : ''}
     </div>`
+    if (clarificationQueue) return `<time data-clarification-received datetime="${escape(row.clarificationReceived)}">${date(row.clarificationReceived)}</time>`
     const value = showReceived ? row.created : row.updated
     const display = showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
     return `<time class="muted" datetime="${escape(value)}">${display}</time>`
@@ -444,7 +446,7 @@ function table(rows, filters = null, selected = null) {
     <ul class="referral-list">${rows.map(row => `<li>
       <div class="referral-list-heading"><strong>${t(row.service)}</strong>${reference(row)}</div>
       <div>${badge(row.status)}${owner(row)}</div>
-      <div class="referral-list-footer"><div>${showReceived || replyQueue ? `<small class="muted">${t(dateLabel)}</small>` : ''}${timestamp(row)}</div>${action(row)}</div>
+      <div class="referral-list-footer"><div>${showReceived || replyQueue || clarificationQueue ? `<small class="muted">${t(dateLabel)}</small>` : ''}${timestamp(row)}</div>${action(row)}</div>
     </li>`).join('')}</ul></div>`
 }
 
@@ -458,6 +460,9 @@ function pager(page, hasNext) {
 
 function filtersBar(filters) {
   const tabs = [['', 'allStatuses'], ...statuses.map(status => [status, status])]
+  const clarificationQueue = filters.attention === 'clarification'
+  const newest = isReplyQueue(filters.attention) ? 'latestReplyDeadlines' : clarificationQueue ? 'latestClarifications' : 'newestUpdates'
+  const oldest = isReplyQueue(filters.attention) ? 'earliestReplyDeadlines' : clarificationQueue ? 'oldestClarifications' : 'oldestUpdates'
   const filtered = filters.q || filters.service || filters.ownership || filters.attention || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
   return `<nav class="queue-tabs" aria-label="${t('status')}">${tabs.map(([status, label]) =>
     `<a href="#${escape(queueHash({ ...filters, status, page: 1 }))}"${filters.status === status ? ' aria-current="page"' : ''}>${referralStatus(label)}</a>`).join('')}</nav>
@@ -473,13 +478,14 @@ function filtersBar(filters) {
     </select></label>` : ''}
     ${operationsStaff() ? `<label>${t('queueAttention')}<select name="attention">
       ${option('', t('allAttention'), filters.attention)}
+      ${option('clarification', t('clarificationQueue'), filters.attention)}
       ${option('reply', t('patientReplyQueue'), filters.attention)}
       ${option('appointment', t('appointmentQuestions'), filters.attention)}
       ${option('appointment-due-soon', t('appointmentQuestionsDueSoon'), filters.attention)}
       ${option('appointment-overdue', t('overdueAppointmentQuestions'), filters.attention)}
       ${option('overdue', t('overdueReplyQueue'), filters.attention)}</select></label>${receivedDateInputs(filters)}` : ''}
-    <label>${t('queueSort')}<select name="sort">${option('newest', t(isReplyQueue(filters.attention) ? 'latestReplyDeadlines' : 'newestUpdates'), filters.sort)}
-      ${option('oldest', t(isReplyQueue(filters.attention) ? 'earliestReplyDeadlines' : 'oldestUpdates'), filters.sort)}
+    <label>${t('queueSort')}<select name="sort">${option('newest', t(newest), filters.sort)}
+      ${option('oldest', t(oldest), filters.sort)}
       ${operationsStaff() ? option('receivedOldest', t('oldestReceived'), filters.sort) : ''}</select></label>
     <div class="queue-filter-actions"><button class="button primary" type="submit">${t('applyFilters')}</button>
       ${filters.q || filters.status || filters.service || filters.ownership || filters.attention || filters.receivedFrom || filters.receivedThrough || filters.sort !== 'newest'
@@ -944,7 +950,7 @@ function operationsCenter(operations, appointmentScope) {
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
   </section>`
-  const { pending, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions,
+  const { pending, pendingClarifications, exchange, ownership, scheduling, unassignedCorrective, waitingForReply, appointmentQuestions,
     appointmentQuestionsDueSoon, overdueAppointmentQuestions, overdueReplies, myOverdueReplies } = operations
   const queueLink = (target, title, value, snapshotCount, group = 'appointment') => `<li><a href="#${target}"><span>${title}</span>
     <strong class="task-count"${snapshotCount ? ` data-${group}-count="${snapshotCount}"` : ''}>${number(value)}</strong>${icon('arrow')}</a></li>`
@@ -964,6 +970,7 @@ function operationsCenter(operations, appointmentScope) {
         <h3>${icon('queue')}${t('workQueues')}</h3>
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
+          ${queueLink(queueHash({ attention: 'clarification', sort: 'oldest' }), t('clarificationQueue'), pendingClarifications, 'pending', 'clarification')}
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
           ${queueLink(queueHash({ attention: 'appointment', sort: 'oldest' }), t('appointmentQuestions'), appointmentQuestions, 'appointmentQuestions')}
           ${queueLink(queueHash({ attention: 'appointment-due-soon', sort: 'oldest' }), t('appointmentQuestionsDueSoon'), appointmentQuestionsDueSoon, 'appointmentQuestionsDueSoon')}
@@ -1257,7 +1264,8 @@ async function queueView() {
   const replyIntro = dueSoonHours ? dueSoonAppointmentIntro(dueSoonHours) : t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
       : filters.attention === 'appointment' ? 'appointmentQuestionsIntro' : 'patientReplyQueueIntro')
-  const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro : t('queueIntro')
+  const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
+    : t(filters.attention === 'clarification' ? 'clarificationQueueIntro' : 'queueIntro')
   const close = escape(queueHash(filters))
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
@@ -1575,8 +1583,14 @@ function ownershipForm(row) {
   </details>`
 }
 
+function clarificationContent(item) {
+  return `<strong>${t('requestLabel')}</strong><p class="entered" dir="auto">${escape(item.request)}</p>
+    <strong>${t('clarificationReply')}</strong><p class="entered" dir="auto">${escape(item.response)}</p>
+    <time class="muted" datetime="${escape(item.responded)}">${date(item.responded)}</time>`
+}
+
 function patientReferralReply(row) {
-  return `<section class="patient-referral-reply" aria-labelledby="referral-request-title">
+  return `<section class="referral-clarification" aria-labelledby="referral-request-title">
     <h3 id="referral-request-title">${t('requestLabel')}</h3>
     <p id="referral-request-text" class="entered" dir="auto">${escape(row.request)}</p>
     <form class="stack transition" data-transition="resubmit">
@@ -1661,6 +1675,8 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
   }
   if (frame !== renderId || (dialog && (!dialog.open || dialog.dataset.revision !== revision))) return
   const review = !patient() && row.status === 'submitted'
+  const latestClarification = review ? row.clarifications[0] : null
+  const clarificationHistory = latestClarification ? row.clarifications.slice(1) : row.clarifications
   const approve = review && session.user.role === 'reviewer'
   const exportable = session.user.role === 'reviewer' && row.status === 'approved'
   const resubmit = patient() && row.status === 'needs_info'
@@ -1673,6 +1689,10 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
     </div>
     ${resubmit ? patientReferralReply(row) : ''}
     ${patient() ? patientReferralProgress(row) : ''}
+    ${latestClarification ? `<section class="referral-clarification" aria-labelledby="latest-clarification-title" data-latest-clarification>
+      <h3 id="latest-clarification-title">${t('clarificationReceived')}</h3>
+      ${clarificationContent(latestClarification)}
+    </section>` : ''}
     ${row.ownership ? ownershipForm(row) : ''}
     <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
       <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
@@ -1700,13 +1720,9 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
     ${approve ? `<form class="stack transition approval" data-transition="approve">
       <label class="check"><input type="checkbox" required> ${t('confirmApprove')}</label>
       <button class="button primary" type="submit">${t('approve')}</button></form>` : ''}
-    ${row.clarifications.length ? `<section class="referral-history" aria-label="${t('clarifications')}">
+    ${clarificationHistory.length ? `<section class="referral-history" aria-label="${t('clarifications')}">
       <h3>${t('clarifications')}</h3>
-      <ol class="timeline">${row.clarifications.map(item => `<li>
-        <strong>${t('requestLabel')}</strong><p class="entered" dir="auto">${escape(item.request)}</p>
-        <strong>${t('clarificationReply')}</strong><p class="entered" dir="auto">${escape(item.response)}</p>
-        <time class="muted" datetime="${escape(item.responded)}">${date(item.responded)}</time>
-      </li>`).join('')}</ol>
+      <ol class="timeline">${clarificationHistory.map(item => `<li>${clarificationContent(item)}</li>`).join('')}</ol>
     </section>` : ''}
     <div class="referral-tools">
       ${button('referralMessages', 'secondary', `data-referral-messages="${escape(id)}"`)}
