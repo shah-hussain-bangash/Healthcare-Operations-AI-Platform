@@ -59,8 +59,12 @@ function waitDuration(hours) {
   return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'long' }).format(amount)
 }
 
+function clarificationWaitHours(responded, asOf) {
+  return Math.max(0, Math.floor((Date.parse(asOf) - Date.parse(responded)) / 3600000))
+}
+
 function clarificationWait(responded, asOf) {
-  const hours = Math.floor((Date.parse(asOf) - Date.parse(responded)) / 3600000)
+  const hours = clarificationWaitHours(responded, asOf)
   return hours < 1 ? t('clarificationWaitingUnderHour')
     : t('clarificationWaitingFor').replace('{duration}', waitDuration(hours))
 }
@@ -975,8 +979,21 @@ function clarificationServiceSummary({ clarificationsByService, clarificationAsO
         aria-label="${t('openQueue')} · ${escape(t(row.service))}">${t('openQueue')}</a>`
     ]
   })
+  const csv = [
+    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc',
+    ...clarificationsByService.map(({ service, pending, oldestReplyAt }) =>
+      [service, pending, oldestReplyAt, clarificationWaitHours(oldestReplyAt, clarificationAsOf), clarificationAsOf].join(','))
+  ].join('\r\n') + '\r\n'
   return `<section class="card clarification-service-summary" aria-labelledby="clarification-service-title">
-    <div class="card-head"><h3 id="clarification-service-title">${t('clarificationRepliesByService')}</h3></div>
+    <div class="card-head">
+      <div>
+        <h3 id="clarification-service-title">${t('clarificationRepliesByService')}</h3>
+        <p class="muted">${t('clarificationQueueChecked')} · <time data-clarification-service-snapshot
+          datetime="${escape(clarificationAsOf)}">${date(clarificationAsOf)}</time> <bdi>(${escape(timeZone())})</bdi></p>
+      </div>
+      <a class="button secondary" data-clarification-service-csv download="careops-patient-replies-by-specialty.csv"
+        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('downloadClarificationSnapshot')}</a>
+    </div>
     ${activityRecords(['service', 'clarificationPendingCount', 'oldestPendingClarification', 'action'], records, 0)}
   </section>`
 }

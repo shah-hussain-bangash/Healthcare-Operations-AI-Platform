@@ -1581,7 +1581,19 @@ async function guidedReferral(lang, width, height) {
   await visible(serviceLink('cardiology'))
   await visible(serviceLink('neurology'))
   assert.equal(await page(`${query(serviceLink('cardiology'))}.closest('li, tr').querySelector('[data-service-reply-count]').textContent`), await formattedCount(1))
-  await checkpoint(`staff-clarification-services-${lang}`, lang === 'en', bySpecialty)
+  const snapshot = await page("document.querySelector('[data-clarification-service-snapshot]').dateTime")
+  const summaryRows = await Promise.all(['cardiology', 'neurology'].map(service => page(`(() => {
+    const row = ${query(serviceLink(service))}.closest('li, tr')
+    return row.querySelector('time').dateTime
+  })()`)))
+  const expectedSummary = [
+    'specialty,pending_replies,oldest_reply_utc,oldest_wait_hours,snapshot_utc',
+    `cardiology,1,${summaryRows[0]},0,${snapshot}`,
+    `neurology,1,${summaryRows[1]},0,${snapshot}`,
+    ''
+  ].join('\r\n')
+  await verifyDownload('[data-clarification-service-csv]', 'careops-patient-replies-by-specialty.csv', expectedSummary)
+  await checkpoint(`staff-clarification-export-${lang}`, lang === 'en', bySpecialty)
   await click(serviceLink('cardiology'))
   await visible('[data-refresh-clarifications]')
   assert.equal(await page('location.hash'), '#queue?service=cardiology&attention=clarification&sort=oldest')
