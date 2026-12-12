@@ -49,6 +49,8 @@ A shared link carries the specialty, ownership, reply status, and sort settings.
 
 Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can open the appointment or waitlist entry for that referral and check consent and delivery separately. When the care team asks for information, **Overview → Respond to request** opens the exact referral and places focus in the reply field beside the care team’s question. [Patient reply screenshot](docs/evidence/after/en-patient-referral-reply.jpg)
 
+After sending, patients see a confirmation with the referral reference and can reopen that referral. While the referral is back in review, its progress shows when the reply was sent. [Reply confirmation screenshot](docs/evidence/after/en-patient-referral-reply-confirmed.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |

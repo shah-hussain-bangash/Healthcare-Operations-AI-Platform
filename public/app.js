@@ -1593,6 +1593,8 @@ function patientReferralProgress(row) {
   const reviewNotes = {
     submitted: 'waitingForReview', needs_info: 'patientNeedsInfoExplanation', approved: 'patientReferralReviewComplete'
   }
+  const latestReply = row.clarifications[0]
+  const replyInReview = row.status === 'submitted' && latestReply
   const appointment = row.appointment ?? row.pastAppointment
   let appointmentStage = 'pending'
   let scheduling = `<p>${t('patientReferralBookingPending')}</p>`
@@ -1615,7 +1617,9 @@ function patientReferralProgress(row) {
     <div class="patient-progress-grid">
       <section class="patient-progress-item" data-referral-review-stage="${escape(row.status)}">
         <h4>${t('patientReferralReview')}</h4>
-        <p>${t(reviewNotes[row.status])}</p>
+        <p>${t(replyInReview ? 'patientReplyInReview' : reviewNotes[row.status])}</p>
+        ${replyInReview ? `<p class="muted" data-referral-reply-sent-at>${t('referralReplySent')} ·
+          <time datetime="${escape(latestReply.responded)}">${date(latestReply.responded)}</time></p>` : ''}
       </section>
       <section class="patient-progress-item" data-referral-appointment-stage="${appointmentStage}">
         <h4>${t('appointmentDetails')}</h4>${scheduling}
@@ -1746,11 +1750,26 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
       event.preventDefault()
       const data = Object.fromEntries(new FormData(form))
       commit(form, async () => {
-        await request('/api/referrals/' + id + '/transition', { ...data, action: form.dataset.transition, version: row.version })
+        const action = form.dataset.transition
+        await request('/api/referrals/' + id + '/transition', { ...data, action, version: row.version })
+        if (action === 'resubmit' && frame === renderId && dialog?.open && dialog.contains(form)) {
+          modal('referralReplySent', `<div class="referral-summary" data-referral-reply-confirmation>
+            <bdi class="ref" title="${escape(id)}">#${escape(id.slice(0, 8).toUpperCase())}</bdi>
+            <h3>${t(row.service)}</h3>
+            <p>${t('resubmittedNext')}</p>
+            <div>${button('details', 'primary', `data-open="${escape(id)}"`)}</div>
+          </div>`)
+          dialog.addEventListener('close', async () => {
+            if (frame !== renderId) return
+            await render()
+            if (frame + 1 === renderId && location.hash !== '#demo-guide') document.querySelector('#main')?.focus()
+          }, { once: true })
+          return
+        }
         const feedback = { request_information: 'requestSentNext', approve: 'approvalNext',
           resubmit: 'resubmittedNext', correct_service: 'serviceCorrectionSaved' }
-        notify(t(feedback[form.dataset.transition]))
-        if (frame !== renderId) return
+        notify(t(feedback[action]))
+        if (frame !== renderId || (dialog?.open && !dialog.contains(form))) return
         if (panel) {
           history.replaceState(null, '', '#' + queueHash(currentQueueFilters()))
           await render()
