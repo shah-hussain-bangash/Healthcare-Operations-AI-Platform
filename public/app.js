@@ -976,7 +976,7 @@ function deliverySnapshot(exchange) {
   </section>`
 }
 
-function clarificationServiceSummary({ clarificationsByService, clarificationAsOf }) {
+function clarificationServiceSummary({ clarificationsByService, clarificationAsOf, clarificationOwnership }) {
   const records = clarificationsByService.map(row => {
     const href = queueHash({ service: row.service, attention: 'clarification', sort: 'oldest' })
     const agedHref = queueHash({ service: row.service, attention: 'clarification-24h', sort: 'oldest' })
@@ -1010,6 +1010,13 @@ function clarificationServiceSummary({ clarificationsByService, clarificationAsO
           href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('downloadClarificationSnapshot')}</a>` : ''}
       </div>
     </div>
+    <nav class="schedule-actions clarification-ownership" aria-label="${t('referralOwnership')}">
+      ${['mine', 'unassigned'].map(ownership => {
+        const href = queueHash({ ownership, attention: 'clarification', sort: 'oldest' })
+        return `<a href="#${escape(href)}" class="button secondary" data-clarification-ownership="${ownership}">
+          <span>${t(ownershipQueues[ownership])}</span> <strong class="badge submitted">${number(clarificationOwnership[ownership])}</strong></a>`
+      }).join('')}
+    </nav>
     ${activityRecords(['service', 'clarificationPendingCount', 'clarificationWaiting24h', 'oldestPendingClarification', 'action'], records, 0, 'clarificationSummaryEmpty')}
   </section>`
 }

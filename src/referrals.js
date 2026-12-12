@@ -124,16 +124,22 @@ export function pendingClarificationSummary(db, user) {
     SELECT r.id,r.service,clarification.responded,
       COUNT(*) OVER (PARTITION BY r.service) AS pending,
       COUNT(CASE WHEN clarification.responded<=? THEN 1 END) OVER (PARTITION BY r.service) AS pending24h,
+      COUNT(CASE WHEN owner.id=? THEN 1 END) OVER (PARTITION BY r.service) AS mine,
+      COUNT(CASE WHEN owner.id IS NULL THEN 1 END) OVER (PARTITION BY r.service) AS unassigned,
       ROW_NUMBER() OVER (PARTITION BY r.service ORDER BY clarification.responded,r.id) AS position
-    FROM referrals r ${latestClarificationJoin}
+    FROM referrals r ${latestClarificationJoin} ${ownershipJoin}
     WHERE r.facility=? AND r.status='submitted'
   )
-  SELECT id,service,responded,pending,pending24h FROM ranked WHERE position=1 ORDER BY responded,id`)
-    .all(responseCutoff(clarificationWaitHours, now), user.facility)
+  SELECT id,service,responded,pending,pending24h,mine,unassigned FROM ranked WHERE position=1 ORDER BY responded,id`)
+    .all(responseCutoff(clarificationWaitHours, now), user.id, user.facility)
   const oldest = rows[0]
   return {
     pendingClarifications: rows.reduce((sum, row) => sum + row.pending, 0),
     pendingClarifications24h: rows.reduce((sum, row) => sum + row.pending24h, 0),
+    clarificationOwnership: {
+      mine: rows.reduce((sum, row) => sum + row.mine, 0),
+      unassigned: rows.reduce((sum, row) => sum + row.unassigned, 0)
+    },
     clarificationAsOf: new Date(now).toISOString(),
     oldestPendingClarification: oldest ? { id: oldest.id, service: oldest.service, responded: oldest.responded } : null,
     clarificationsByService: rows.map(({ service, pending, pending24h, responded }) => ({ service, pending, pending24h, oldestReplyAt: responded }))

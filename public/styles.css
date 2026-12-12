@@ -196,6 +196,8 @@ small { font-size: .875rem; }
 .case-review { border-block-start: 1px solid var(--line); padding-block-start: .8rem; }
 .operations-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
 .appointment-service-summary, .waitlist-service-summary, .clarification-service-summary { grid-column: 1 / -1; }
+.clarification-ownership { padding: 0 1.15rem .8rem; }
+.clarification-ownership .button { gap: .5rem; }
 .appointment-service-guide { margin: 0 1.15rem .75rem; }
 .appointment-service-guide p { margin: .25rem 0; }
 .appointment-service-summary tbody tr:first-child td,
