@@ -10,26 +10,57 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
         with:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Verify the bilingual guided referral
+        shell: bash
+        run: |
+          scratch=$(mktemp -d)
+          app_port=3170
+          browser_port=9339
+          origin="http://localhost:$app_port"
+          APP_MODE=demo APP_ORIGIN="$origin" HOST=127.0.0.1 PORT="$app_port" DB_PATH="$scratch/demo.sqlite" \
+            npm start >"$scratch/app.log" 2>&1 &
+          app_pid=$!
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage \
+            --remote-debugging-port="$browser_port" --user-data-dir="$scratch/chrome" about:blank \
+            >"$scratch/chrome.log" 2>&1 &
+          browser_pid=$!
+          trap 'kill "$app_pid" "$browser_pid" 2>/dev/null || true' EXIT
+          for endpoint in "$origin/healthz" "http://127.0.0.1:$browser_port/json/version"; do
+            curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 "$endpoint" >/dev/null \
+              || { cat "$scratch/app.log" "$scratch/chrome.log"; exit 1; }
+          done
+          CAREOPS_CDP_PORT="$browser_port" node scripts/browser-evidence.mjs "$origin" "$scratch/evidence" guided
       - run: sudo apt-get update && sudo apt-get install --yes poppler-utils
       - run: npm run catalog:generate && git diff --exit-code -- public/capabilities.json
       - run: docker build -t careops-ci .
-      - name: Check container starts as its runtime user
+      - name: Check packaged startup as UID 1000
         run: |
-          docker run --rm --entrypoint node careops-ci --input-type=module -e '
-            import { once } from "node:events";
-            import { buildServer } from "./src/server.js";
-            const app = await buildServer({ APP_MODE: "demo", DB_PATH: "/app/data/smoke.sqlite" });
-            app.listen(0, "127.0.0.1");
-            await once(app, "listening");
-            try {
-              const response = await fetch("http://127.0.0.1:" + app.address().port + "/healthz");
-              if (!response.ok) throw new Error("Container health check failed");
-            } finally {
-              app.close();
-            }'
+          container=$(docker run -d --network none --read-only \
+            --tmpfs /app/data:uid=1000,gid=1000,mode=0700 \
+            -e APP_MODE=demo -e HOST=127.0.0.1 -e PORT=3100 \
+            -e APP_ORIGIN=http://localhost:3100 -e DB_PATH=/app/data/smoke.sqlite careops-ci)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker exec "$container" /nodejs/bin/node --input-type=module -e '
+            import { existsSync } from "node:fs";
+            import { setTimeout } from "node:timers/promises";
+            if (process.getuid() !== 1000 || process.getgid() !== 1000) throw new Error("Unexpected runtime user");
+            const origin = "http://127.0.0.1:" + process.env.PORT;
+            for (let attempt = 0; attempt < 20; attempt++) {
+              const health = await fetch(origin + "/healthz").catch(() => null);
+              if (health?.ok) {
+                const signIn = await fetch(origin + "/signin");
+                if (!signIn.ok || !existsSync(process.env.DB_PATH)) throw new Error("Demo failed to initialize");
+                process.exit(0);
+              }
+              await setTimeout(250);
+            }
+            throw new Error("Container health check failed");' || { docker logs "$container"; exit 1; }

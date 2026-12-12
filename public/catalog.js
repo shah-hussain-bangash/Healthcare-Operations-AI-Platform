@@ -1,4 +1,5 @@
 export const coverageStates = ['supported', 'partial', 'planned']
+export const coverageFilters = [...coverageStates, 'remaining']
 
 // Requirement IDs follow the source specification. Each belongs to one area.
 const areaRequirements = {
@@ -89,13 +90,13 @@ const implemented = new Map([
   [8, ['partial', 'capFhir', 'exchange']],
   [13, ['partial', 'capRetries', 'exchange']],
   [16, ['partial', 'capPatientPortal']],
-  [17, ['partial', 'capDiscovery', 'directory']],
+  [17, ['supported', 'capDiscovery', 'directory']],
   [20, ['partial', 'capReferrals', 'queue']],
-  [22, ['partial', 'capInfoRequests', 'queue']],
-  [23, ['partial', 'capReview', 'queue']],
+  [22, ['supported', 'capInfoRequests', 'queue']],
+  [23, ['supported', 'capReview', 'queue']],
   [26, ['partial', 'capDelivery', 'exchange']],
   [27, ['supported', 'capAppointments', 'appointments']],
-  [28, ['partial', 'capWaitlist', 'appointments']],
+  [28, ['supported', 'capWaitlist', 'appointments']],
   [29, ['partial', 'capReminders']],
   [113, ['partial', 'capQueue', 'queue']],
   [115, ['supported', 'capIncidents', 'incidents']],
@@ -104,7 +105,7 @@ const implemented = new Map([
   [118, ['supported', 'capQualityMeasures', 'qualityMeasures']],
   [119, ['supported', 'capClinicalAuditSamples', 'auditSamples']],
   [130, ['partial', 'capApproval', 'queue']],
-  [141, ['partial', 'capAudit', 'audit']],
+  [141, ['supported', 'capAudit', 'audit']],
   [142, ['partial', 'capSessions']],
   [143, ['partial', 'capRecovery', 'exchange']],
   [148, ['partial', 'capMetrics', 'overview']],
@@ -112,8 +113,8 @@ const implemented = new Map([
   [154, ['partial', 'capPreferences']],
   [155, ['partial', 'capMessages', 'queue']],
   [232, ['partial', 'capReferralOwnership', 'queue']],
-  [268, ['partial', 'capUnassignedReferrals', 'queue']],
-  [427, ['partial', 'capComplaintTrends', 'complaints']]
+  [268, ['supported', 'capUnassignedReferrals', 'queue']],
+  [427, ['supported', 'capComplaintTrends', 'complaints']]
 ])
 
 export function capabilityCoverage(id) {
@@ -125,6 +126,13 @@ export function coverageCounts(entries) {
   const counts = { supported: 0, partial: 0, planned: 0 }
   for (const entry of entries) counts[capabilityCoverage(entry.id).status]++
   return counts
+}
+
+export function remainingCapabilitiesByArea(entries) {
+  return Array.from(capabilityAreaGroups(entries), ([area, requirements]) => {
+    const { partial, planned } = coverageCounts(requirements)
+    return { area, partial, planned, remaining: partial + planned }
+  }).sort((left, right) => right.remaining - left.remaining)
 }
 
 export function catalogSourcePages(entries) {
@@ -143,10 +151,27 @@ export function selectCapabilities(entries, filters) {
   const exactId = /^#?(\d+)$/.exec(query)
   return entries.filter(entry =>
     (!query || (exactId ? entry.id === Number(exactId[1]) : entry.title.toLocaleLowerCase().includes(query))) &&
-    (!filters.coverage || capabilityCoverage(entry.id).status === filters.coverage) &&
+    matchesCoverage(entry, filters.coverage) &&
     (!filters.area || capabilityArea(entry.id) === filters.area) &&
     (!filters.source || entry.page === Number(filters.source))
   )
+}
+
+function matchesCoverage(entry, coverage) {
+  if (!coverage) return true
+  const { status } = capabilityCoverage(entry.id)
+  return coverage === 'remaining' ? status === 'partial' || status === 'planned' : status === coverage
+}
+
+export function capabilityCatalogCsv(entries, areaLabel) {
+  const textCell = value => {
+    const text = /^[\t\r\n]|^\s*[=+@-]/u.test(value) ? "'" + value : value
+    return '"' + text.replaceAll('"', '""') + '"'
+  }
+  const rows = entries.map(({ id, title, page }) => [
+    id, textCell(title), textCell(areaLabel(capabilityArea(id))), capabilityCoverage(id).status, page
+  ].join(','))
+  return ['requirement_id,title,area,coverage,source_page', ...rows].join('\r\n') + '\r\n'
 }
 
 const pageSizes = ['all', '24', '48']
@@ -159,7 +184,7 @@ export function catalogFilters(params) {
   const size = params.get('size') ?? ''
   return {
     q: (params.get('q') ?? '').slice(0, 140),
-    coverage: coverageStates.includes(coverage) ? coverage : '',
+    coverage: coverageFilters.includes(coverage) ? coverage : '',
     area: capabilityAreas.includes(area) ? area : '',
     source: /^[1-9][0-9]{0,2}$/.test(source) ? source : '',
     size: pageSizes.includes(size) ? size : pageSizes[0],

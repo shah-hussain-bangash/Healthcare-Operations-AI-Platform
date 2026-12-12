@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto'
 import { audit, transaction } from './database.js'
-import { allow, findReferral, HttpError, serviceRequest } from './referrals.js'
+import { allow, findReferral, HttpError, referralId, serviceRequest } from './referrals.js'
 
 const timeout = 8000
 const lease = 30000
 const facilityDeliveries = `WITH facility_deliveries AS (
   SELECT d.referral,r.service,d.attempts,d.updated,
-    CASE WHEN d.state='sending' AND d.started<=? THEN 'retryable' ELSE d.state END AS status
+    CASE WHEN d.state='sending' AND d.started<=? THEN 'retryable' ELSE d.state END AS status,
+    COALESCE(c.state,'not_granted') AS consentState
   FROM referral_deliveries d JOIN referrals r ON r.id=d.referral
+  LEFT JOIN referral_sharing_consent c ON c.referral=d.referral AND c.recipient=d.recipient
   WHERE d.recipient=? AND r.facility=?
 )`
 
@@ -86,14 +88,32 @@ export function exchangeQueue(db, user, config, query) {
   const target = recipient(config, user)
   if (!target) return { enabled: false, rows: [], hasNext: false }
   const status = query.get('status') || ''
+  const consentFilter = query.get('consent') || ''
+  const sort = query.get('sort') || 'newest'
+  const search = (query.get('ref') ?? '').trim().toLowerCase()
+  const ref = search.replace(/^#/, '')
   const page = Number(query.get('page') ?? 1)
   if ((status && !['sending', 'retryable', 'rejected', 'delivered'].includes(status)) ||
+      !['', 'granted', 'needed'].includes(consentFilter) ||
+      !['newest', 'oldest'].includes(sort) ||
+      (search && !/^[a-f0-9]{8}$/.test(ref) && !referralId.test(ref)) ||
       !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
+  const conditions = []
+  const parameters = [Date.now() - lease, target.key, user.facility]
+  if (status) {
+    conditions.push('status=?')
+    parameters.push(status)
+  }
+  if (ref) {
+    conditions.push('referral LIKE ?')
+    parameters.push(ref + '%')
+  }
+  if (consentFilter) conditions.push(consentFilter === 'granted' ? "consentState='granted'" : "consentState<>'granted'")
   const rows = db.prepare(`
     ${facilityDeliveries}
-    SELECT * FROM facility_deliveries ${status ? 'WHERE status=?' : ''}
-    ORDER BY updated DESC,referral LIMIT 13 OFFSET ?
-  `).all(Date.now() - lease, target.key, user.facility, ...(status ? [status] : []), (page - 1) * 12)
+    SELECT * FROM facility_deliveries ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''}
+    ORDER BY updated ${sort === 'oldest' ? 'ASC' : 'DESC'},referral LIMIT 13 OFFSET ?
+  `).all(...parameters, (page - 1) * 12)
   return { enabled: true, rows: rows.slice(0, 12), hasNext: rows.length > 12 }
 }
 
@@ -101,10 +121,15 @@ export function exchangeExceptions(db, user, config) {
   allow(user, 'coordinator', 'reviewer')
   const target = recipient(config, user)
   if (!target) return null
-  return db.prepare(`${facilityDeliveries}
+  const checked = Date.now()
+  const counts = db.prepare(`${facilityDeliveries}
     SELECT COUNT(CASE WHEN status='retryable' THEN 1 END) AS retryable,
+      COUNT(CASE WHEN status='retryable' AND consentState='granted' THEN 1 END) AS retryableConsentGranted,
+      COUNT(CASE WHEN status='retryable' AND consentState<>'granted' THEN 1 END) AS retryableConsentNeeded,
+      MIN(CASE WHEN status='retryable' THEN updated END) AS oldestUnconfirmedUpdate,
       COUNT(CASE WHEN status='rejected' THEN 1 END) AS rejected
-    FROM facility_deliveries`).get(Date.now() - lease, target.key, user.facility)
+    FROM facility_deliveries`).get(checked - lease, target.key, user.facility)
+  return { ...counts, asOf: new Date(checked).toISOString() }
 }
 
 export function changeConsent(db, user, id, config, input) {
@@ -128,7 +153,7 @@ export function changeConsent(db, user, id, config, input) {
   })
 }
 
-async function verifyConditionalCreate(target) {
+export async function verifyConditionalCreate(target) {
   if (target.demo) return
   let statement
   try {
@@ -199,10 +224,14 @@ async function sendToRecipient(target, resource) {
   }
 }
 
-export async function dispatchReferral(db, user, id, config, input) {
+export async function dispatchReferral(db, authorize, id, config, input) {
+  const user = authorize()
   allow(user, 'reviewer')
   const target = requireRecipient(config, user, input)
   if (input.confirm !== true) throw new HttpError(400, 'invalid_input')
+  if (input.simulateUnconfirmed !== undefined && (!target.demo || input.simulateUnconfirmed !== true)) {
+    throw new HttpError(400, 'invalid_input')
+  }
 
   function checkDispatch() {
     const row = findReferral(db, user, id)
@@ -220,9 +249,9 @@ export async function dispatchReferral(db, user, id, config, input) {
   if (!checkDispatch()) return delivery(db, id, target.key)
   await verifyConditionalCreate(target)
   const job = transaction(db, () => {
-    if (!db.prepare("SELECT 1 FROM users WHERE id=? AND facility=? AND role='reviewer' AND active=1").get(user.id, user.facility)) {
-      throw new HttpError(403, 'forbidden')
-    }
+    const current = authorize()
+    allow(current, 'reviewer')
+    if (current.id !== user.id || current.facility !== user.facility) throw new HttpError(403, 'forbidden')
     const dispatch = checkDispatch()
     if (!dispatch) return null
     const { row, previous } = dispatch
@@ -240,7 +269,9 @@ export async function dispatchReferral(db, user, id, config, input) {
   })
   if (!job) return delivery(db, id, target.key)
 
-  const result = await sendToRecipient(target, job.resource)
+  const result = input.simulateUnconfirmed && job.attempt === 1
+    ? { state: 'retryable', receipt: null, error: 'delivery_unconfirmed' }
+    : await sendToRecipient(target, job.resource)
   return transaction(db, () => {
     const update = db.prepare(`UPDATE referral_deliveries SET state=?, updated=?, receipt=?, error=?
       WHERE referral=? AND recipient=? AND state='sending' AND attempts=?`)

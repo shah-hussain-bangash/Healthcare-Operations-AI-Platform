@@ -18,9 +18,21 @@ CareOps uses dark navy `#14213D` for headers and navigation, deep blue `#0B1D51`
 
 The updated theme is available on `main` and in the portfolio preview. The sections below show the preview’s scheduling and referral workflows. [Preview dashboard screenshot](docs/evidence/after/en-staff-dashboard-current.jpg) · [Draft PR #23][portfolio-pr]
 
+## Try one complete referral
+
+Start the demo, then choose **Guided referral demo** on the sign-in page. The guide follows one synthetic referral across patient, coordinator, and reviewer sign-ins. It opens the existing forms for intake, clarification, approval, booking, consent, and delivery, and finishes at the audit log for that reference. [Open the local guide](http://localhost:3000/signin?workspace=patient#demo-guide)
+
+| Guided referral · English desktop | Guided referral · Arabic mobile |
+| --- | --- |
+| ![English guided referral with its reference, reviewer action and journey checklist](docs/evidence/after/en-guided-referral.jpg) | ![Arabic guided referral showing the action to open the filtered audit log](docs/evidence/after/ar-guided-referral.jpg) |
+
+At the delivery step, choose **Practice recovery with an unconfirmed first delivery** to see the referral enter the staff exception queue. Open the exact referral from the guide, retry in the exchange queue, and check both audit events. The staff dashboard counts unconfirmed deliveries by consent status and links to each group. Staff can refresh those counts, see when they were last checked, and open the oldest unconfirmed updates first. Staff can narrow the queue by full or short referral reference. [Delivery-recovery exercise][delivery-exercise]
+
+For an independent usability session, start a **Timed usability review** before intake. The observer can mark steps that required help, complete the review at the audit log, and download the timing and outcome as a CSV. [Usability review instructions][timed-review]
+
 ## Staff appointment backlog
 
-Staff can review waiting and overdue appointment replies by specialty, switch between facility-wide and individual ownership views, and sort services by their earliest reply deadline. The dashboard links to the corresponding referral queue and exports the selected view as CSV.
+The staff dashboard highlights unconfirmed and rejected deliveries and links to their filtered queues. Staff can also review waiting and overdue appointment replies by specialty, switch between facility-wide and individual ownership views, and sort services by their earliest reply deadline. The dashboard links to the corresponding referral queue and exports the selected view as CSV.
 
 ![CareOps staff appointment backlog showing unassigned referrals, two bookings awaiting reply, the earliest deadline, and CSV and share controls](docs/evidence/after/en-staff-appointment-backlog.jpg)
 
@@ -34,6 +46,26 @@ A shared link carries the specialty, ownership, reply status, and sort settings.
 </details>
 
 ## Current scheduling workflows
+
+Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can open the appointment or waitlist entry for that referral and check consent and delivery separately. When the care team asks for information, **Overview → Respond to request** opens the exact referral and places focus in the reply field beside the care team’s question. [Patient reply screenshot](docs/evidence/after/en-patient-referral-reply.jpg)
+
+After sending, patients see a confirmation with the referral reference and can reopen that referral. While the referral is back in review, its progress shows when the reply was sent. [Reply confirmation screenshot](docs/evidence/after/en-patient-referral-reply-confirmed.jpg)
+
+Staff can open **Work queues → Patient replies to review** to see which referrals came back with answers. The dashboard links directly to the longest-waiting reply, and the queue shows how long each reply has been waiting. Open a referral to see the latest question and reply together before deciding how to proceed. [Dashboard screenshot](docs/evidence/after/en-oldest-clarification.jpg) [Staff review screenshot](docs/evidence/after/en-staff-clarification-review.jpg)
+
+After approving a referral or asking for more information, staff see which referral they handled. **Review next reply** opens the first remaining reply in the current filter and sort order. [Queue confirmation screenshot](docs/evidence/after/en-staff-clarification-outcome.jpg)
+
+If a referral changes during review, the panel pauses submissions. **Reload referral details** refreshes the selected referral and queue with the same filters. Staff review the current record before trying the action again. [Concurrent review screenshot](docs/evidence/after/en-staff-referral-conflict.jpg)
+
+**Refresh replies** checks the queue again and updates the **Last checked** time. The current filters and any filter edits stay in place. If refresh fails, the previous results remain available. [Queue refresh screenshot](docs/evidence/after/en-staff-clarification-refresh.jpg)
+
+**Patient replies by specialty** shows the number of replies awaiting review, how many have waited at least 24 hours, and the longest wait for each specialty. Staff can open the full specialty queue or select its **Waiting 24+ hours** count to open just those replies. **Download CSV** exports specialty counts, oldest reply times, whole wait hours, the UTC snapshot time, and the count waiting at least 24 hours for shift handover. The file contains aggregate data only. **Refresh counts** updates the specialty breakdown, CSV, dashboard total, and oldest-reply shortcut from the same snapshot. If refresh fails, the previous snapshot stays available. **Assigned to me** and **Unassigned referrals** open ownership-filtered reply queues with the oldest replies first. [Specialty snapshot screenshot](docs/evidence/after/en-staff-clarification-ownership.jpg)
+
+**Patient replies waiting 24+ hours** opens referrals still awaiting review at least 24 elapsed hours after the latest patient reply, with the longest wait first. [24-hour dashboard shortcut](docs/evidence/after/en-staff-clarification-24h.jpg)
+
+Staff can use **Claim** on an unassigned reply in either queue. The refreshed row shows who owns it, and the referral stays available for review. [Claim action screenshot](docs/evidence/after/en-staff-clarification-claim.jpg)
+
+![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |
 | --- | --- |
@@ -143,9 +175,9 @@ The browser workspace and translations are in `public/`. The HTTP API, persisten
 
 | Check | Observed result |
 | --- | --- |
-| Application tests | **17 passed** locally on the baseline portal and **27 passed** locally on the portfolio preview. The preview also passed local catalog regeneration and Docker startup as UID 1000. |
-| GitHub Actions | The linked preview run could not start because GitHub reported an account billing or spending-limit issue. An earlier preview run passed its CI checks. [Preview run][ci] · [Earlier successful run][ci-earlier] |
-| Browser journeys | The English and Arabic desktop and mobile checks passed for the latest application revision, including waitlist refresh, failed-request recovery, and retry. The verification report includes earlier audit checks at 320 px with Extra large text. [Audit and browser evidence][audit] |
+| Application tests | **17 passed** locally on the baseline portal and **29 passed** locally on the portfolio preview. The preview also passed local catalog regeneration and Docker startup as UID 1000. |
+| GitHub Actions | The preview workflow verifies the application tests, the guided referral in English and Arabic, and packaged startup. [Preview workflow runs][ci] |
+| Browser journeys | The English and Arabic desktop and mobile checks passed for the latest application revision, including the guided referral, a stale booking slot, waitlist refresh, and retry. The verification report includes earlier audit checks at 320 px with Extra large text. [Audit and browser evidence][audit] |
 | FHIR and recovery | A local HTTPS fixture returned the existing receipt after a restore and retry, leaving one receiver record. Withdrawn consent blocked the retry until a fresh grant. [Recovery evidence][recovery] |
 | Runtime image | The Linux amd64 Distroless image measured **156 MB**, down from **234 MB**. In the recorded Trivy database snapshot the new image had zero critical and zero high findings, with 30 medium and 14 low. [Scan comparison][container] |
 
@@ -168,8 +200,9 @@ To reproduce the application tests, run `npm test` with Node.js 24 and OpenSSL. 
 [recovery]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#sqlite-recovery-follow-up
 [container]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#container-hardening-follow-up
 [audit]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/verification.md#audit-history-filtering
-[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/48762420418
-[ci-earlier]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/runs/48299952079
+[ci]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/actions/workflows/ci.yml?query=branch%3Acodex%2Fcareops-portfolio
 [requirements]: docs/healthcare-ai-capabilities-490.pdf
 [coverage]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/capability-coverage.md
 [readiness]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/readiness.md
+[timed-review]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/walkthrough.md#run-a-timed-usability-review
+[delivery-exercise]: https://github.com/shah-hussain-bangash/Healthcare-Operations-AI-Platform/blob/codex/careops-portfolio/docs/walkthrough.md#practice-unconfirmed-delivery

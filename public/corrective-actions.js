@@ -28,6 +28,7 @@ export function correctiveActions({ t, escape, option, number, request, modal, c
         <div class="card-head incident-pattern-actions">
           <div><h2>${t('correctiveActionQueue')}</h2>${incident ? `<p class="muted">${t('incidentReference')} <bdi>${escape(reference(incident))}</bdi></p>` : ''}</div>
           <div class="operations-actions">${filter('', 'allCorrectiveActions')}${filter('overdue', 'corrective_overdue')}
+            ${reviewer() ? filter('unassigned', 'corrective_needsOwner') : ''}
             ${incident ? `<a class="button text" href="#correctiveActions">${t('clearIncidentFilter')}</a>` : ''}</div>
         </div>
         ${rows.length ? `<div class="table-scroll"><table><thead><tr>
@@ -36,7 +37,8 @@ export function correctiveActions({ t, escape, option, number, request, modal, c
         </tr></thead><tbody>${rows.map(row => `<tr>
           <td class="ref"><bdi>${escape(reference(row.id))}</bdi></td>
           <td class="ref"><bdi>${escape(reference(row.incident))}</bdi></td>
-          <td><bdi>${escape(row.assigneeName)}</bdi></td><td>${date(row.dueDate)}</td>
+          <td><bdi>${escape(row.assigneeName)}</bdi>
+            ${row.needsOwner ? `<span class="escalation-tag">${label('needsOwner')}</span>` : ''}</td><td>${date(row.dueDate)}</td>
           <td>${badge(row.status)} ${row.overdue ? `<span class="escalation-tag">${label('overdue')}</span>` : ''}</td>
           <td><button type="button" class="button text" data-open-corrective-action="${escape(row.id)}"
             aria-label="${t('view')} ${escape(reference(row.id))}">${t('view')}</button></td>

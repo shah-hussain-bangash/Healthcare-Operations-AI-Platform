@@ -1,3 +1,4 @@
+import { draftHandover, handoverConfiguration } from './handover.js'
 import { createServer } from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -5,15 +6,15 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, overview, queue, referralId, referralOwnershipCounts, submit, transition } from './referrals.js'
-import { changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
+import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, pendingClarificationSummary, overview, queue, referralAging, referralId, referralOwnershipCounts, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
+import { appointmentCalendar, changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
 import { readDirectory, updateServiceProfile } from './directory.js'
-import { inbox, updateInbox } from './inbox.js'
+import { inbox, patientConversations, patientRecentConversations, updateInbox } from './inbox.js'
 import { changeComplaint, listComplaints, readComplaint, submitComplaint } from './complaints.js'
 import { changeIncident, listIncidentPatterns, listIncidents, readIncident, submitIncident } from './incidents.js'
-import { changeCorrectiveAction, correctiveActionOptions, createCorrectiveAction, listCorrectiveActions, readCorrectiveAction } from './corrective-actions.js'
+import { changeCorrectiveAction, correctiveActionOptions, createCorrectiveAction, listCorrectiveActions, readCorrectiveAction, unassignedCorrectiveActions } from './corrective-actions.js'
 import { createAuditSample, listAuditSamples, readAuditSample, saveAuditFinding } from './audit-samples.js'
 import { qualityEvidence, qualityMeasures } from './quality-measures.js'
 
@@ -24,7 +25,9 @@ const digest = (token) => createHash('sha256').update(token).digest('hex')
 const randomToken = () => randomBytes(32).toString('base64url')
 const publicAssets = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/icons.js', ['icons.js', 'text/javascript']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/demo-guide.js', ['demo-guide.js', 'text/javascript']],
   ['/scheduling.js', ['scheduling.js', 'text/javascript']],
   ['/catalog.js', ['catalog.js', 'text/javascript']],
   ['/inbox.js', ['inbox.js', 'text/javascript']],
@@ -34,6 +37,7 @@ const publicAssets = new Map([
   ['/corrective-actions.js', ['corrective-actions.js', 'text/javascript']],
   ['/audit-samples.js', ['audit-samples.js', 'text/javascript']],
   ['/quality-measures.js', ['quality-measures.js', 'text/javascript']],
+  ['/reply-performance.js', ['reply-performance.js', 'text/javascript']],
   ['/copy.js', ['copy.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/images/clinical-team.webp', ['images/clinical-team.webp', 'image/webp']],
@@ -41,7 +45,7 @@ const publicAssets = new Map([
   ['/capabilities.json', ['capabilities.json', 'application/json']]
 ])
 
-function publicOrigin(input, demo) {
+export function publicOrigin(input, demo) {
   const url = new URL(input)
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   if (url.href !== url.origin + '/' || url.username || url.password ||
@@ -86,10 +90,21 @@ async function body(req) {
   }
 }
 
+function configuredHours(env, key, fallback) {
+  const setting = env[key] ?? fallback
+  const hours = Number(setting)
+  if (!/^[1-9][0-9]{0,2}$/.test(setting) || hours > 168) {
+    throw new Error(key + ' must be a whole number from 1 to 168')
+  }
+  return hours
+}
+
 export async function buildServer(env = process.env) {
   const mode = env.APP_MODE ?? 'production'
   if (!['production', 'demo'].includes(mode)) throw new Error('Invalid APP_MODE')
   const demo = mode === 'demo'
+  const responseHours = configuredHours(env, 'PATIENT_REPLY_TARGET_HOURS', '24')
+  const dueSoonHours = configuredHours(env, 'PATIENT_REPLY_DUE_SOON_HOURS', '2')
   const origin = publicOrigin(env.APP_ORIGIN ?? (demo ? 'http://localhost:3000' : ''), demo)
   const sourcePdf = readFileSync(new URL('../docs/healthcare-ai-capabilities-490.pdf', import.meta.url))
   const assets = new Map([...publicAssets].map(([url, [file, type]]) =>
@@ -110,6 +125,7 @@ export async function buildServer(env = process.env) {
     }
   }
   const exchange = exchangeConfiguration(env, demo, origin)
+  const handover = handoverConfiguration(env)
   const db = openDatabase(env.DB_PATH ?? (demo ? './data/demo.sqlite' : './data/operations.sqlite'), mode)
   if (demo) seedDemo(db)
 
@@ -148,7 +164,7 @@ export async function buildServer(env = process.env) {
     return user
   }
 
-  async function startOidc(res) {
+  async function startOidc(req, res) {
     const token = randomToken()
     const state = oidc.randomState()
     const nonce = oidc.randomNonce()
@@ -159,6 +175,7 @@ export async function buildServer(env = process.env) {
     })
     db.prepare('INSERT INTO oidc_flows VALUES(?,?,?,?,?)').run(digest(token), state, verifier, nonce, Date.now() + FLOW_TTL)
     res.setHeader('Set-Cookie', cookie(flowName, token, FLOW_TTL / 1000))
+    if (req.headers.accept === 'application/json') return reply(res, 200, { authorizationUrl: url.href })
     redirect(res, url)
   }
 
@@ -207,8 +224,8 @@ export async function buildServer(env = process.env) {
         db.prepare('SELECT 1').get()
         return reply(res, 200, { status: 'ok' })
       }
-      if (req.method === 'GET' && route === '/api/session') return reply(res, 200, { user: getUser(req), demo })
-      if (!demo && req.method === 'POST' && route === '/auth/start') return await startOidc(res)
+      if (req.method === 'GET' && route === '/api/session') return reply(res, 200, { user: getUser(req), demo, handoverAvailable: Boolean(handover) })
+      if (!demo && req.method === 'POST' && route === '/auth/start') return await startOidc(req, res)
       if (!demo && req.method === 'GET' && route === '/auth/callback') return await finishOidc(req, res, url)
       if (demo && req.method === 'POST' && route === '/auth/demo') {
         const { role, facility } = await body(req)
@@ -220,8 +237,12 @@ export async function buildServer(env = process.env) {
       }
 
       if (!route.startsWith('/api/')) throw new HttpError(404, 'not_found')
-      const user = getUser(req)
-      if (!user) throw new HttpError(401, 'unauthenticated')
+      const authorize = () => {
+        const current = getUser(req)
+        if (!current) throw new HttpError(401, 'unauthenticated')
+        return current
+      }
+      const user = authorize()
       if (req.method === 'POST' && route === '/api/signout') {
         transaction(db, () => {
           db.prepare('DELETE FROM sessions WHERE digest=?').run(digest(cookiedToken(req, sessionName)))
@@ -238,21 +259,38 @@ export async function buildServer(env = process.env) {
       }
       if (req.method === 'GET' && route === '/api/overview') {
         const stats = overview(db, user)
-        if (user.role === 'patient') stats.referralActions = patientReferralActions(db, user)
+        if (user.role === 'patient') {
+          stats.referralActions = patientReferralActions(db, user)
+          stats.recentConversations = patientRecentConversations(db, user)
+        }
         return reply(res, 200, stats)
+      }
+      if (req.method === 'GET' && route === '/api/conversations') {
+        return reply(res, 200, patientConversations(db, user, url.searchParams))
       }
       if (req.method === 'GET' && route === '/api/operations') {
         return reply(res, 200, {
           pending: oldestPendingReferrals(db, user),
+          ...pendingClarificationSummary(db, user),
           ownership: referralOwnershipCounts(db, user),
+          ...replyQueueCounts(db, user, responseHours, dueSoonHours),
+          ...(user.role === 'reviewer' ? { unassignedCorrective: unassignedCorrectiveActions(db, user) } : {}),
           scheduling: schedulingSnapshot(db, user),
           exchange: exchangeExceptions(db, user, exchange)
         })
       }
-      if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams))
+      if (req.method === 'GET' && route === '/api/referrals/missed-replies') {
+        return reply(res, 200, replyPerformance(db, user, responseHours, url.searchParams, { missedOnly: true }))
+      }
+      if (req.method === 'GET' && route === '/api/referrals/reply-performance') {
+        return reply(res, 200, replyPerformance(db, user, responseHours, url.searchParams))
+      }
+      if (req.method === 'GET' && route === '/api/referrals/aging') return reply(res, 200, referralAging(db, user, url.searchParams))
+      if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams, responseHours, dueSoonHours))
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))
-      if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams.get('before')))
+      if (req.method === 'GET' && route === '/api/exchange/summary') return reply(res, 200, exchangeExceptions(db, user, exchange))
+      if (req.method === 'GET' && route === '/api/audit') return reply(res, 200, auditFeed(db, user, url.searchParams))
       if (req.method === 'GET' && route === '/api/complaints') return reply(res, 200, listComplaints(db, user, url.searchParams))
       if (req.method === 'POST' && route === '/api/complaints') return reply(res, 201, submitComplaint(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/incidents') return reply(res, 200, listIncidents(db, user, url.searchParams))
@@ -293,6 +331,12 @@ export async function buildServer(env = process.env) {
       }
 
       const [, api, entity, id, operation, extra] = route.split('/')
+      if (api === 'api' && entity === 'appointments' && operation === 'calendar' && extra === undefined && req.method === 'GET') {
+        const calendar = appointmentCalendar(db, user, id, url.searchParams.get('lang'))
+        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="careops-appointment.ics"' })
+        return res.end(calendar)
+      }
       if (api === 'api' && entity === 'audit-samples' && id && referralId.test(id) && extra === undefined) {
         if (req.method === 'GET' && operation === undefined) return reply(res, 200, readAuditSample(db, user, id))
         if (req.method === 'POST' && operation && referralId.test(operation)) {
@@ -316,15 +360,26 @@ export async function buildServer(env = process.env) {
         if (req.method === 'POST') return reply(res, 200, changeComplaint(db, user, id, await body(req)))
       }
       if (api === 'api' && entity === 'referrals' && id && referralId.test(id) && extra === undefined) {
-        if (req.method === 'GET' && operation === undefined) return reply(res, 200, getReferral(db, user, id))
+        if (req.method === 'GET' && operation === undefined) {
+          const row = getReferral(db, user, id)
+          if (user.role === 'patient') {
+            const sharing = exchangeStatus(db, user, id, exchange)
+            if (sharing.enabled) row.sharing = { consent: sharing.consent.state, delivery: sharing.delivery.state }
+          }
+          return reply(res, 200, row)
+        }
+        if (req.method === 'POST' && operation === 'handover') {
+          await body(req)
+          return reply(res, 200, await draftHandover(db, authorize, id, handover))
+        }
         if (operation === 'exchange') {
           if (req.method === 'GET') return reply(res, 200, exchangeStatus(db, user, id, exchange))
           const input = await body(req)
-          if (input.action === 'send') return reply(res, 200, await dispatchReferral(db, user, id, exchange, input))
+          if (input.action === 'send') return reply(res, 200, await dispatchReferral(db, authorize, id, exchange, input))
           return reply(res, 200, changeConsent(db, user, id, exchange, input))
         }
         if (operation === 'messages') {
-          if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams))
+          if (req.method === 'GET') return reply(res, 200, messageList(db, user, id, url.searchParams, responseHours, dueSoonHours))
           return reply(res, 201, sendMessage(db, user, id, await body(req)))
         }
         if (req.method === 'POST' && operation === 'transition') {

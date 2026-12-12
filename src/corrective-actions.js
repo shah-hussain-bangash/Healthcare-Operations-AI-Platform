@@ -6,6 +6,8 @@ const statuses = ['open', 'submitted', 'verified']
 const pageSize = 12
 const activeStaff = "active=1 AND role IN ('reviewer','coordinator')"
 const joins = 'FROM corrective_actions a JOIN safety_incidents i ON i.id=a.incident JOIN users u ON u.id=a.assignee'
+// Submitted tasks await verification. Open tasks owned by unavailable staff need reassignment.
+const ownerMissing = "a.status='open' AND (u.active<>1 OR u.role NOT IN ('coordinator','reviewer') OR u.facility<>i.facility)"
 const summary = 'a.id,a.incident,a.status,a.due_date AS dueDate,u.name AS assigneeName,a.updated'
 
 function scope(user) {
@@ -53,8 +55,9 @@ export function listCorrectiveActions(db, user, query) {
   allow(user, ...staff)
   const incidentId = query.get('incident') || ''
   const status = query.get('status') || ''
+  if (status === 'unassigned') allow(user, 'reviewer')
   const page = Number(query.get('page') ?? 1)
-  if ((incidentId && !referralId.test(incidentId)) || (status && !statuses.includes(status) && status !== 'overdue') ||
+  if ((incidentId && !referralId.test(incidentId)) || (status && !statuses.includes(status) && !['overdue', 'unassigned'].includes(status)) ||
       !Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
   const [where, args] = scope(user)
   const filteredScope = where + (incidentId ? ' AND i.id=?' : '')
@@ -62,11 +65,19 @@ export function listCorrectiveActions(db, user, query) {
   const counts = db.prepare(`SELECT a.status, COUNT(*) AS count FROM corrective_actions a
     JOIN safety_incidents i ON i.id=a.incident WHERE ${filteredScope} GROUP BY a.status`).all(...args)
   const overdue = "a.status<>'verified' AND a.due_date<date('now')"
-  const rows = db.prepare(`SELECT ${summary}, (${overdue}) AS overdue ${joins} WHERE ${filteredScope}
-    ${status === 'overdue' ? 'AND ' + overdue : status ? 'AND a.status=?' : ''}
+  const rows = db.prepare(`SELECT ${summary}, (${overdue}) AS overdue, (${ownerMissing}) AS needsOwner ${joins} WHERE ${filteredScope}
+    ${status === 'overdue' ? 'AND ' + overdue : ''}
+    ${status === 'unassigned' ? 'AND ' + ownerMissing : ''}
+    ${statuses.includes(status) ? 'AND a.status=?' : ''}
     ORDER BY overdue DESC,a.due_date,a.id LIMIT ? OFFSET ?`).all(...args, ...(statuses.includes(status) ? [status] : []),
     pageSize + 1, (page - 1) * pageSize)
   return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize, counts, statuses }
+}
+
+export function unassignedCorrectiveActions(db, user) {
+  allow(user, 'reviewer')
+  return db.prepare(`SELECT COUNT(*) AS count ${joins} WHERE i.facility=? AND ${ownerMissing}`)
+    .get(user.facility).count
 }
 
 export function correctiveActionOptions(db, user, id) {
