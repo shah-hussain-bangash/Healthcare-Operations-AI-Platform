@@ -1624,12 +1624,16 @@ async function guidedReferral(lang, width, height) {
   assert.equal(await page(`${query(claimed)}.closest('li, tr').querySelector('.queue-owner bdi').textContent`), reviewerName)
   const mine = '[data-clarification-ownership=mine]'
   const unassigned = '[data-clarification-ownership=unassigned]'
+  const escalatedReplies = '[data-clarification-ownership=escalated]'
+  await postFixture('/api/referrals/' + otherReferral + '/ownership', coordinatorHeaders,
+    { version: 0, assignee: null, escalated: true })
   const displayedCount = selector => page(`${query(selector + ' strong')}.textContent`)
   const displayedRefs = () => page("Array.from(new Set(Array.from(document.querySelectorAll('[data-queue-page] .ref'), el => el.title)))")
   await go('overview', mine)
   assert.equal(await displayedCount(mine), await formattedCount(1))
   assert.equal(await displayedCount(unassigned), await formattedCount(1))
-  await checkpoint(`staff-clarification-ownership-${lang}`, lang === 'en', bySpecialty)
+  assert.equal(await displayedCount(escalatedReplies), await formattedCount(1))
+  await checkpoint(`staff-clarification-escalated-${lang}`, lang === 'en', bySpecialty)
   await click(mine)
   await visible(claimed)
   assert.equal(await page('location.hash'), '#queue?ownership=mine&attention=clarification&sort=oldest')
@@ -1638,6 +1642,12 @@ async function guidedReferral(lang, width, height) {
   await click(unassigned)
   await visible(`${width < 600 ? '.referral-list' : 'table'} [data-queue-referral="${otherReferral}"]`)
   assert.equal(await page('location.hash'), '#queue?ownership=unassigned&attention=clarification&sort=oldest')
+  assert.deepEqual(await displayedRefs(), [otherReferral])
+  await go('overview', escalatedReplies)
+  await click(escalatedReplies)
+  const flaggedRow = width < 600 ? '.referral-list .escalation-tag' : 'table .escalation-tag'
+  await visible('[data-queue-page] ' + flaggedRow)
+  assert.equal(await page('location.hash'), '#queue?ownership=escalated&attention=clarification&sort=oldest')
   assert.deepEqual(await displayedRefs(), [otherReferral])
   await go('overview', '[data-oldest-clarification]')
   const oldestClarification = '[data-oldest-clarification]'
@@ -1766,6 +1776,7 @@ async function guidedReferral(lang, width, height) {
   assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(1))
   await click(refreshSnapshot)
   await visible(bySpecialty + ' .empty')
+  assert.equal(await displayedCount(escalatedReplies), await formattedCount(0))
   assert.ok(await page(`${query(snapshotTime)}.dateTime > ${quote(previousSnapshot)}`))
   assert.equal(await page(`Boolean(${query(oldestClarification)} || ${query(snapshotCsv)})`), false)
   assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(0))
@@ -1777,6 +1788,7 @@ async function guidedReferral(lang, width, height) {
   assert.equal(await page(`${query(clarificationQueue + ' strong')}.textContent`), await formattedCount(1))
   assert.equal(await displayedCount(mine), await formattedCount(0))
   assert.equal(await displayedCount(unassigned), await formattedCount(1))
+  assert.equal(await displayedCount(escalatedReplies), await formattedCount(1))
   assert.ok(await page(`${query(oldestClarification)}.hash.endsWith(${quote('referral=' + otherReferral)})`))
   const newSnapshot = await page(`${query(snapshotTime)}.dateTime`)
   const newOldest = await page(`${query(oldestClarification + ' time')}.dateTime`)

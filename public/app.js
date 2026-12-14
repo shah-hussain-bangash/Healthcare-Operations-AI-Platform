@@ -1011,10 +1011,10 @@ function clarificationServiceSummary({ clarificationsByService, clarificationAsO
       </div>
     </div>
     <nav class="schedule-actions clarification-ownership" aria-label="${t('referralOwnership')}">
-      ${['mine', 'unassigned'].map(ownership => {
+      ${Object.entries({ ...ownershipQueues, escalated: 'escalatedClarificationReplies' }).map(([ownership, label]) => {
         const href = queueHash({ ownership, attention: 'clarification', sort: 'oldest' })
         return `<a href="#${escape(href)}" class="button secondary" data-clarification-ownership="${ownership}">
-          <span>${t(ownershipQueues[ownership])}</span> <strong class="badge submitted">${number(clarificationOwnership[ownership])}</strong></a>`
+          <span>${t(label)}</span> <strong class="badge submitted">${number(clarificationOwnership[ownership])}</strong></a>`
       }).join('')}
     </nav>
     ${activityRecords(['service', 'clarificationPendingCount', 'clarificationWaiting24h', 'oldestPendingClarification', 'action'], records, 0, 'clarificationSummaryEmpty')}
