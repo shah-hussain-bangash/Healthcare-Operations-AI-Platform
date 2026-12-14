@@ -291,9 +291,24 @@ test('clarification preserves the original reason and service correction history
   assert.deepEqual((await call(awaitingPatient, outside)).json.rows, [])
   assert.deepEqual((await call(queue, coordinator)).json.rows, [])
   assert.equal((await call('/api/operations', coordinator)).json.pendingClarifications, 0)
+  const followUp = path + '/messages'
+  const message = { id: randomUUID(), text: 'Synthetic follow-up to an open request.', requestVersion: 5 }
+  const requestThread = (await call(followUp + '?followUp=1', coordinator)).json
+  assert.deepEqual(requestThread.informationRequest, { text: 'Confirm preferred day.', sentAt: waiting.asOf, version: 5 })
+  await call(followUp + '?followUp=1', { ...patient, expected: 403 })
+  await call(followUp, { ...patient, data: message, expected: 403 })
+  await call(followUp, { ...outside, data: message, expected: 404 })
+  await call(followUp, { ...coordinator, data: message, expected: 201 })
+  assert.deepEqual((await call(followUp, patient)).json.rows.map(row => row.text), [message.text])
+  assert.equal((await call(awaitingPatient, reviewer)).json.rows[0].updated, waiting.asOf)
   t.mock.timers.setTime(Date.parse('2026-12-08T12:03:00Z'))
   await send(patient, { action: 'resubmit', version: 5, response: 'Any weekday.' })
   assert.deepEqual((await call(awaitingPatient, reviewer)).json.rows, [])
+  assert.equal((await call(followUp + '?followUp=1', coordinator)).json.informationRequest, undefined)
+  await call(followUp, { ...coordinator, data: message, expected: 201 })
+  const staleMessage = { ...message, id: randomUUID() }
+  assert.equal((await call(followUp, { ...coordinator, data: staleMessage, expected: 409 })).json.error, 'information_request_changed')
+  assert.deepEqual((await call(followUp, patient)).json.rows.map(row => row.id), [message.id])
   const updated = (await call(path, reviewer)).json
   assert.deepEqual(updated.clarifications.map(row => row.response), ['Any weekday.', reply])
   assert.deepEqual((await call(queue, coordinator)).json.rows.map(row => row.clarificationReceived), [updated.clarifications[0].responded])

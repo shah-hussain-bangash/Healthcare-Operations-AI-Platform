@@ -462,10 +462,12 @@ function table(rows, filters = null, selected = null, asOf) {
     aria-label="${t('claimReferral')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
   const action = row => {
     const canClaim = row.owner === null && (replyQueue || (clarificationQueue && !selected))
-    if (!replyQueue && !canClaim) return details(row)
+    if (!replyQueue && !canClaim && !waitingForPatient) return details(row)
     return `<div class="schedule-actions">
       ${replyQueue ? button('replyToPatient', 'primary', `data-referral-messages="${escape(row.id)}"
         aria-label="${t('replyToPatient')} #${escape(row.id.slice(0, 8).toUpperCase())}"`) : ''}
+      ${waitingForPatient ? button('followUpRequest', 'secondary', `data-referral-messages="${escape(row.id)}" data-request-follow-up
+        aria-label="${t('followUpRequest')} #${escape(row.id.slice(0, 8).toUpperCase())}"`) : ''}
       ${canClaim ? claim(row) : ''}${details(row)}</div>`
   }
   const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
@@ -2425,9 +2427,9 @@ function bookingReplyDetails(booking) {
     </div>`
 }
 
-async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
+async function openMessages(id, page = 1, appointment, focusMessage, recovery, { followUp = false } = {}) {
   const frame = renderId
-  const title = appointment ? 'appointmentMessages' : 'referralMessages'
+  const title = followUp ? 'followUpRequest' : appointment ? 'appointmentMessages' : 'referralMessages'
   const dialog = recovery ? recovery.form.closest('dialog[open]') : modal(title, `<p role="status">${t('loading')}</p>`)
   if (!dialog) return
   const revision = dialog.dataset.revision
@@ -2436,6 +2438,7 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
     const query = new URLSearchParams({ page })
     if (appointment) query.set('appointment', appointment)
     if (focusMessage) query.set('message', focusMessage)
+    if (followUp) query.set('followUp', '1')
     thread = await request('/api/referrals/' + id + '/messages?' + query)
   } catch (error) {
     if (frame !== renderId || !dialog.open || dialog.dataset.revision !== revision) return
@@ -2466,6 +2469,11 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
     <p class="muted">${t(thread.service)} · <bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi></p>
     ${patient() && thread.latestSender ? `<p>${conversationStatus(thread.latestSender)}</p>` : ''}
     <p class="muted">${t('messageUse')}</p>
+    ${thread.informationRequest ? `<section class="referral-clarification" aria-labelledby="message-request-title" data-message-request>
+      <h3 id="message-request-title">${t('requestLabel')}</h3>
+      <p class="entered" dir="auto">${escape(thread.informationRequest.text)}</p>
+      <p class="muted">${t('requestSentOn')} · <time datetime="${escape(thread.informationRequest.sentAt)}">${date(thread.informationRequest.sentAt)}</time></p>
+    </section>` : followUp ? `<p class="muted" data-request-no-longer-pending>${t('followUpRequestClosed')}</p>` : ''}
     ${thread.appointment ? button('referralMessages', 'secondary', 'data-full-referral-thread') : ''}
     ${thread.rows.length ? `<ol class="message-list">${thread.rows.map(message => `<li class="entered"${message.id === focusMessage ? ' tabindex="-1" data-selected-message' : ''}>
       <div class="message-meta"><strong>${t(message.sender)}</strong><time datetime="${escape(message.created)}">${date(message.created)}</time></div>
@@ -2479,7 +2487,7 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
       ${button('next', 'secondary', `data-thread-page="${threadPage + 1}" ${thread.hasNext ? '' : 'disabled'}`)}
     </div>` : ''}
     ${fromAppointmentQueue && threadPage === 1 && !pendingBookings.length ? `<p class="muted">${t('appointmentQuestionsEmpty')}</p>` : ''}
-    ${!fromReplyQueue || replyTo ? `<form id="message-form" class="stack">
+    ${(followUp && thread.informationRequest) || (!followUp && (!fromReplyQueue || replyTo)) ? `<form id="message-form" class="stack">
       ${chooseBooking ? `<label>${t('replyAppointment')} <bdi>(${escape(timeZone())})</bdi>
         <select name="replyAppointment" required>
           ${option('', t('chooseReplyAppointment'), selectedBooking)}
@@ -2530,9 +2538,10 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
     bookingPicker.focus()
   })
   const messageId = crypto.randomUUID()
+  let requestChanged = false
   form?.addEventListener('submit', event => {
     event.preventDefault()
-    if (refresh && !refresh.hidden) return
+    if (requestChanged || (refresh && !refresh.hidden)) return
     const form = event.currentTarget
     const data = new FormData(form)
     const text = data.get('text')
@@ -2542,9 +2551,11 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
       let sent
       try {
         sent = await request('/api/referrals/' + id + '/messages', {
-          id: messageId, text, inReplyTo: replyTo, appointment: replyAppointment, question
+          id: messageId, text, inReplyTo: replyTo, appointment: replyAppointment, question,
+          requestVersion: thread.informationRequest?.version
         })
       } catch (error) {
+        if (error.message === 'information_request_changed') requestChanged = true
         if (error.message === 'message_thread_changed' && refresh && form.isConnected) {
           refresh.hidden = false
         }
@@ -2568,7 +2579,7 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
               const target = reply ?? nextReply ?? document.querySelector('#main')
               target?.focus()
             }
-          } else await openMessages(id, 1, appointment)
+          } else await openMessages(id, 1, appointment, undefined, undefined, { followUp })
         }
         const remaining = sent.pendingBookingCount
         const confirmation = fromAppointmentQueue && Number.isInteger(remaining)
@@ -2580,12 +2591,12 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery) {
         showError(error)
       }
     }).finally(() => {
-      if (refresh && !refresh.hidden && form.isConnected) form.querySelector('[type=submit]').disabled = true
+      if (form.isConnected && (requestChanged || (refresh && !refresh.hidden))) form.querySelector('[type=submit]').disabled = true
     })
   })
   dialog.querySelector('[data-full-referral-thread]')?.addEventListener('click', () => openMessages(id).catch(showError))
   for (const control of dialog.querySelectorAll('[data-thread-page]')) {
-    control.addEventListener('click', () => openMessages(id, Number(control.dataset.threadPage), appointment).catch(showError))
+    control.addEventListener('click', () => openMessages(id, Number(control.dataset.threadPage), appointment, undefined, undefined, { followUp }).catch(showError))
   }
 }
 
@@ -2854,7 +2865,9 @@ app.addEventListener('click', async event => {
         control.disabled = false
       }
     } else if (control.dataset.referralMessages) {
-      await openMessages(control.dataset.referralMessages, 1, control.dataset.appointment)
+      await openMessages(control.dataset.referralMessages, 1, control.dataset.appointment, undefined, undefined, {
+        followUp: control.hasAttribute('data-request-follow-up')
+      })
     } else if (control.dataset.open) {
       await openReferral(control.dataset.open, null, { focusReply: control.hasAttribute('data-open-referral-reply') })
     } else if (control.matches('[data-schedule-action], [data-schedule-page]')) {

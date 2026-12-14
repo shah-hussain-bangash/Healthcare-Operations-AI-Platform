@@ -7,6 +7,8 @@ const limit = 20
 
 export function messageList(db, user, id, query, responseHours, dueSoonHours) {
   allow(user, ...roles)
+  const followUp = query.get('followUp') === '1'
+  if (followUp) allow(user, 'coordinator', 'reviewer')
   const page = Number(query.get('page') ?? 1)
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) throw new HttpError(400, 'invalid_filter')
   return transaction(db, () => {
@@ -64,6 +66,9 @@ export function messageList(db, user, id, query, responseHours, dueSoonHours) {
     audit(db, user, 'referral_messages_viewed', id)
     return {
       service: referral.service,
+      ...(followUp && referral.status === 'needs_info' && referral.request ? {
+        informationRequest: { text: referral.request, sentAt: referral.updated, version: referral.version }
+      } : {}),
       rows: rows.slice(0, limit).map(({ appointment, starts, questionId, questionText, questionCreated, ...row }) => ({
         ...row,
         ...(appointment ? { appointment: { id: appointment, starts } } : {}),
@@ -81,7 +86,14 @@ export function messageList(db, user, id, query, responseHours, dueSoonHours) {
 
 export function sendMessage(db, user, referral, input) {
   allow(user, ...roles)
-  const { inReplyTo, appointment, question } = input
+  const { inReplyTo, appointment, question, requestVersion } = input
+  if (requestVersion !== undefined) {
+    allow(user, 'coordinator', 'reviewer')
+    if (!Number.isSafeInteger(requestVersion) || requestVersion < 1 ||
+        inReplyTo !== undefined || appointment !== undefined || question !== undefined) {
+      throw new HttpError(400, 'invalid_input')
+    }
+  }
   if (inReplyTo !== undefined || question !== undefined) {
     allow(user, 'coordinator', 'reviewer')
     if (typeof inReplyTo !== 'string' || !referralId.test(inReplyTo) ||
@@ -95,7 +107,7 @@ export function sendMessage(db, user, referral, input) {
   }
   const message = input.text.trim()
   return transaction(db, () => {
-    findReferral(db, user, referral)
+    const current = findReferral(db, user, referral)
     if (appointment !== undefined) findReferralAppointment(db, user, appointment, referral)
     const result = () => ({
       id: input.id,
@@ -111,6 +123,9 @@ export function sendMessage(db, user, referral, input) {
         throw new HttpError(409, 'message_conflict')
       }
       return result()
+    }
+    if (requestVersion !== undefined && (current.status !== 'needs_info' || !current.request || current.version !== requestVersion)) {
+      throw new HttpError(409, 'information_request_changed')
     }
     if (inReplyTo !== undefined) {
       const latest = db.prepare(`SELECT id FROM referral_messages WHERE referral=?

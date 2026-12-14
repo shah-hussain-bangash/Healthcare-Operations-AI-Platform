@@ -69,6 +69,8 @@ Staff can use **Claim** on an unassigned reply in either queue. The refreshed ro
 
 **Work queues → Waiting for patient** opens unanswered information requests, oldest first. Each row shows when staff sent the request and how long it has been waiting. Opening the referral shows the outstanding question at the top. **Refresh requests** updates the queue and its **Last checked** time while keeping your filters and edits. **Copy queue link** shares the applied filters for staff sign-in without including the referral search or selection. [Waiting for patient screenshot](docs/evidence/after/en-staff-information-request-refresh.jpg)
 
+**Follow up** opens the referral conversation alongside the outstanding question. Staff write and send the message from there. The original request remains open for the patient’s reply. [Follow-up screenshot](docs/evidence/after/en-staff-information-request-follow-up.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |
