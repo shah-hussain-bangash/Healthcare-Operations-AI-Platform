@@ -71,6 +71,8 @@ Staff can use **Claim** on an unassigned reply in either queue. The refreshed ro
 
 **Follow up** opens the referral conversation alongside the outstanding question. Staff write and send the message from there. The original request remains open for the patient’s reply. The queue shows **Last follow-up** for messages sent through **Follow up** on the current request. Earlier messages remain in the conversation. [Follow-up screenshot](docs/evidence/after/en-staff-information-request-follow-up.jpg) · [Queue screenshot](docs/evidence/after/en-staff-last-follow-up.jpg)
 
+**Work queues → Requests needing follow-up** lists requests that have waited at least 24 hours without a recorded follow-up for the current request. Staff choose whether to send a message. A successful send clears the row from this queue. [Follow-up queue screenshot](docs/evidence/after/en-staff-requests-needing-follow-up.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |

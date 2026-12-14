@@ -117,6 +117,19 @@ export function overview(db, user) {
   return { counts, byService, days }
 }
 
+export const informationRequestFollowUps = `FROM referral_messages m
+  JOIN referral_message_requests followup ON followup.message=m.id
+  WHERE m.referral=r.id AND followup.request_version=r.version`
+
+const patientFollowUpCriteria = `r.status='needs_info' AND r.updated<=? AND r.request<>''
+  AND NOT EXISTS(SELECT 1 ${informationRequestFollowUps})`
+
+export function patientFollowUpCount(db, user) {
+  allow(user, ...careStaff)
+  return db.prepare(`SELECT COUNT(*) AS total FROM referrals r WHERE r.facility=? AND ${patientFollowUpCriteria}`)
+    .get(user.facility, responseCutoff(24)).total
+}
+
 export function pendingClarificationSummary(db, user) {
   allow(user, ...careStaff)
   const now = Date.now()
@@ -453,6 +466,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const search = (query.get('q') || '').trim().toLowerCase()
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
+  const patientFollowUp = attention === 'patient-followup'
   const clarification24h = attention === 'clarification-24h'
   const clarificationOnly = attention === 'clarification' || clarification24h
   const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
@@ -463,12 +477,12 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
   if ((status && !statuses.includes(status)) || (service && !services.includes(service)) ||
-      (attention && !awaitingReply && !clarificationOnly) || !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
+      (attention && !awaitingReply && !clarificationOnly && !patientFollowUp) || !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
       (search && !/^[a-f0-9-]{1,36}$/.test(search)) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
 
-  if (ownership || awaitingReply || clarificationOnly) allow(user, ...careStaff)
+  if (ownership || awaitingReply || clarificationOnly || patientFollowUp) allow(user, ...careStaff)
   const [where, parameters] = scope(user, 'r.')
   const constraints = [where]
   addReceivedRange(constraints, parameters, receivedRange(query))
@@ -478,6 +492,10 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   if (ownership) constraints.push(ownershipFilter[ownership])
   if (ownership === 'mine') parameters.push(user.id)
   const now = Date.now()
+  if (patientFollowUp) {
+    constraints.push(patientFollowUpCriteria)
+    parameters.push(responseCutoff(24, now))
+  }
   const cutoff = awaitingReply ? responseCutoff(responseHours, now) : null
   const dueSoonCutoff = appointmentOnly ? responseCutoff(responseHours - dueSoonHours, now) : null
   if (awaitingReply && !appointmentOnly) constraints.push('latest.author=r.patient')
@@ -504,13 +522,11 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
       : clarificationOnly ? latestClarificationJoin : ''
   if (appointmentOnly) parameters.unshift(cutoff, cutoff, dueSoonCutoff, user.facility)
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
-  const waitingForPatient = staff && status === 'needs_info' && !attention
+  const waitingForPatient = patientFollowUp || (staff && status === 'needs_info' && !attention)
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
     ${clarificationOnly ? ',clarification.responded AS clarificationReceived' : ''}
-    ${waitingForPatient ? `,(SELECT m.created FROM referral_messages m
-      JOIN referral_message_requests followup ON followup.message=m.id
-      WHERE m.referral=r.id AND followup.request_version=r.version
+    ${waitingForPatient ? `,(SELECT m.created ${informationRequestFollowUps}
       ORDER BY m.created DESC,m.id DESC LIMIT 1) AS lastFollowUpAt` : ''}
     ${clarificationOnly || awaitingReply ? ',COALESCE(o.version,0) AS ownershipVersion' : ''}
     ${awaitingReply ? `,${lastPatientMessage} AS lastPatientMessage,${updated} AS waitingSince,
@@ -527,7 +543,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   }
   return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}),
     ...(dueSoonOnly ? { dueSoonHours } : {}),
-    ...(clarificationOnly || (staff && status === 'needs_info' && !attention) ? { asOf: new Date(now).toISOString() } : {}) }
+    ...(clarificationOnly || waitingForPatient ? { asOf: new Date(now).toISOString() } : {}) }
 }
 
 export function getReferral(db, user, id) {

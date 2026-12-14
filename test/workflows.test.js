@@ -396,6 +396,40 @@ test('clarification preserves the original reason and service correction history
   assert.ok(!JSON.stringify(audit).includes(correction.rationale))
 })
 
+test('first follow-up queue excludes recent requests and stops repeat outreach', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T12:00:00.000Z') })
+  const { call, login } = await demoClient(t)
+  let patient = { cookie: await login('patient') }
+  let staff = { cookie: await login('coordinator') }
+  const id = randomUUID()
+  const path = '/api/referrals/' + id
+  const queue = '/api/referrals?attention=patient-followup&sort=oldest&q=' + id
+  await call('/api/referrals', { ...patient, data: { id, service: 'cardiology', reason: 'Synthetic referral' }, expected: 201 })
+  await call(path + '/transition', { ...staff, data: { action: 'request_information', version: 1, request: 'Synthetic request' } })
+  t.mock.timers.setTime(Date.parse('2026-12-09T11:59:59.999Z'))
+  staff = { cookie: await login('coordinator') }
+  patient = { cookie: await login('patient') }
+  const outside = { cookie: await login('coordinator', 'harbor') }
+  assert.deepEqual((await call(queue, staff)).json.rows, [])
+  t.mock.timers.setTime(Date.parse('2026-12-09T12:00:00Z'))
+  const ready = (await call(queue, staff)).json
+  assert.equal(ready.asOf, '2026-12-09T12:00:00.000Z')
+  assert.deepEqual(ready.rows.map(row => row.id), [id])
+  assert.deepEqual((await call(queue, outside)).json.rows, [])
+  await call(queue, { ...patient, expected: 403 })
+  const dashboard = '/api/operations'
+  const before = (await call(dashboard, staff)).json.patientFollowUps
+  const message = { id: randomUUID(), text: 'Synthetic follow-up', requestVersion: 2, firstFollowUpOnly: true }
+  const sent = (await call(path + '/messages', { ...staff, data: message, expected: 201 })).json
+  assert.deepEqual((await call(path + '/messages', { ...staff, data: message, expected: 201 })).json, sent)
+  const duplicate = { ...message, id: randomUUID() }
+  const rejected = await call(path + '/messages', { ...staff, data: duplicate, expected: 409 })
+  assert.equal(rejected.json.error, 'information_request_already_followed_up')
+  assert.deepEqual((await call(queue, staff)).json.rows, [])
+  assert.equal((await call(dashboard, staff)).json.patientFollowUps, before - 1)
+  assert.equal((await call(path, staff)).json.status, 'needs_info')
+})
+
 test('referral aging groups UTC receipt dates and links to the same facility-scoped queue', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T01:00:00Z') })
   const directory = mkdtempSync(join(tmpdir(), 'careops-aging-test-'))

@@ -1,6 +1,6 @@
 import { findReferralAppointment } from './appointments.js'
 import { audit, transaction } from './database.js'
-import { allow, appointmentReplyDeadline, findReferral, HttpError, pendingBookingMessages, referralId } from './referrals.js'
+import { allow, appointmentReplyDeadline, findReferral, HttpError, informationRequestFollowUps, pendingBookingMessages, referralId } from './referrals.js'
 
 const roles = ['patient', 'coordinator', 'reviewer']
 const limit = 20
@@ -86,7 +86,10 @@ export function messageList(db, user, id, query, responseHours, dueSoonHours) {
 
 export function sendMessage(db, user, referral, input) {
   allow(user, ...roles)
-  const { inReplyTo, appointment, question, requestVersion } = input
+  const { inReplyTo, appointment, question, requestVersion, firstFollowUpOnly } = input
+  if (firstFollowUpOnly !== undefined && (firstFollowUpOnly !== true || requestVersion === undefined)) {
+    throw new HttpError(400, 'invalid_input')
+  }
   if (requestVersion !== undefined) {
     allow(user, 'coordinator', 'reviewer')
     if (!Number.isSafeInteger(requestVersion) || requestVersion < 1 ||
@@ -131,6 +134,10 @@ export function sendMessage(db, user, referral, input) {
     }
     if (requestVersion !== undefined && (current.status !== 'needs_info' || !current.request || current.version !== requestVersion)) {
       throw new HttpError(409, 'information_request_changed')
+    }
+    if (firstFollowUpOnly && db.prepare(`SELECT 1 FROM referrals r
+      WHERE r.id=? AND EXISTS (SELECT 1 ${informationRequestFollowUps})`).get(referral)) {
+      throw new HttpError(409, 'information_request_already_followed_up')
     }
     if (inReplyTo !== undefined) {
       const latest = db.prepare(`SELECT id FROM referral_messages WHERE referral=?

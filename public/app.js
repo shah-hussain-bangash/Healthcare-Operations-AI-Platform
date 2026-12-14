@@ -167,7 +167,7 @@ function sharedReplyQueueContext(destination, hidden) {
   const filters = currentQueueFilters(destination)
   const { attention, service, ownership } = filters
   const labels = [
-    isWaitingForPatientQueue(filters) ? 'waitingForPatientQueue'
+    attention === 'patient-followup' ? 'patientFollowUpQueue' : isWaitingForPatientQueue(filters) ? 'waitingForPatientQueue'
       : attention === 'clarification-24h' ? 'clarificationQueue24h' : 'clarificationQueue',
     service || 'allServices', ownershipQueues[ownership] ?? 'allOwnership'
   ]
@@ -432,7 +432,7 @@ function isClarificationQueue(attention) {
 }
 
 function isWaitingForPatientQueue(filters) {
-  return filters?.status === 'needs_info' && !filters.attention
+  return filters?.attention === 'patient-followup' || (filters?.status === 'needs_info' && !filters.attention)
 }
 
 function lastRequestFollowUp(time) {
@@ -452,7 +452,7 @@ function table(rows, filters = null, selected = null, asOf) {
     : filters?.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsEmpty'
     : appointmentOnly ? 'appointmentQuestionsEmpty' : myOverdue ? 'myOverdueRepliesEmpty'
     : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty'
-      : waitingForPatient ? 'waitingForPatientQueueEmpty' : 'empty'
+      : filters?.attention === 'patient-followup' ? 'patientFollowUpQueueEmpty' : waitingForPatient ? 'waitingForPatientQueueEmpty' : 'empty'
   if (!rows.length) return `<p class="empty">${t(emptyLabel)}</p>`
   const reference = row => `<bdi class="ref" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>`
   const owner = row => operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
@@ -552,6 +552,7 @@ function filtersBar(filters) {
     </select></label>` : ''}
     ${operationsStaff() ? `<label>${t('queueAttention')}<select name="attention">
       ${option('', t('allAttention'), filters.attention)}
+      ${option('patient-followup', t('patientFollowUpQueue'), filters.attention)}
       ${option('clarification', t('clarificationQueue'), filters.attention)}
       ${option('clarification-24h', t('clarificationQueue24h'), filters.attention)}
       ${option('reply', t('patientReplyQueue'), filters.attention)}
@@ -1103,6 +1104,7 @@ function operationsCenter(operations, appointmentScope, waitingForPatient) {
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'clarification', sort: 'oldest' }), t('clarificationQueue'), pendingClarifications, 'pending', 'clarification')}
           ${queueLink(queueHash({ status: 'needs_info', sort: 'oldest' }), t('waitingForPatientQueue'), waitingForPatient, 'pending', 'patient-response')}
+          ${queueLink(queueHash({ attention: 'patient-followup', sort: 'oldest' }), t('patientFollowUpQueue'), operations.patientFollowUps, 'pending', 'patient-followup')}
           ${queueLink(queueHash({ attention: 'clarification-24h', sort: 'oldest' }), t('clarificationQueue24h'), pendingClarifications24h, 'pending24h', 'clarification')}
           <li data-oldest-clarification-slot${oldestPendingClarification ? '' : ' hidden'}>${oldestClarificationLink(operations)}</li>
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
@@ -1460,7 +1462,7 @@ function queuePageRecords(result, filters, selected) {
     ${filters.page > 1 || result.hasNext ? pager(filters.page, result.hasNext) : ''}`
 }
 
-async function refreshReplyReviewQueue(control) {
+async function refreshReplyReviewQueue(control, { announce = true } = {}) {
   if (control.getAttribute('aria-disabled') === 'true') return
   const hash = location.hash
   const view = control.closest('.queue-results')
@@ -1492,9 +1494,11 @@ async function refreshReplyReviewQueue(control) {
     const checked = view.querySelector('[data-reply-review-checked]')
     checked.dateTime = result.asOf
     checked.textContent = date(result.asOf)
-    notify(t(waiting ? 'waitingForPatientRefreshed' : 'clarificationQueueRefreshed'))
+    if (announce) notify(t(waiting ? 'waitingForPatientRefreshed' : 'clarificationQueueRefreshed'))
+    return true
   } catch {
     if (current()) notify(t(waiting ? 'waitingForPatientRefreshFailed' : 'clarificationQueueRefreshFailed'), true)
+    return false
   } finally {
     control.removeAttribute('aria-disabled')
     records.removeAttribute('aria-busy')
@@ -1520,8 +1524,9 @@ async function queueView(outcome) {
   const clarificationQueue = isClarificationQueue(filters.attention)
   const waitingForPatient = operationsStaff() && isWaitingForPatientQueue(filters)
   const clarificationIntro = filters.attention === 'clarification-24h' ? 'clarification24hIntro' : 'clarificationQueueIntro'
+  const waitingIntro = filters.attention === 'patient-followup' ? 'patientFollowUpQueueIntro' : 'waitingForPatientQueueIntro'
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
-    : t(clarificationQueue ? clarificationIntro : waitingForPatient ? 'waitingForPatientQueueIntro' : 'queueIntro')
+    : t(clarificationQueue ? clarificationIntro : waitingForPatient ? waitingIntro : 'queueIntro')
   const close = escape(queueHash(filters))
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
@@ -1532,6 +1537,7 @@ async function queueView(outcome) {
   return `<div class="review-workspace${selected ? ' has-selection' : ''}">
     <div class="queue-results">
       ${outcome ? clarificationReviewOutcome(outcome, nextClarificationAction(filters, rows[0])) : ''}
+      ${filters.attention === 'patient-followup' ? `<h2 id="request-follow-up-title">${t('patientFollowUpQueue')}</h2>` : ''}
       <p class="page-intro">${intro}</p>
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
       ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
@@ -2460,6 +2466,7 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery, {
   }
   const threadPage = thread.page ?? page
   const attention = currentQueueFilters().attention
+  const firstFollowUpOnly = followUp && attention === 'patient-followup'
   const fromReplyQueue = operationsStaff() && location.hash.split('?')[0] === '#queue' && isReplyQueue(attention)
   const fromAppointmentQueue = fromReplyQueue && isAppointmentReplyQueue(attention)
   const pendingBookings = thread.pendingAppointments ?? []
@@ -2559,10 +2566,10 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery, {
       try {
         sent = await request('/api/referrals/' + id + '/messages', {
           id: messageId, text, inReplyTo: replyTo, appointment: replyAppointment, question,
-          requestVersion: thread.informationRequest?.version
+          requestVersion: thread.informationRequest?.version, firstFollowUpOnly: firstFollowUpOnly || undefined
         })
       } catch (error) {
-        if (error.message === 'information_request_changed') requestChanged = true
+        if (['information_request_changed', 'information_request_already_followed_up'].includes(error.message)) requestChanged = true
         if (error.message === 'message_thread_changed' && refresh && form.isConnected) {
           refresh.hidden = false
         }
@@ -2592,6 +2599,17 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery, {
               const nextReply = controls[Math.min(nextIndex, controls.length - 1)]
               const target = reply ?? nextReply ?? document.querySelector('#main')
               target?.focus()
+            }
+          } else if (firstFollowUpOnly) {
+            dialog.close()
+            const control = document.querySelector('[data-refresh-patient-requests]')
+            if (control) {
+              control.focus()
+              const refreshed = await refreshReplyReviewQueue(control, { announce: false })
+              if (refreshed === false) {
+                notify(t('followUpSentRefreshFailed'), true)
+                return
+              }
             }
           } else await openMessages(id, 1, appointment, undefined, undefined, { followUp })
         }

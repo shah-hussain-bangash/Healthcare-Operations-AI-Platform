@@ -1526,6 +1526,20 @@ async function guidedReferral(lang, width, height) {
   const waitingForPatient = 'a:has([data-patient-response-count=pending])'
   await go('overview', waitingForPatient)
   assert.ok(await page(`${query(waitingForPatient + ' strong')}.textContent !== new Intl.NumberFormat(document.documentElement.lang).format(0)`))
+  const needsFollowUp = 'a:has([data-patient-followup-count=pending])'
+  await click(needsFollowUp)
+  const dueFollowUp = `${width < 600 ? '.referral-list' : 'table'} [data-request-follow-up]`
+  await visible(dueFollowUp)
+  assert.equal(await page('location.hash'), '#queue?attention=patient-followup&sort=oldest')
+  const dueRef = await page(`${query(dueFollowUp)}.dataset.referralMessages`)
+  await visible('#request-follow-up-title')
+  await checkpoint(`staff-requests-needing-follow-up-${lang}`, lang === 'en')
+  await openDialog(dueFollowUp, '[data-message-request]')
+  await fill('#message-form textarea', lang === 'ar' ? 'يرجى مراجعة الطلب.' : 'Please review the request.')
+  await submit('#message-form')
+  await wait(`!document.querySelector('#dialog').open && !${query(dueFollowUp + '[data-referral-messages="' + dueRef + '"]')}`)
+  assert.equal(await page('location.hash'), '#queue?attention=patient-followup&sort=oldest')
+  await go('overview', waitingForPatient)
   await click(waitingForPatient)
   const requestRows = `${width < 600 ? '.referral-list' : 'table'} [data-patient-request-sent]`
   await visible(requestRows)
