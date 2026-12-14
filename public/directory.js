@@ -1,6 +1,9 @@
 const fields = ['location', 'description', 'access']
 
-export function facilityDirectory({ t, escape, date, request, modal, commit, notify, render, patient, language, frame }) {
+const searchText = value => value.normalize('NFKD').replace(/[\p{M}ـ]/gu, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').toLowerCase()
+
+export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, language, frame }) {
   function profileValue(profile, field) {
     const preferred = language() === 'ar' ? 'Ar' : 'En'
     const fallback = preferred === 'Ar' ? 'En' : 'Ar'
@@ -14,13 +17,22 @@ export function facilityDirectory({ t, escape, date, request, modal, commit, not
     const intro = canEdit ? 'serviceDirectoryStaffIntro'
       : patient() ? 'serviceDirectoryPatientIntro' : 'serviceDirectoryReadOnlyIntro'
     return `<p class="page-intro">${t(intro)}</p>
+      <div class="filters card" id="service-filters">
+        <label>${t('serviceSearch')}<input type="search" name="q" dir="auto" maxlength="120" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" name="open"> ${t('serviceAcceptingOnly')}</label>
+      </div>
+      <p class="muted" id="service-result-count" role="status">${t('serviceResults')} ${number(profiles.length)}</p>
+      <p class="empty" id="service-empty" hidden>${t('serviceNoResults')}</p>
       <div class="service-directory">${profiles.map(profile => {
         const state = profile.intakeOpen ? 'serviceIntakeOpen' : 'serviceIntakePaused'
         const details = fields.map(field => {
           const value = profileValue(profile, field)
           return value ? `<dt>${t('service_' + field)}</dt>${value}` : ''
         }).join('')
-        return `<section class="card service-profile" aria-labelledby="service-${escape(profile.service)}">
+        const terms = [profile.service, ...serviceNames(profile.service),
+          ...fields.flatMap(field => [profile[field + 'En'], profile[field + 'Ar']])]
+        return `<section class="card service-profile" data-find-service="${escape(searchText(terms.join(' ')))}"
+          data-intake-open="${profile.intakeOpen}" aria-labelledby="service-${escape(profile.service)}">
           <div class="service-profile-heading"><h2 id="service-${escape(profile.service)}">${t(profile.service)}</h2><span class="badge ${state}">${t(state)}</span></div>
           ${details ? `<dl>${details}</dl>` : `<p class="muted">${t('serviceDetailsEmpty')}</p>`}
           ${canEdit ? `<div class="service-profile-footer">${profile.updated ? `<span class="muted">${t('updated')} ${date(profile.updated)}</span>` : ''}
@@ -28,6 +40,24 @@ export function facilityDirectory({ t, escape, date, request, modal, commit, not
           ${patient() && profile.intakeOpen ? `<div class="service-profile-footer"><button type="button" class="button primary" data-new data-service="${escape(profile.service)}">${t('startServiceReferral')}</button></div>` : ''}
         </section>`
       }).join('')}</div>`
+  }
+
+  function bind(view) {
+    const filters = view.querySelector('#service-filters')
+    if (!filters) return
+    filters.addEventListener('input', () => {
+      const words = searchText(filters.querySelector('[name=q]').value.trim()).split(/\s+/)
+      const openOnly = filters.querySelector('[name=open]').checked
+      let visible = 0
+      for (const card of view.querySelectorAll('[data-find-service]')) {
+        const matches = (!openOnly || card.dataset.intakeOpen === 'true') &&
+          words.every(word => card.dataset.findService.includes(word))
+        card.hidden = !matches
+        if (matches) visible++
+      }
+      view.querySelector('#service-result-count').textContent = t('serviceResults') + ' ' + number(visible)
+      view.querySelector('#service-empty').hidden = visible > 0
+    })
   }
 
   async function edit(service) {
@@ -78,5 +108,5 @@ export function facilityDirectory({ t, escape, date, request, modal, commit, not
     })
   }
 
-  return { view, edit }
+  return { view, bind, edit }
 }

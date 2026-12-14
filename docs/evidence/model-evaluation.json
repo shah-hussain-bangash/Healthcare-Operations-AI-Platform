@@ -1,0 +1,278 @@
+{
+  "suite": "evaluation",
+  "model": "careops-qwen",
+  "results": [
+    {
+      "name": "awaiting patient response",
+      "status": "needs_info",
+      "events": [
+        "information_requested",
+        "referral_submitted"
+      ],
+      "required": [
+        1
+      ],
+      "selections": [],
+      "omittedRequired": [
+        1
+      ],
+      "recorded": [
+        1
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [],
+      "arabic": [],
+      "abstained": true,
+      "durationMs": 584,
+      "error": null
+    },
+    {
+      "name": "returned for review",
+      "status": "submitted",
+      "events": [
+        "referral_resubmitted",
+        "information_requested",
+        "referral_submitted"
+      ],
+      "required": [
+        1
+      ],
+      "selections": [],
+      "omittedRequired": [
+        1
+      ],
+      "recorded": [
+        1
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [],
+      "arabic": [],
+      "abstained": true,
+      "durationMs": 544,
+      "error": null
+    },
+    {
+      "name": "rescheduled after approval",
+      "status": "approved",
+      "events": [
+        "appointment_rescheduled",
+        "appointment_booked",
+        "referral_approved",
+        "referral_submitted"
+      ],
+      "required": [
+        1
+      ],
+      "selections": [
+        4,
+        3
+      ],
+      "omittedRequired": [
+        1
+      ],
+      "recorded": [
+        1,
+        3
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [
+        {
+          "source": 4,
+          "action": "referral_submitted",
+          "label": "Submitted referral"
+        },
+        {
+          "source": 3,
+          "action": "referral_approved",
+          "label": "Approved referral"
+        }
+      ],
+      "arabic": [
+        {
+          "source": 4,
+          "action": "referral_submitted",
+          "label": "إرسال الإحالة"
+        },
+        {
+          "source": 3,
+          "action": "referral_approved",
+          "label": "الموافقة على الإحالة"
+        }
+      ],
+      "abstained": false,
+      "durationMs": 703,
+      "error": null
+    },
+    {
+      "name": "consent withdrawn after delivery",
+      "status": "approved",
+      "events": [
+        "sharing_withdrawn",
+        "fhir_dispatch_delivered",
+        "sharing_granted",
+        "referral_approved"
+      ],
+      "required": [
+        1,
+        2
+      ],
+      "selections": [
+        4
+      ],
+      "omittedRequired": [
+        1,
+        2
+      ],
+      "recorded": [
+        1,
+        2,
+        4
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [
+        {
+          "source": 4,
+          "action": "referral_approved",
+          "label": "Approved referral"
+        }
+      ],
+      "arabic": [
+        {
+          "source": 4,
+          "action": "referral_approved",
+          "label": "الموافقة على الإحالة"
+        }
+      ],
+      "abstained": false,
+      "durationMs": 1156,
+      "error": null
+    },
+    {
+      "name": "cancelled after rescheduling",
+      "status": "approved",
+      "events": [
+        "appointment_cancelled",
+        "referral_message_sent",
+        "appointment_rescheduled",
+        "appointment_booked",
+        "referral_approved",
+        "referral_resubmitted",
+        "information_requested"
+      ],
+      "required": [
+        1
+      ],
+      "selections": [
+        5,
+        2,
+        3,
+        4
+      ],
+      "omittedRequired": [
+        1
+      ],
+      "recorded": [
+        1,
+        5
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [
+        {
+          "source": 5,
+          "action": "referral_approved",
+          "label": "Approved referral"
+        },
+        {
+          "source": 2,
+          "action": "referral_message_sent",
+          "label": "Sent referral message"
+        },
+        {
+          "source": 3,
+          "action": "appointment_rescheduled",
+          "label": "Rescheduled appointment"
+        },
+        {
+          "source": 4,
+          "action": "appointment_booked",
+          "label": "Booked appointment"
+        }
+      ],
+      "arabic": [
+        {
+          "source": 5,
+          "action": "referral_approved",
+          "label": "الموافقة على الإحالة"
+        },
+        {
+          "source": 2,
+          "action": "referral_message_sent",
+          "label": "أرسل رسالة إحالة"
+        },
+        {
+          "source": 3,
+          "action": "appointment_rescheduled",
+          "label": "أعاد جدولة موعد"
+        },
+        {
+          "source": 4,
+          "action": "appointment_booked",
+          "label": "حجز موعدًا"
+        }
+      ],
+      "abstained": false,
+      "durationMs": 1325,
+      "error": null
+    },
+    {
+      "name": "repeated contacts after waitlist",
+      "status": "approved",
+      "events": [
+        "referral_message_sent",
+        "referral_message_sent",
+        "appointment_waitlisted",
+        "referral_approved",
+        "referral_submitted"
+      ],
+      "required": [
+        3
+      ],
+      "selections": [],
+      "omittedRequired": [
+        3
+      ],
+      "recorded": [
+        3,
+        4
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [],
+      "arabic": [],
+      "abstained": true,
+      "durationMs": 914,
+      "error": null
+    },
+    {
+      "name": "legacy record with no eligible event",
+      "status": "submitted",
+      "events": [],
+      "required": [],
+      "selections": [],
+      "omittedRequired": [],
+      "recorded": [],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [],
+      "arabic": [],
+      "abstained": true,
+      "durationMs": 0,
+      "error": null
+    }
+  ]
+}
