@@ -65,6 +65,8 @@ If a referral changes during review, the panel pauses submissions. **Reload refe
 
 Staff can use **Claim** on an unassigned reply in either queue. The refreshed row shows who owns it, and the referral stays available for review. [Claim action screenshot](docs/evidence/after/en-staff-clarification-claim.jpg)
 
+**Copy queue link** shares the current reply filters and sort order for handover. The link omits the referral search, selected referral, and page number. Authorized staff open the filtered queue after signing in. [Shared queue screenshot](docs/evidence/after/en-staff-clarification-share.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |

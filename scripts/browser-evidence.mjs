@@ -1649,6 +1649,37 @@ async function guidedReferral(lang, width, height) {
   await visible('[data-queue-page] ' + flaggedRow)
   assert.equal(await page('location.hash'), '#queue?ownership=escalated&attention=clarification&sort=oldest')
   assert.deepEqual(await displayedRefs(), [otherReferral])
+  const sharedQueue = 'queue?status=submitted&service=neurology&ownership=escalated&attention=clarification&receivedFrom=2000-01-01&receivedThrough=2099-12-31&sort=oldest'
+  const copyQueue = '[data-copy-clarification-queue-link]'
+  await go(sharedQueue, copyQueue)
+  await page(`(() => {
+    const url = new URL(location.href)
+    url.searchParams.set('localView', 'private')
+    url.hash += '&q=abc123&page=2&referral=' + ${quote(otherReferral)}
+    history.replaceState(null, '', url)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: async text => { window.copiedClarifications = text } } })
+  })()`)
+  await click(copyQueue)
+  const copiedQueue = await page('window.copiedClarifications')
+  assert.equal(copiedQueue, origin + '/#' + sharedQueue)
+  await page("navigator.clipboard.writeText = async () => { throw new Error('Clipboard unavailable') }")
+  const manualQueue = '[data-clarification-queue-url]'
+  await openDialog(copyQueue, manualQueue)
+  assert.equal(await page(`${query(manualQueue)}.value`), copiedQueue)
+  assert.equal(await page(`${query(manualQueue)}.selectionEnd`), copiedQueue.length)
+  await checkpoint(`staff-clarification-share-${lang}`, lang === 'en')
+  await close()
+  await signOut()
+  await command('Page.navigate', { url: copiedQueue })
+  const sharedContext = '[data-sign-clarification-context]'
+  await visible(sharedContext)
+  await click('[name=audience][value=patient]')
+  assert.equal(await page(`${query(sharedContext)}.checkVisibility()`), false)
+  await signIn('reviewer')
+  await visible('[data-queue-page] ' + flaggedRow)
+  assert.equal(await page('location.hash'), '#' + sharedQueue)
+  assert.deepEqual(await displayedRefs(), [otherReferral])
   await go('overview', '[data-oldest-clarification]')
   const oldestClarification = '[data-oldest-clarification]'
   await visible(oldestClarification)
