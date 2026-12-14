@@ -1533,6 +1533,43 @@ async function guidedReferral(lang, width, height) {
   const requestTimes = await page(`Array.from(document.querySelectorAll(${quote(requestRows)}), el => el.dateTime)`)
   assert.deepEqual(requestTimes, [...requestTimes].sort())
   assert.ok(await page(`${query(requestRows)}.closest('tr, li').querySelector('[data-patient-response-wait]').textContent.trim()`))
+  const requestRefresh = '[data-refresh-patient-requests]'
+  const requestChecked = '[data-reply-review-checked]'
+  const requestSearch = '#queue-filters [name=q]'
+  await fill(requestSearch, 'abc123')
+  const beforeRequestRefresh = await page(`${query(requestChecked)}.dateTime`)
+  await click(requestRefresh)
+  await wait(`${query(requestChecked)}.dateTime > ${quote(beforeRequestRefresh)}`)
+  assert.equal(await page(`${query(requestSearch)}.value`), 'abc123')
+  const requestSnapshot = await page(`${query(requestChecked)}.dateTime`)
+  await page(`(() => {
+    const fetchNormally = window.fetch
+    window.fetch = (url, options) => {
+      if (!url.startsWith('/api/referrals?')) return fetchNormally(url, options)
+      window.fetch = fetchNormally
+      return Promise.resolve(new Response('{}', { status: 503 }))
+    }
+  })()`)
+  await click(requestRefresh)
+  await visible('#notice.visible.problem')
+  await visible(requestRows)
+  assert.equal(await page(`${query(requestChecked)}.dateTime`), requestSnapshot)
+  const copyRequests = '[data-copy-clarification-queue-link]'
+  await page(`(() => {
+    history.replaceState(null, '', location.hash + '&q=abc123&page=2&referral=' + ${quote(ref)})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: async text => { window.copiedRequests = text } } })
+  })()`)
+  await click(copyRequests)
+  const copiedRequests = await page('window.copiedRequests')
+  assert.equal(copiedRequests, origin + '/#queue?status=needs_info&sort=oldest')
+  await checkpoint(`staff-information-request-refresh-${lang}`, lang === 'en', requestRefresh)
+  await signOut()
+  await command('Page.navigate', { url: copiedRequests })
+  await visible('[data-sign-reply-queue-context]')
+  await signIn('coordinator')
+  await visible(requestRows)
+  assert.equal(await page('location.hash'), '#queue?status=needs_info&sort=oldest')
   await go(`queue?q=${ref}&status=needs_info&sort=oldest&referral=${ref}`, '[data-open-patient-request]')
   const waitingPanel = '[data-open-patient-request]'
   assert.equal(await page(`${query(waitingPanel + ' .entered')}.textContent`), question)
@@ -1688,7 +1725,7 @@ async function guidedReferral(lang, width, height) {
   await close()
   await signOut()
   await command('Page.navigate', { url: copiedQueue })
-  const sharedContext = '[data-sign-clarification-context]'
+  const sharedContext = '[data-sign-reply-queue-context]'
   await visible(sharedContext)
   await click('[name=audience][value=patient]')
   assert.equal(await page(`${query(sharedContext)}.checkVisibility()`), false)
@@ -1713,7 +1750,7 @@ async function guidedReferral(lang, width, height) {
   await checkpoint(`staff-clarification-review-${lang}`, lang === 'en', latest)
   const filteredQueue = 'queue?service=cardiology&attention=clarification&sort=oldest'
   const refresh = '[data-refresh-clarifications]'
-  const checked = '[data-clarification-checked]'
+  const checked = '[data-reply-review-checked]'
   await go(filteredQueue, '.review-workspace:not(.has-selection) ' + refresh)
   const beforeRefresh = await page(`${query(checked)}.dateTime`)
   const search = '#queue-filters [name=q]'

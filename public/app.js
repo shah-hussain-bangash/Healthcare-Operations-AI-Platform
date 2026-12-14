@@ -162,15 +162,18 @@ function sharedBacklogContext(backlog, hidden) {
   </section>`
 }
 
-function sharedClarificationContext(destination, hidden) {
+function sharedReplyQueueContext(destination, hidden) {
   if (!destination) return ''
-  const { attention, service, ownership } = currentQueueFilters(destination)
+  const filters = currentQueueFilters(destination)
+  const { attention, service, ownership } = filters
   const labels = [
-    attention === 'clarification-24h' ? 'clarificationQueue24h' : 'clarificationQueue',
+    isWaitingForPatientQueue(filters) ? 'waitingForPatientQueue'
+      : attention === 'clarification-24h' ? 'clarificationQueue24h' : 'clarificationQueue',
     service || 'allServices', ownershipQueues[ownership] ?? 'allOwnership'
   ]
-  return `<section class="sign-backlog-context" aria-labelledby="sign-clarification-title" data-sign-clarification-context${hidden ? ' hidden' : ''}>
-    <h2 id="sign-clarification-title">${t('sharedClarificationQueue')}</h2>
+  const title = isWaitingForPatientQueue(filters) ? 'sharedWaitingForPatientQueue' : 'sharedClarificationQueue'
+  return `<section class="sign-backlog-context" aria-labelledby="sign-reply-queue-title" data-sign-reply-queue-context${hidden ? ' hidden' : ''}>
+    <h2 id="sign-reply-queue-title">${t(title)}</h2>
     <ul role="list">${labels.map(label => `<li>${t(label)}</li>`).join('')}</ul>
   </section>`
 }
@@ -181,10 +184,10 @@ function signIn() {
   const problem = params.get('signin')
   const signin = Object.hasOwn(errors, problem) ? errors[problem] : null
   const pending = !session.demo && signin ? sessionStorage.getItem('careops-backlog-return') ?? '' : ''
-  const staffDestination = appointmentBacklogReturn(location.hash) || clarificationQueueReturn(location.hash)
-    || appointmentBacklogReturn(pending) || clarificationQueueReturn(pending)
+  const staffDestination = appointmentBacklogReturn(location.hash) || sharedReplyQueueReturn(location.hash)
+    || appointmentBacklogReturn(pending) || sharedReplyQueueReturn(pending)
   const backlog = appointmentBacklogReturn(staffDestination)
-  const clarification = clarificationQueueReturn(staffDestination)
+  const replyQueue = sharedReplyQueueReturn(staffDestination)
   const previous = document.querySelector('#demo-form')
   const guided = session.demo && location.hash === '#demo-guide'
   const guideSelection = demoSignInSelection(params)
@@ -204,7 +207,7 @@ function signIn() {
           <p>${t(session.demo ? 'signInIntro' : 'organizationAccount')}</p>
           ${signin ? `<p class="inline-error" role="alert">${t(signin)}</p>` : ''}
           ${sharedBacklogContext(backlog, session.demo && patientDemo)}
-          ${sharedClarificationContext(clarification, session.demo && patientDemo)}
+          ${sharedReplyQueueContext(replyQueue, session.demo && patientDemo)}
           ${guided ? `<p class="form-help" data-guide-signin>${t('guideSignIn')}</p>` : ''}
           ${session.demo ? `
             <form id="demo-form" class="stack sign-form">
@@ -281,7 +284,7 @@ function signIn() {
   demoForm?.addEventListener('change', event => {
     if (event.target.name !== 'audience') return
     const patientWorkspace = event.target.value === 'patient'
-    for (const context of document.querySelectorAll('[data-sign-backlog-context], [data-sign-clarification-context]')) {
+    for (const context of document.querySelectorAll('[data-sign-backlog-context], [data-sign-reply-queue-context]')) {
       context.hidden = patientWorkspace
     }
     const staffProfile = demoForm.querySelector('[data-staff-profile]')
@@ -429,7 +432,7 @@ function isClarificationQueue(attention) {
 }
 
 function isWaitingForPatientQueue(filters) {
-  return operationsStaff() && filters?.status === 'needs_info' && !filters.attention
+  return filters?.status === 'needs_info' && !filters.attention
 }
 
 function table(rows, filters = null, selected = null, asOf) {
@@ -1224,9 +1227,10 @@ function appointmentBacklogReturn(hash) {
   return route === '#overview' && params.get('section') === 'appointment-backlog' ? appointmentBacklogHash(params) : ''
 }
 
-function clarificationQueueReturn(hash) {
-  const { status, service, ownership, attention, receivedFrom, receivedThrough, sort } = currentQueueFilters(hash)
-  if (hash.split('?')[0] !== '#queue' || !isClarificationQueue(attention)) return ''
+function sharedReplyQueueReturn(hash) {
+  const filters = currentQueueFilters(hash)
+  const { status, service, ownership, attention, receivedFrom, receivedThrough, sort } = filters
+  if (hash.split('?')[0] !== '#queue' || !(isClarificationQueue(attention) || isWaitingForPatientQueue(filters))) return ''
   const datesValid = [receivedFrom, receivedThrough].every(value => {
     if (!value) return true
     const date = new Date(value)
@@ -1447,7 +1451,7 @@ function queuePageRecords(result, filters, selected) {
     ${filters.page > 1 || result.hasNext ? pager(filters.page, result.hasNext) : ''}`
 }
 
-async function refreshClarificationQueue(control) {
+async function refreshReplyReviewQueue(control) {
   if (control.getAttribute('aria-disabled') === 'true') return
   const hash = location.hash
   const view = control.closest('.queue-results')
@@ -1455,6 +1459,7 @@ async function refreshClarificationQueue(control) {
   const next = view.querySelector('[data-clarification-outcome-next]')
   const filters = currentQueueFilters()
   const previousPage = filters.page
+  const waiting = isWaitingForPatientQueue(filters)
   const panel = view.parentElement.querySelector('[data-referral-panel]')
   const selected = panel?.dataset.referralPanel
   const current = () => control.isConnected && location.hash === hash
@@ -1475,12 +1480,12 @@ async function refreshClarificationQueue(control) {
       next.innerHTML = nextClarificationAction(filters, result.rows[0])
       next.hidden = !result.rows.length
     }
-    const checked = view.querySelector('[data-clarification-checked]')
+    const checked = view.querySelector('[data-reply-review-checked]')
     checked.dateTime = result.asOf
     checked.textContent = date(result.asOf)
-    notify(t('clarificationQueueRefreshed'))
+    notify(t(waiting ? 'waitingForPatientRefreshed' : 'clarificationQueueRefreshed'))
   } catch {
-    if (current()) notify(t('clarificationQueueRefreshFailed'), true)
+    if (current()) notify(t(waiting ? 'waitingForPatientRefreshFailed' : 'clarificationQueueRefreshFailed'), true)
   } finally {
     control.removeAttribute('aria-disabled')
     records.removeAttribute('aria-busy')
@@ -1504,9 +1509,10 @@ async function queueView(outcome) {
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
       : filters.attention === 'appointment' ? 'appointmentQuestionsIntro' : 'patientReplyQueueIntro')
   const clarificationQueue = isClarificationQueue(filters.attention)
+  const waitingForPatient = operationsStaff() && isWaitingForPatientQueue(filters)
   const clarificationIntro = filters.attention === 'clarification-24h' ? 'clarification24hIntro' : 'clarificationQueueIntro'
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
-    : t(clarificationQueue ? clarificationIntro : isWaitingForPatientQueue(filters) ? 'waitingForPatientQueueIntro' : 'queueIntro')
+    : t(clarificationQueue ? clarificationIntro : waitingForPatient ? 'waitingForPatientQueueIntro' : 'queueIntro')
   const close = escape(queueHash(filters))
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
@@ -1522,10 +1528,11 @@ async function queueView(outcome) {
       ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
         ${t('viewAppointmentBacklog')}</a></p>` : ''}
       <section class="card">
-        ${clarificationQueue ? `<div class="card-head clarification-refresh">
-          <p class="muted">${t('clarificationQueueChecked')} · <time data-clarification-checked datetime="${escape(asOf)}">${date(asOf)}</time></p>
+        ${clarificationQueue || waitingForPatient ? `<div class="card-head clarification-refresh">
+          <p class="muted">${t('clarificationQueueChecked')} · <time data-reply-review-checked datetime="${escape(asOf)}">${date(asOf)}</time></p>
           <div class="schedule-actions">
-            ${button('refreshClarificationQueue', 'secondary', 'data-refresh-clarifications')}
+            ${button(waitingForPatient ? 'refreshPatientRequests' : 'refreshClarificationQueue', 'secondary',
+              waitingForPatient ? 'data-refresh-patient-requests' : 'data-refresh-clarifications')}
             ${button('copyClarificationQueueLink', 'secondary', 'data-copy-clarification-queue-link')}
           </div>
         </div>` : ''}
@@ -2736,8 +2743,8 @@ app.addEventListener('click', async event => {
   const control = event.target.closest('button')
   if (!control) return
   try {
-    if (control.matches('[data-refresh-clarifications]')) {
-      await refreshClarificationQueue(control)
+    if (control.matches('[data-refresh-clarifications], [data-refresh-patient-requests]')) {
+      await refreshReplyReviewQueue(control)
     } else if (control.matches('[data-language]')) {
       lang = lang === 'en' ? 'ar' : 'en'
       localStorage.setItem('careops-language', lang)
@@ -2817,8 +2824,9 @@ app.addEventListener('click', async event => {
         manual: 'copyAppointmentBacklogManually', field: 'data-appointment-backlog-url'
       })
     } else if (control.matches('[data-copy-clarification-queue-link]')) {
-      await copyStaffViewLink(control, clarificationQueueReturn(location.hash), {
-        title: 'copyClarificationQueueLink', copied: 'clarificationQueueLinkCopied',
+      await copyStaffViewLink(control, sharedReplyQueueReturn(location.hash), {
+        title: 'copyClarificationQueueLink', copied: isWaitingForPatientQueue(currentQueueFilters())
+          ? 'waitingForPatientLinkCopied' : 'clarificationQueueLinkCopied',
         manual: 'copyClarificationQueueManually', field: 'data-clarification-queue-url'
       })
     } else if (control.matches('[data-missed-replies]')) {
@@ -2873,7 +2881,7 @@ try {
   Object.assign(session, await request('/api/session'))
   if (session.user) {
     const pending = sessionStorage.getItem('careops-backlog-return') ?? ''
-    const destination = appointmentBacklogReturn(pending) || clarificationQueueReturn(pending)
+    const destination = appointmentBacklogReturn(pending) || sharedReplyQueueReturn(pending)
     sessionStorage.removeItem('careops-backlog-return')
     if (operationsStaff() && !location.hash && destination) history.replaceState(null, '', '/' + destination)
   }
