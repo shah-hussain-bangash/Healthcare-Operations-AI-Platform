@@ -521,7 +521,8 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
     }
   }
   return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}),
-    ...(dueSoonOnly ? { dueSoonHours } : {}), ...(clarificationOnly ? { asOf: new Date(now).toISOString() } : {}) }
+    ...(dueSoonOnly ? { dueSoonHours } : {}),
+    ...(clarificationOnly || (staff && status === 'needs_info' && !attention) ? { asOf: new Date(now).toISOString() } : {}) }
 }
 
 export function getReferral(db, user, id) {

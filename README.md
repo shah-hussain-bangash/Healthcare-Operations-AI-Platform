@@ -67,6 +67,8 @@ Staff can use **Claim** on an unassigned reply in either queue. The refreshed ro
 
 **Copy queue link** shares the current reply filters and sort order for handover. The link omits the referral search, selected referral, and page number. Authorized staff open the filtered queue after signing in. [Shared queue screenshot](docs/evidence/after/en-staff-clarification-share.jpg)
 
+**Work queues → Waiting for patient** opens unanswered information requests, oldest first. Each row shows when staff sent the request and how long it has been waiting. Opening the referral shows the outstanding question at the top. [Waiting for patient screenshot](docs/evidence/after/en-staff-waiting-for-patient.jpg)
+
 ![Patient referral progress showing approval, the booked appointment, and current sharing status](docs/evidence/after/en-patient-referral-progress.jpg)
 
 | Workspace | What the portfolio preview supports |

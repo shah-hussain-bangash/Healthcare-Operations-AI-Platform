@@ -428,9 +428,14 @@ function isClarificationQueue(attention) {
   return attention === 'clarification' || attention === 'clarification-24h'
 }
 
+function isWaitingForPatientQueue(filters) {
+  return operationsStaff() && filters?.status === 'needs_info' && !filters.attention
+}
+
 function table(rows, filters = null, selected = null, asOf) {
   const replyQueue = isReplyQueue(filters?.attention)
   const clarificationQueue = isClarificationQueue(filters?.attention)
+  const waitingForPatient = isWaitingForPatientQueue(filters)
   const overdue = filters?.attention === 'overdue'
   const myOverdue = overdue && filters.ownership === 'mine'
   const appointmentOnly = isAppointmentReplyQueue(filters?.attention)
@@ -438,7 +443,8 @@ function table(rows, filters = null, selected = null, asOf) {
     : clarificationQueue ? 'clarificationQueueEmpty' : filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
     : filters?.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsEmpty'
     : appointmentOnly ? 'appointmentQuestionsEmpty' : myOverdue ? 'myOverdueRepliesEmpty'
-    : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty' : 'empty'
+    : overdue ? 'overdueRepliesEmpty' : replyQueue ? 'patientReplyQueueEmpty'
+      : waitingForPatient ? 'waitingForPatientQueueEmpty' : 'empty'
   if (!rows.length) return `<p class="empty">${t(emptyLabel)}</p>`
   const reference = row => `<bdi class="ref" title="${escape(row.id)}">#${escape(row.id.slice(0, 8).toUpperCase())}</bdi>`
   const owner = row => operationsStaff() ? `<div class="queue-owner"><bdi>${escape(row.owner ?? t('ownerUnassigned'))}</bdi>
@@ -460,7 +466,9 @@ function table(rows, filters = null, selected = null, asOf) {
       ${canClaim ? claim(row) : ''}${details(row)}</div>`
   }
   const showReceived = filters?.receivedFrom || filters?.receivedThrough || filters?.sort === 'receivedOldest'
-  const dateLabel = replyQueue ? 'replyDeadline' : clarificationQueue ? 'clarificationReceived' : showReceived ? 'receivedUtc' : 'updated'
+  const dateLabel = replyQueue ? 'replyDeadline' : clarificationQueue ? 'clarificationReceived'
+    : waitingForPatient ? 'requestSentOn' : showReceived ? 'receivedUtc' : 'updated'
+  const receivedDate = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' })
   const timestamp = row => {
     if (replyQueue) return `<div class="reply-deadline">
       <time datetime="${escape(row.replyDueAt)}">${date(row.replyDueAt)}</time>
@@ -480,8 +488,14 @@ function table(rows, filters = null, selected = null, asOf) {
       <time data-clarification-received datetime="${escape(row.clarificationReceived)}">${date(row.clarificationReceived)}</time>
       <small class="muted" data-clarification-wait>${clarificationWait(row.clarificationReceived, asOf)}</small>
     </div>`
+    if (waitingForPatient) return `<div class="reply-deadline">
+      <time data-patient-request-sent datetime="${escape(row.updated)}">${date(row.updated)}</time>
+      <small class="muted" data-patient-response-wait>${clarificationWait(row.updated, asOf)}</small>
+      ${showReceived ? `<small class="muted">${t('receivedUtc')} ·
+        <time datetime="${escape(row.created)}">${receivedDate.format(new Date(row.created))}</time></small>` : ''}
+    </div>`
     const value = showReceived ? row.created : row.updated
-    const display = showReceived ? new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : date(value)
+    const display = showReceived ? receivedDate.format(new Date(value)) : date(value)
     return `<time class="muted" datetime="${escape(value)}">${display}</time>`
   }
   return `<div class="referral-records"><div class="table-scroll"><table class="referrals-table"><thead><tr>
@@ -494,7 +508,7 @@ function table(rows, filters = null, selected = null, asOf) {
     <ul class="referral-list">${rows.map(row => `<li>
       <div class="referral-list-heading"><strong>${t(row.service)}</strong>${reference(row)}</div>
       <div>${badge(row.status)}${owner(row)}</div>
-      <div class="referral-list-footer"><div>${showReceived || replyQueue || clarificationQueue ? `<small class="muted">${t(dateLabel)}</small>` : ''}${timestamp(row)}</div>${action(row)}</div>
+      <div class="referral-list-footer"><div>${showReceived || replyQueue || clarificationQueue || waitingForPatient ? `<small class="muted">${t(dateLabel)}</small>` : ''}${timestamp(row)}</div>${action(row)}</div>
     </li>`).join('')}</ul></div>`
 }
 
@@ -775,7 +789,7 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${operationsStaff() ? operationsCenter(operations, appointmentReportScope(dates)) + replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
+    ${operationsStaff() ? operationsCenter(operations, appointmentReportScope(dates), counts.get('needs_info') ?? 0) + replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
     ${aging ? agingPanel(aging, filters, replyFilters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}
@@ -1049,7 +1063,7 @@ function oldestClarificationLink({ oldestPendingClarification: oldest, clarifica
   </a>`
 }
 
-function operationsCenter(operations, appointmentScope) {
+function operationsCenter(operations, appointmentScope, waitingForPatient) {
   if (!operations) return `<section class="card operations-center">
     <div class="card-head"><h2>${t('operationsCenter')}</h2></div>
     <p class="empty">${t('operationsUnavailable')}</p>
@@ -1076,6 +1090,7 @@ function operationsCenter(operations, appointmentScope) {
         <ul class="operations-list task-list">${Object.entries(ownershipQueues).map(([key, label]) =>
           queueLink(queueHash({ ownership: key }), t(label), ownership[key])).join('')}
           ${queueLink(queueHash({ attention: 'clarification', sort: 'oldest' }), t('clarificationQueue'), pendingClarifications, 'pending', 'clarification')}
+          ${queueLink(queueHash({ status: 'needs_info', sort: 'oldest' }), t('waitingForPatientQueue'), waitingForPatient, 'pending', 'patient-response')}
           ${queueLink(queueHash({ attention: 'clarification-24h', sort: 'oldest' }), t('clarificationQueue24h'), pendingClarifications24h, 'pending24h', 'clarification')}
           <li data-oldest-clarification-slot${oldestPendingClarification ? '' : ' hidden'}>${oldestClarificationLink(operations)}</li>
           ${queueLink(queueHash({ attention: 'reply', sort: 'oldest' }), t('patientReplyQueue'), waitingForReply)}
@@ -1491,7 +1506,7 @@ async function queueView(outcome) {
   const clarificationQueue = isClarificationQueue(filters.attention)
   const clarificationIntro = filters.attention === 'clarification-24h' ? 'clarification24hIntro' : 'clarificationQueueIntro'
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
-    : t(clarificationQueue ? clarificationIntro : 'queueIntro')
+    : t(clarificationQueue ? clarificationIntro : isWaitingForPatientQueue(filters) ? 'waitingForPatientQueueIntro' : 'queueIntro')
   const close = escape(queueHash(filters))
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
@@ -1924,6 +1939,7 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
   const approve = review && session.user.role === 'reviewer'
   const exportable = session.user.role === 'reviewer' && row.status === 'approved'
   const resubmit = patient() && row.status === 'needs_info'
+  const openRequest = operationsStaff() && row.status === 'needs_info' && row.request
   const staffNextAction = { needs_info: 'waitingForPatient', submitted: 'reviewNextStep', approved: 'readyForScheduling' }[row.status]
   const details = `
     <div class="referral-summary">
@@ -1932,6 +1948,11 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
       ${patient() ? '' : `<p>${t(staffNextAction)}</p>`}
     </div>
     ${resubmit ? patientReferralReply(row) : ''}
+    ${openRequest ? `<section class="referral-clarification" aria-labelledby="open-request-title" data-open-patient-request>
+      <h3 id="open-request-title">${t('requestLabel')}</h3>
+      <p class="entered" dir="auto">${escape(row.request)}</p>
+      <p class="muted">${t('requestSentOn')} · <time datetime="${escape(row.updated)}">${date(row.updated)}</time></p>
+    </section>` : ''}
     ${patient() ? patientReferralProgress(row) : ''}
     ${latestClarification ? `<section class="referral-clarification" aria-labelledby="latest-clarification-title" data-latest-clarification>
       <h3 id="latest-clarification-title">${t('clarificationReceived')}</h3>
@@ -1941,7 +1962,7 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
     <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
       <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
     <h3>${t('reason')}</h3><p class="entered" dir="auto">${escape(row.reason)}</p>
-    ${row.request && !resubmit ? `<h3>${t('requestLabel')}</h3><p class="entered" dir="auto">${escape(row.request)}</p>` : ''}
+    ${row.request && !resubmit && !openRequest ? `<h3>${t('requestLabel')}</h3><p class="entered" dir="auto">${escape(row.request)}</p>` : ''}
     ${row.serviceCorrections?.length ? `<section class="referral-history">
       <h3>${t('serviceCorrectionHistory')}</h3>
       <ol class="timeline">${row.serviceCorrections.map(item => `<li>

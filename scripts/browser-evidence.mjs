@@ -1523,6 +1523,22 @@ async function guidedReferral(lang, width, height) {
   await fill('[data-transition=request_information] textarea', question)
   await submit('[data-transition=request_information]')
   await visible(step('reply'))
+  const waitingForPatient = 'a:has([data-patient-response-count=pending])'
+  await go('overview', waitingForPatient)
+  assert.ok(await page(`${query(waitingForPatient + ' strong')}.textContent !== new Intl.NumberFormat(document.documentElement.lang).format(0)`))
+  await click(waitingForPatient)
+  const requestRows = `${width < 600 ? '.referral-list' : 'table'} [data-patient-request-sent]`
+  await visible(requestRows)
+  assert.equal(await page('location.hash'), '#queue?status=needs_info&sort=oldest')
+  const requestTimes = await page(`Array.from(document.querySelectorAll(${quote(requestRows)}), el => el.dateTime)`)
+  assert.deepEqual(requestTimes, [...requestTimes].sort())
+  assert.ok(await page(`${query(requestRows)}.closest('tr, li').querySelector('[data-patient-response-wait]').textContent.trim()`))
+  await go(`queue?q=${ref}&status=needs_info&sort=oldest&referral=${ref}`, '[data-open-patient-request]')
+  const waitingPanel = '[data-open-patient-request]'
+  assert.equal(await page(`${query(waitingPanel + ' .entered')}.textContent`), question)
+  assert.equal(await page(`${query(waitingPanel + ' time')}.dateTime`), await page(`${query(requestRows)}.dateTime`))
+  await checkpoint(`staff-waiting-for-patient-${lang}`, lang === 'en', waitingPanel)
+  await go('demo-guide', step('reply'))
   await switchRole('patient', 'reply')
   await openDialog(step('reply') + ' [data-open]', '[data-transition=resubmit]')
   await visible('[data-referral-review-stage=needs_info]')

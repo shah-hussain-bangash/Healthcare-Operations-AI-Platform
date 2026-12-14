@@ -284,10 +284,16 @@ test('clarification preserves the original reason and service correction history
   assert.deepEqual((await call(queue, outside)).json.rows, [])
   await call(queue, { ...patient, expected: 403 })
   await send(coordinator, { action: 'request_information', version: 4, request: 'Confirm preferred day.' })
+  const awaitingPatient = '/api/referrals?status=needs_info&sort=oldest&q=' + id
+  const waiting = (await call(awaitingPatient, reviewer)).json
+  assert.equal(waiting.asOf, '2026-12-08T12:00:00.000Z')
+  assert.deepEqual(waiting.rows.map(row => [row.id, row.updated]), [[id, waiting.asOf]])
+  assert.deepEqual((await call(awaitingPatient, outside)).json.rows, [])
   assert.deepEqual((await call(queue, coordinator)).json.rows, [])
   assert.equal((await call('/api/operations', coordinator)).json.pendingClarifications, 0)
   t.mock.timers.setTime(Date.parse('2026-12-08T12:03:00Z'))
   await send(patient, { action: 'resubmit', version: 5, response: 'Any weekday.' })
+  assert.deepEqual((await call(awaitingPatient, reviewer)).json.rows, [])
   const updated = (await call(path, reviewer)).json
   assert.deepEqual(updated.clarifications.map(row => row.response), ['Any weekday.', reply])
   assert.deepEqual((await call(queue, coordinator)).json.rows.map(row => row.clarificationReceived), [updated.clarifications[0].responded])
