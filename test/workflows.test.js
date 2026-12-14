@@ -261,6 +261,8 @@ test('clarification preserves the original reason and service correction history
   const question = 'Confirm the preferred appointment time.'
   const reply = 'Morning is preferred.'
   await send(coordinator, { action: 'request_information', version: 2, request: question })
+  const earlierFollowUp = { id: randomUUID(), text: 'Synthetic follow-up to the earlier request.', requestVersion: 3 }
+  await call(path + '/messages', { ...coordinator, data: earlierFollowUp, expected: 201 })
   await send(patient, { action: 'resubmit', version: 3, response: ' ' }, 400)
   await send(patient, { action: 'resubmit', version: 3, reason: form.reason }, 400)
   await send(patient, { action: 'resubmit', version: 3, response: reply })
@@ -287,7 +289,7 @@ test('clarification preserves the original reason and service correction history
   const awaitingPatient = '/api/referrals?status=needs_info&sort=oldest&q=' + id
   const waiting = (await call(awaitingPatient, reviewer)).json
   assert.equal(waiting.asOf, '2026-12-08T12:00:00.000Z')
-  assert.deepEqual(waiting.rows.map(row => [row.id, row.updated]), [[id, waiting.asOf]])
+  assert.deepEqual(waiting.rows.map(row => [row.id, row.updated, row.lastFollowUpAt]), [[id, waiting.asOf, null]])
   assert.deepEqual((await call(awaitingPatient, outside)).json.rows, [])
   assert.deepEqual((await call(queue, coordinator)).json.rows, [])
   assert.equal((await call('/api/operations', coordinator)).json.pendingClarifications, 0)
@@ -298,17 +300,24 @@ test('clarification preserves the original reason and service correction history
   await call(followUp + '?followUp=1', { ...patient, expected: 403 })
   await call(followUp, { ...patient, data: message, expected: 403 })
   await call(followUp, { ...outside, data: message, expected: 404 })
-  await call(followUp, { ...coordinator, data: message, expected: 201 })
-  assert.deepEqual((await call(followUp, patient)).json.rows.map(row => row.text), [message.text])
-  assert.equal((await call(awaitingPatient, reviewer)).json.rows[0].updated, waiting.asOf)
+  t.mock.timers.setTime(Date.parse('2026-12-08T12:01:00Z'))
+  const sentFollowUp = (await call(followUp, { ...coordinator, data: message, expected: 201 })).json
+  assert.equal(sentFollowUp.followUpSentAt, '2026-12-08T12:01:00.000Z')
+  const generalMessage = { id: randomUUID(), text: 'Synthetic standalone conversation message.' }
+  t.mock.timers.setTime(Date.parse('2026-12-08T12:02:00Z'))
+  await call(followUp, { ...coordinator, data: generalMessage, expected: 201 })
+  assert.deepEqual((await call(followUp, patient)).json.rows.map(row => row.id), [generalMessage.id, message.id, earlierFollowUp.id])
+  const waitingAfterFollowUp = (await call(awaitingPatient, reviewer)).json.rows[0]
+  assert.equal(waitingAfterFollowUp.lastFollowUpAt, sentFollowUp.followUpSentAt)
+  assert.equal(waitingAfterFollowUp.updated, waiting.asOf)
   t.mock.timers.setTime(Date.parse('2026-12-08T12:03:00Z'))
   await send(patient, { action: 'resubmit', version: 5, response: 'Any weekday.' })
   assert.deepEqual((await call(awaitingPatient, reviewer)).json.rows, [])
   assert.equal((await call(followUp + '?followUp=1', coordinator)).json.informationRequest, undefined)
-  await call(followUp, { ...coordinator, data: message, expected: 201 })
+  assert.deepEqual((await call(followUp, { ...coordinator, data: message, expected: 201 })).json, sentFollowUp)
   const staleMessage = { ...message, id: randomUUID() }
   assert.equal((await call(followUp, { ...coordinator, data: staleMessage, expected: 409 })).json.error, 'information_request_changed')
-  assert.deepEqual((await call(followUp, patient)).json.rows.map(row => row.id), [message.id])
+  assert.deepEqual((await call(followUp, patient)).json.rows.map(row => row.id), [generalMessage.id, message.id, earlierFollowUp.id])
   const updated = (await call(path, reviewer)).json
   assert.deepEqual(updated.clarifications.map(row => row.response), ['Any weekday.', reply])
   assert.deepEqual((await call(queue, coordinator)).json.rows.map(row => row.clarificationReceived), [updated.clarifications[0].responded])

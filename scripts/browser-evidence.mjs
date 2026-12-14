@@ -1578,6 +1578,8 @@ async function guidedReferral(lang, width, height) {
   const followUpQueue = `queue?q=${ref}&status=needs_info&sort=oldest`
   const followUpAction = `${width < 600 ? '.referral-list' : 'table'} [data-request-follow-up][data-referral-messages="${ref}"]`
   await go(followUpQueue, '.review-workspace:not(.has-selection) ' + followUpAction)
+  const lastFollowUp = `${width < 600 ? '.referral-list' : 'table'} [data-last-request-follow-up="${ref}"] time`
+  assert.equal(await page(`Boolean(${query(lastFollowUp)})`), false)
   await openDialog(followUpAction, '[data-message-request]')
   assert.equal(await page("document.querySelector('[data-message-request] .entered').textContent"), question)
   const message = lang === 'ar' ? 'يرجى مراجعة طلب المعلومات في الإحالة.' : 'Please check the information request in your referral.'
@@ -1587,8 +1589,13 @@ async function guidedReferral(lang, width, height) {
   await wait(`document.querySelector('#dialog .message-list')?.textContent.includes(${quote(message)})`)
   assert.equal(await page('location.hash'), '#' + followUpQueue)
   await close()
-  await visible(followUpAction)
+  await visible(lastFollowUp)
   assert.equal(await page(`document.activeElement === ${query(followUpAction)}`), true)
+  const followUpTime = await page(`${query(lastFollowUp)}.dateTime`)
+  await click(requestRefresh)
+  await wait(`!${query(requestRefresh)}.hasAttribute('aria-disabled')`)
+  assert.equal(await page(`${query(lastFollowUp)}.dateTime`), followUpTime)
+  await checkpoint(`staff-last-follow-up-${lang}`, lang === 'en', lastFollowUp)
   await go('demo-guide', step('reply'))
   await switchRole('patient', 'reply')
   const deliveredFollowUp = await page(`fetch('/api/referrals/' + ${quote(ref)} + '/messages').then(r => r.json()).then(data => data.rows[0].text)`)

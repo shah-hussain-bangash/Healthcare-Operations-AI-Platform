@@ -504,9 +504,14 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
       : clarificationOnly ? latestClarificationJoin : ''
   if (appointmentOnly) parameters.unshift(cutoff, cutoff, dueSoonCutoff, user.facility)
   const order = sort === 'receivedOldest' ? 'r.created ASC' : updated + (sort === 'oldest' ? ' ASC' : ' DESC')
+  const waitingForPatient = staff && status === 'needs_info' && !attention
   const rows = db.prepare(`SELECT r.id,r.service,r.status,r.created,r.updated,r.version
     ${staff ? ',owner.name AS owner,COALESCE(o.escalated,0) AS escalated' : ''}
     ${clarificationOnly ? ',clarification.responded AS clarificationReceived' : ''}
+    ${waitingForPatient ? `,(SELECT m.created FROM referral_messages m
+      JOIN referral_message_requests followup ON followup.message=m.id
+      WHERE m.referral=r.id AND followup.request_version=r.version
+      ORDER BY m.created DESC,m.id DESC LIMIT 1) AS lastFollowUpAt` : ''}
     ${clarificationOnly || awaitingReply ? ',COALESCE(o.version,0) AS ownershipVersion' : ''}
     ${awaitingReply ? `,${lastPatientMessage} AS lastPatientMessage,${updated} AS waitingSince,
       ${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion

@@ -435,6 +435,11 @@ function isWaitingForPatientQueue(filters) {
   return filters?.status === 'needs_info' && !filters.attention
 }
 
+function lastRequestFollowUp(time) {
+  return time ? `${t('lastRequestFollowUp')} · <time datetime="${escape(time)}">${date(time)}</time>`
+    : t('noRequestFollowUp')
+}
+
 function table(rows, filters = null, selected = null, asOf) {
   const replyQueue = isReplyQueue(filters?.attention)
   const clarificationQueue = isClarificationQueue(filters?.attention)
@@ -496,6 +501,8 @@ function table(rows, filters = null, selected = null, asOf) {
     if (waitingForPatient) return `<div class="reply-deadline">
       <time data-patient-request-sent datetime="${escape(row.updated)}">${date(row.updated)}</time>
       <small class="muted" data-patient-response-wait>${clarificationWait(row.updated, asOf)}</small>
+      <small class="muted" data-last-request-follow-up="${escape(row.id)}"
+        data-request-version="${escape(row.version)}">${lastRequestFollowUp(row.lastFollowUpAt)}</small>
       ${showReceived ? `<small class="muted">${t('receivedUtc')} ·
         <time datetime="${escape(row.created)}">${receivedDate.format(new Date(row.created))}</time></small>` : ''}
     </div>`
@@ -2563,6 +2570,13 @@ async function openMessages(id, page = 1, appointment, focusMessage, recovery, {
       }
       try {
         if (frame === renderId && dialog.open && form.isConnected) {
+          if (sent.followUpSentAt && thread.informationRequest) {
+            const selector = `[data-last-request-follow-up="${CSS.escape(id)}"][data-request-version="${thread.informationRequest.version}"]`
+            for (const field of document.querySelectorAll(selector)) {
+              const newest = field.querySelector('time')?.dateTime
+              if (!newest || newest < sent.followUpSentAt) field.innerHTML = lastRequestFollowUp(sent.followUpSentAt)
+            }
+          }
           const filters = currentQueueFilters()
           if (fromReplyQueue) {
             const visibleReplies = () => [...document.querySelectorAll('.queue-results [data-referral-messages]')]

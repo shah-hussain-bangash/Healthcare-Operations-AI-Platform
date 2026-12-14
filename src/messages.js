@@ -109,20 +109,25 @@ export function sendMessage(db, user, referral, input) {
   return transaction(db, () => {
     const current = findReferral(db, user, referral)
     if (appointment !== undefined) findReferralAppointment(db, user, appointment, referral)
-    const result = () => ({
+    const result = followUpSentAt => ({
       id: input.id,
+      ...(followUpSentAt ? { followUpSentAt } : {}),
       ...(question !== undefined ? db.prepare(`SELECT (
         SELECT COUNT(DISTINCT context.appointment) ${pendingBookingMessages}
       ) AS pendingBookingCount FROM referrals r WHERE r.id=?`).get(referral) : {})
     })
-    const previous = db.prepare(`SELECT m.referral,m.author,m.text,context.appointment,context.reply_to_question FROM referral_messages m
-      LEFT JOIN referral_message_appointments context ON context.message=m.id WHERE m.id=?`).get(input.id)
+    const previous = db.prepare(`SELECT m.referral,m.author,m.text,m.created,context.appointment,context.reply_to_question,
+      followup.request_version FROM referral_messages m
+      LEFT JOIN referral_message_appointments context ON context.message=m.id
+      LEFT JOIN referral_message_requests followup ON followup.message=m.id
+      WHERE m.id=?`).get(input.id)
     if (previous) {
       if (previous.referral !== referral || previous.author !== user.id || previous.text !== message ||
-          previous.appointment !== (appointment ?? null) || previous.reply_to_question !== (question ?? null)) {
+          previous.appointment !== (appointment ?? null) || previous.reply_to_question !== (question ?? null) ||
+          (previous.request_version !== null && previous.request_version !== requestVersion)) {
         throw new HttpError(409, 'message_conflict')
       }
-      return result()
+      return result(previous.request_version === null ? undefined : previous.created)
     }
     if (requestVersion !== undefined && (current.status !== 'needs_info' || !current.request || current.version !== requestVersion)) {
       throw new HttpError(409, 'information_request_changed')
@@ -139,13 +144,17 @@ export function sendMessage(db, user, referral, input) {
         ) AS id FROM referrals r WHERE r.id=?`).get(appointment, referral)
       if (latestQuestion?.id !== question) throw new HttpError(409, 'message_thread_changed')
     }
+    const now = new Date().toISOString()
     db.prepare('INSERT INTO referral_messages VALUES(?,?,?,?,?)')
-      .run(input.id, referral, user.id, message, new Date().toISOString())
+      .run(input.id, referral, user.id, message, now)
+    if (requestVersion !== undefined) {
+      db.prepare('INSERT INTO referral_message_requests(message,request_version) VALUES(?,?)').run(input.id, requestVersion)
+    }
     const event = audit(db, user, 'referral_message_sent', referral)
     if (appointment !== undefined) {
       db.prepare(`INSERT INTO referral_message_appointments(message,appointment,audit_event,reply_to_question) VALUES(?,?,?,?)`)
         .run(input.id, appointment, event, question ?? null)
     }
-    return result()
+    return result(requestVersion === undefined ? undefined : now)
   })
 }
