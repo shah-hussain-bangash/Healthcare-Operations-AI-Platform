@@ -38,7 +38,8 @@ jobs:
             curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 "$endpoint" >/dev/null \
               || { cat "$scratch/app.log" "$scratch/chrome.log"; exit 1; }
           done
-          CAREOPS_CDP_PORT="$browser_port" node scripts/browser-evidence.mjs "$origin" "$scratch/evidence" guided
+          CAREOPS_BROWSER_DEMO_DB="$scratch/demo.sqlite" CAREOPS_CDP_PORT="$browser_port" \
+            node scripts/browser-evidence.mjs "$origin" "$scratch/evidence" guided
       - run: sudo apt-get update && sudo apt-get install --yes poppler-utils
       - run: npm run catalog:generate && git diff --exit-code -- public/capabilities.json
       - run: docker build -t careops-ci .

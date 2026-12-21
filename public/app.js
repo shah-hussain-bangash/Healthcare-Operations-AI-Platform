@@ -447,7 +447,8 @@ function table(rows, filters = null, selected = null, asOf) {
   const overdue = filters?.attention === 'overdue'
   const myOverdue = overdue && filters.ownership === 'mine'
   const appointmentOnly = isAppointmentReplyQueue(filters?.attention)
-  const emptyLabel = filters?.attention === 'clarification-24h' ? 'clarification24hEmpty'
+  const emptyLabel = filters?.attention === 'routing-missed' ? 'routingRecoveryEmpty'
+    : filters?.attention === 'clarification-24h' ? 'clarification24hEmpty'
     : clarificationQueue ? 'clarificationQueueEmpty' : filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
     : filters?.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsEmpty'
     : appointmentOnly ? 'appointmentQuestionsEmpty' : myOverdue ? 'myOverdueRepliesEmpty'
@@ -553,6 +554,7 @@ function filtersBar(filters) {
     ${operationsStaff() ? `<label>${t('queueAttention')}<select name="attention">
       ${option('', t('allAttention'), filters.attention)}
       ${option('patient-followup', t('patientFollowUpQueue'), filters.attention)}
+      ${option('routing-missed', t('routingRecoveryFilter'), filters.attention)}
       ${option('clarification', t('clarificationQueue'), filters.attention)}
       ${option('clarification-24h', t('clarificationQueue24h'), filters.attention)}
       ${option('reply', t('patientReplyQueue'), filters.attention)}
@@ -1113,6 +1115,8 @@ function operationsCenter(operations, appointmentScope, waitingForPatient) {
           ${queueLink(queueHash({ attention: 'appointment-overdue', sort: 'oldest' }), t('overdueAppointmentQuestions'), overdueAppointmentQuestions, 'overdueAppointmentQuestions')}
           ${queueLink(queueHash({ attention: 'overdue', sort: 'oldest' }), t('overdueReplyQueue'), overdueReplies)}
           ${queueLink(queueHash({ ownership: 'mine', attention: 'overdue', sort: 'oldest' }), t('myOverdueReplyQueue'), myOverdueReplies)}
+          ${queueLink(queueHash({ attention: 'routing-missed', sort: 'receivedOldest' }),
+            t('routingRecoveryQueue'), operations.routingRecovery, 'missed', 'routing')}
           ${operations.unavailableRoutingOwners > 0
             ? queueLink('directory?section=routing', t('routingRulesNeedAttention'), operations.unavailableRoutingOwners, 'unavailable', 'routing') : ''}
           ${Number.isInteger(unassignedCorrective)
@@ -1526,9 +1530,10 @@ async function queueView(outcome) {
   const clarificationQueue = isClarificationQueue(filters.attention)
   const waitingForPatient = operationsStaff() && isWaitingForPatientQueue(filters)
   const clarificationIntro = filters.attention === 'clarification-24h' ? 'clarification24hIntro' : 'clarificationQueueIntro'
+  const routingRecovery = filters.attention === 'routing-missed'
   const waitingIntro = filters.attention === 'patient-followup' ? 'patientFollowUpQueueIntro' : 'waitingForPatientQueueIntro'
   const intro = patient() ? t('myReferralsIntro') : isReplyQueue(filters.attention) ? replyIntro
-    : t(clarificationQueue ? clarificationIntro : waitingForPatient ? waitingIntro : 'queueIntro')
+    : t(routingRecovery ? 'routingRecoveryIntro' : clarificationQueue ? clarificationIntro : waitingForPatient ? waitingIntro : 'queueIntro')
   const close = escape(queueHash(filters))
   const backlog = isAppointmentReplyQueue(filters.attention) ? overviewHash({
     section: 'appointment-backlog',
@@ -1540,6 +1545,7 @@ async function queueView(outcome) {
     <div class="queue-results">
       ${outcome ? clarificationReviewOutcome(outcome, nextClarificationAction(filters, rows[0])) : ''}
       ${filters.attention === 'patient-followup' ? `<h2 id="request-follow-up-title">${t('patientFollowUpQueue')}</h2>` : ''}
+      ${routingRecovery ? `<h2 id="routing-recovery-title" tabindex="-1">${t('routingRecoveryQueue')}</h2>` : ''}
       <p class="page-intro">${intro}</p>
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
       ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
@@ -1727,7 +1733,7 @@ async function auditView() {
     const id = row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident ?? row.directoryProvider
     return [
       escape(t(row.action)),
-      `<bdi>${escape(row.action === 'referral_owner_routed' ? t('referralRouting') : row.actor)}</bdi>`,
+      `<bdi>${escape(row.actor === 'referral-routing' ? t('referralRouting') : row.actor)}</bdi>`,
       id ? `<bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi>` : row.service ? escape(t(row.service)) : '—',
       `<time class="muted" datetime="${escape(row.occurred)}">${date(row.occurred)}</time>`
     ]
@@ -2043,6 +2049,14 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
         assignee: data.get('assignee') || null, escalated: data.has('escalated'), version: row.ownership.version
       })
       if (frame !== renderId) return
+      const filters = currentQueueFilters()
+      if (panel && filters.attention === 'routing-missed' && data.get('assignee')) {
+        history.replaceState(null, '', '#' + queueHash(filters))
+        await render()
+        if (frame + 1 === renderId) document.querySelector('#routing-recovery-title')?.focus()
+        notify(t('ownershipSaved'))
+        return
+      }
       const reopen = dialog?.open
       dialog?.close()
       await render()

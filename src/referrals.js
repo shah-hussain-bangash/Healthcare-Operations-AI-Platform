@@ -130,6 +130,16 @@ export function patientFollowUpCount(db, user) {
     .get(user.facility, responseCutoff(24)).total
 }
 
+const routingRecoveryCriteria = `r.status<>'approved'
+  AND EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action='referral_routing_missed')
+  AND NOT EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action='referral_owner_assigned')`
+
+export function routingRecoveryCount(db, user) {
+  allow(user, ...careStaff)
+  return db.prepare(`SELECT COUNT(*) AS total FROM referrals r WHERE r.facility=? AND ${routingRecoveryCriteria}`)
+    .get(user.facility).total
+}
+
 export function pendingClarificationSummary(db, user) {
   allow(user, ...careStaff)
   const now = Date.now()
@@ -467,6 +477,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
   const patientFollowUp = attention === 'patient-followup'
+  const routingRecovery = attention === 'routing-missed'
   const clarification24h = attention === 'clarification-24h'
   const clarificationOnly = attention === 'clarification' || clarification24h
   const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
@@ -477,12 +488,12 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const sort = query.get('sort') || 'newest'
   const page = Number(query.get('page') ?? 1)
   if ((status && !statuses.includes(status)) || (service && !services.includes(service)) ||
-      (attention && !awaitingReply && !clarificationOnly && !patientFollowUp) || !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
+      (attention && !awaitingReply && !clarificationOnly && !patientFollowUp && !routingRecovery) || !['newest', 'oldest', 'receivedOldest'].includes(sort) || (ownership && !Object.hasOwn(ownershipFilter, ownership)) ||
       (search && !/^[a-f0-9-]{1,36}$/.test(search)) || !Number.isSafeInteger(page) || page < 1 || page > 10000) {
     throw new HttpError(400, 'invalid_filter')
   }
 
-  if (ownership || awaitingReply || clarificationOnly || patientFollowUp) allow(user, ...careStaff)
+  if (ownership || awaitingReply || clarificationOnly || patientFollowUp || routingRecovery) allow(user, ...careStaff)
   const [where, parameters] = scope(user, 'r.')
   const constraints = [where]
   addReceivedRange(constraints, parameters, receivedRange(query))
@@ -490,6 +501,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   if (service) { constraints.push('r.service=?'); parameters.push(service) }
   if (search) { constraints.push('r.id LIKE ?'); parameters.push(search + '%') }
   if (ownership) constraints.push(ownershipFilter[ownership])
+  if (routingRecovery) constraints.push(routingRecoveryCriteria)
   if (ownership === 'mine') parameters.push(user.id)
   const now = Date.now()
   if (patientFollowUp) {
@@ -711,13 +723,17 @@ export function submit(db, user, input) {
       VALUES(?,?,?,?,?,'submitted',?,?)`).run(input.id, user.facility, user.id, input.service, reason, now, now)
     db.prepare('INSERT INTO referral_submissions VALUES(?,?)').run(input.id, fingerprint)
     audit(db, user, 'referral_submitted', input.id)
-    const routed = db.prepare(`INSERT INTO referral_ownership(referral,assignee,escalated,version)
-      SELECT ?,rule.assignee,0,1 FROM referral_routing_rules rule
-      JOIN users owner ON owner.id=rule.assignee AND owner.facility=rule.facility
-      WHERE rule.facility=? AND rule.service=? AND owner.active=1 AND owner.role IN ('coordinator','reviewer')`)
-      .run(input.id, user.facility, input.service)
-    if (routed.changes) {
-      audit(db, { facility: user.facility, id: 'referral-routing' }, 'referral_owner_routed', input.id, input.service)
+    const rule = db.prepare(`SELECT rule.assignee,owner.id AS availableOwner FROM referral_routing_rules rule
+      LEFT JOIN users owner ON owner.id=rule.assignee AND owner.facility=rule.facility
+        AND owner.active=1 AND owner.role IN ('coordinator','reviewer')
+      WHERE rule.facility=? AND rule.service=? AND rule.assignee IS NOT NULL`).get(user.facility, input.service)
+    if (rule) {
+      if (rule.availableOwner) {
+        db.prepare('INSERT INTO referral_ownership(referral,assignee,escalated,version) VALUES(?,?,0,1)')
+          .run(input.id, rule.availableOwner)
+      }
+      audit(db, { facility: user.facility, id: 'referral-routing' },
+        rule.availableOwner ? 'referral_owner_routed' : 'referral_routing_missed', input.id, input.service)
     }
     return { id: input.id }
   })

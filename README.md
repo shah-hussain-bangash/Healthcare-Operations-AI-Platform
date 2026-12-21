@@ -51,6 +51,8 @@ Coordinators and reviewers can add bilingual provider names and professional tit
 
 Reviewers can set a default owner for new referrals under **Service directory → Referral routing**. The rule uses active staff in the same facility. New referrals appear in the owner’s queue, and staff can change the assignment after intake. The directory lists each service’s default owner. When an owner becomes unavailable, the reviewer dashboard links to the rules that need attention. [Routing editor](docs/evidence/after/en-staff-referral-routing.jpg) · [Routing rules overview](docs/evidence/after/en-staff-routing-rules.jpg)
 
+**Work queues → Referrals missed by routing** lists open referrals that arrived while a configured owner was unavailable. Staff can assign an owner from the referral panel. The queue keeps affected referrals visible after the rule is repaired, until each referral is assigned or approved. [Routing recovery screenshot](docs/evidence/after/en-staff-routing-recovery.jpg)
+
 ## Current scheduling workflows
 
 Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can open the appointment or waitlist entry for that referral and check consent and delivery separately. When the care team asks for information, **Overview → Respond to request** opens the exact referral and places focus in the reply field beside the care team’s question. [Patient reply screenshot](docs/evidence/after/en-patient-referral-reply.jpg)

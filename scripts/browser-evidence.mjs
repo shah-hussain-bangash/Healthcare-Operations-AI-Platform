@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const [origin, output, mode = 'journey'] = process.argv.slice(2)
@@ -1603,6 +1604,76 @@ async function referralRouting(lang, width, height) {
   console.log(JSON.stringify({ name: 'referral-routing-verified', lang, width }))
 }
 
+async function routingRecovery(demoDb, lang, width, height) {
+  const service = 'endocrinology'
+  const rule = `[data-routing-summary] [data-referral-routing=${service}]`
+  const routingForm = '#referral-routing-form'
+  const defaultOwner = routingForm + ' [name=assignee]'
+  const intake = `[data-new][data-service=${service}]`
+  const route = '#queue?attention=routing-missed&sort=receivedOldest'
+  const rows = width < 600 ? '.referral-list' : 'table'
+  await start(lang, width, height)
+  await signIn('reviewer')
+  await go('directory', rule)
+  await openDialog(rule, routingForm)
+  const coordinator = await page(`Array.from(${query(defaultOwner)}.options).find(option => option.value.endsWith('-coordinator')).value`)
+  await fill(defaultOwner, coordinator)
+  await submit(routingForm)
+  await wait(`!${query('#dialog')}.open`)
+  await signOut()
+  const db = new DatabaseSync(demoDb, { timeout: 5000 })
+  let reference
+  try {
+    assert.equal(db.prepare('SELECT mode FROM instance').get()?.mode, 'demo')
+    const toggle = db.prepare("UPDATE users SET active=? WHERE id=? AND issuer='demo' AND role='coordinator'")
+    assert.equal(toggle.run(0, coordinator).changes, 1)
+    try {
+      await signIn('patient')
+      await go('queue', rows + ' [data-open]')
+      const before = await page(`Array.from(document.querySelectorAll(${quote(rows + ' [data-open]')}), row => row.dataset.open)`)
+      await go('directory', intake)
+      await openDialog(intake, '#new-referral')
+      await fill('#new-referral textarea', lang === 'ar' ? 'إحالة تجريبية لقائمة الاسترداد' : 'Synthetic missed routing referral')
+      await submit('#new-referral')
+      await visible(rows + ' [data-open]')
+      reference = await page(`Array.from(document.querySelectorAll(${quote(rows + ' [data-open]')}), row => row.dataset.open)
+        .find(id => !${quote(before)}.includes(id))`)
+      assert.match(reference, /^[a-f0-9-]{36}$/)
+      await signOut()
+    } finally {
+      toggle.run(1, coordinator)
+    }
+  } finally {
+    db.close()
+  }
+  await signIn('reviewer')
+  await go('directory', rule)
+  await openDialog(rule, routingForm)
+  await fill(defaultOwner, '')
+  await submit(routingForm)
+  await wait(`!${query('#dialog')}.open`)
+  const shortcut = `a[href="${route}"]`
+  await go('overview', shortcut)
+  await click(shortcut)
+  const affected = `${rows} [data-queue-referral="${reference}"]`
+  await visible(affected)
+  await checkpoint(`routing-recovery-${lang}`, lang === 'en')
+  await click(affected)
+  const editor = '#ownership-form'
+  await visible('.ownership-editor > summary')
+  await click('.ownership-editor > summary')
+  const newOwner = editor + ' [name=assignee]'
+  await visible(newOwner)
+  await fill(newOwner, coordinator)
+  await submit(editor)
+  await wait(`location.hash === ${quote(route)} && !${query(affected)} &&
+    document.activeElement.id === 'routing-recovery-title'`)
+  await go('overview', shortcut)
+  const count = '[data-routing-count=missed]'
+  assert.ok(await page(`${query(count)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(0)`))
+  console.log(JSON.stringify({ name: 'routing-recovery-verified', lang, width }))
+}
+
 async function guidedReferral(lang, width, height) {
   const started = Date.now()
   const step = name => `[data-guide-stage="${name}"]`
@@ -2284,6 +2355,10 @@ try {
     await providerDirectory(...scenarios[1])
     await referralRouting(...scenarios[0])
     await referralRouting(...scenarios[1])
+    if (process.env.CAREOPS_BROWSER_DEMO_DB) {
+      await routingRecovery(process.env.CAREOPS_BROWSER_DEMO_DB, ...scenarios[0])
+      await routingRecovery(process.env.CAREOPS_BROWSER_DEMO_DB, ...scenarios[1])
+    }
   } else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
   if (mode === 'journey') {
     await replyQueuePagination()
