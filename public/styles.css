@@ -514,7 +514,9 @@ details .stack { margin-top: .65rem; }
 .routing-rules { padding-inline: 1rem; padding-block-end: .5rem; }
 .routing-rules li > div { min-width: 0; overflow-wrap: anywhere; }
 .routing-rules strong { display: block; }
-.routing-rules [data-routing-status=unavailable] > div { color: #87410a; }
+.routing-rules [data-routing-status=unavailable] > div:first-child { color: #87410a; }
+.routing-rule-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.routing-rule-actions a { width: auto; }
 [data-refresh-referral-routing][aria-disabled="true"] { cursor: progress; opacity: .65; }
 .service-profile[hidden] { display: none; }
 .service-profile-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }

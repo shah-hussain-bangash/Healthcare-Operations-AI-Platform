@@ -3,7 +3,7 @@ const fields = ['location', 'description', 'access']
 const searchText = value => value.normalize('NFKD').replace(/[\p{M}ـ]/gu, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').toLowerCase()
 
-export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, clinicalReviewer, language, frame }) {
+export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, clinicalReviewer, routingRecoveryQueue, language, frame }) {
   function localized(profile, field) {
     const preferred = language() === 'ar' ? 'Ar' : 'En'
     const fallback = preferred === 'Ar' ? 'En' : 'Ar'
@@ -19,14 +19,21 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
 
   function routingSummaryRows(summary) {
     const rows = [...summary.rows].sort((a, b) =>
-      Number(b.status === 'unavailable') - Number(a.status === 'unavailable'))
-    return `<ul class="operations-list routing-rules">${rows.map(({ service, owner, status }) =>
+      Number(b.status === 'unavailable') - Number(a.status === 'unavailable') || b.missed - a.missed)
+    return `<ul class="operations-list routing-rules">${rows.map(({ service, owner, status, missed }) =>
       `<li data-routing-service="${escape(service)}" data-routing-status="${escape(status)}">
         <div><strong>${t(service)}</strong>
           ${owner ? `<bdi>${escape(owner.name)}</bdi> · ${t(owner.role)}` : t(routingStatus[status])}
         </div>
-        <button type="button" class="button secondary" data-referral-routing="${escape(service)}"
-          aria-label="${escape(t('editRoutingRule') + ' · ' + t(service))}">${t('editRoutingRule')}</button>
+        <div class="routing-rule-actions">
+          ${missed > 0 ? `<a class="button secondary" href="#${escape(routingRecoveryQueue(service))}"
+            data-routing-recovery-service="${escape(service)}"
+            aria-label="${escape(t('routingMissedCount') + ' · ' + t(service) + ' · ' + number(missed))}">
+            ${t('routingMissedCount')} <strong>${number(missed)}</strong></a>`
+            : `<span class="muted" data-routing-recovery-clear>${t('routingMissedCount')} · ${number(0)}</span>`}
+          <button type="button" class="button secondary" data-referral-routing="${escape(service)}"
+            aria-label="${escape(t('editRoutingRule') + ' · ' + t(service))}">${t('editRoutingRule')}</button>
+        </div>
       </li>`).join('')}</ul>`
   }
 
@@ -52,9 +59,15 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
       const summary = await request(routingSummaryEndpoint)
       if (!current()) return
       const rows = panel.querySelector('[data-routing-rules]')
-      const focused = rows.contains(document.activeElement) ? document.activeElement.dataset.referralRouting : null
+      const active = document.activeElement
+      const focused = rows.contains(active) ? active.closest('[data-routing-service]')?.dataset.routingService : null
       rows.innerHTML = routingSummaryRows(summary)
-      if (focused) rows.querySelector(`[data-referral-routing="${CSS.escape(focused)}"]`)?.focus()
+      if (focused) {
+        const serviceRow = rows.querySelector(`[data-routing-service="${CSS.escape(focused)}"]`)
+        const link = active.hasAttribute('data-routing-recovery-service') && serviceRow?.querySelector('[data-routing-recovery-service]')
+        const target = link || serviceRow?.querySelector('[data-referral-routing]')
+        target?.focus()
+      }
       if (!saved) notify(t('routingSummaryRefreshed'))
     } catch {
       if (current()) notify(t(saved ? 'routingSavedRefreshFailed' : 'routingSummaryUnavailable'), true)

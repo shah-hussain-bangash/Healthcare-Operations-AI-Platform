@@ -1610,7 +1610,9 @@ async function routingRecovery(demoDb, lang, width, height) {
   const routingForm = '#referral-routing-form'
   const defaultOwner = routingForm + ' [name=assignee]'
   const intake = `[data-new][data-service=${service}]`
-  const route = '#queue?attention=routing-missed&sort=receivedOldest'
+  const dashboardRoute = '#queue?attention=routing-missed&sort=receivedOldest'
+  const route = `#queue?service=${service}&attention=routing-missed&sort=receivedOldest`
+  const serviceLink = `[data-routing-recovery-service=${service}]`
   const rows = width < 600 ? '.referral-list' : 'table'
   await start(lang, width, height)
   await signIn('reviewer')
@@ -1654,9 +1656,14 @@ async function routingRecovery(demoDb, lang, width, height) {
   await fill(defaultOwner, reviewer)
   await submit(routingForm)
   await wait(`!${query('#dialog')}.open`)
-  const shortcut = `a[href="${route}"]`
+  const shortcut = `a[href="${dashboardRoute}"]`
   await go('overview', shortcut)
-  await click(shortcut)
+  await visible('[data-routing-count=missed]')
+  await go('directory?section=routing', serviceLink)
+  assert.equal(await page(`${query(serviceLink)}.getAttribute('href')`), route)
+  assert.ok(await page(`${query(serviceLink + ' strong')}.textContent === new Intl.NumberFormat(document.documentElement.lang).format(1)`))
+  await checkpoint(`routing-missed-by-service-${lang}`, lang === 'en')
+  await click(serviceLink)
   const affected = `${rows} [data-queue-referral="${reference}"]`
   await visible(affected)
   await checkpoint(`routing-recovery-${lang}`, lang === 'en')
@@ -1669,6 +1676,12 @@ async function routingRecovery(demoDb, lang, width, height) {
   await submit(recoveryForm)
   await wait(`location.hash === ${quote(route)} && !${query(affected)} &&
     document.activeElement.id === 'routing-recovery-title'`)
+  const returnLink = '[data-back-to-routing-rules]'
+  await visible(returnLink)
+  await click(returnLink)
+  const serviceRow = `[data-routing-service=${service}]`
+  await visible(serviceRow + ' [data-routing-recovery-clear]')
+  assert.equal(await page(`Boolean(${query(serviceLink)})`), false)
   await go('overview', shortcut)
   const count = '[data-routing-count=missed]'
   assert.ok(await page(`${query(count)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(0)`))

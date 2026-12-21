@@ -633,10 +633,14 @@ export function referralRoutingSummary(db, user) {
       AND owner.active=1 AND owner.role IN ('coordinator','reviewer')
     WHERE rule.facility=?`).all(user.facility)
   const byService = new Map(rules.map(rule => [rule.service, rule]))
+  const missed = db.prepare(`SELECT r.service,COUNT(*) AS count FROM referrals r
+    WHERE r.facility=? AND ${routingRecoveryCriteria} GROUP BY r.service`).all(user.facility)
+  const missedByService = new Map(missed.map(row => [row.service, row.count]))
   const rows = services.map(service => {
     const rule = byService.get(service)
     const owner = rule?.role ? { name: rule.name, role: rule.role } : null
-    return { service, owner, status: owner ? 'active' : rule?.assignee ? 'unavailable' : 'unassigned' }
+    return { service, owner, status: owner ? 'active' : rule?.assignee ? 'unavailable' : 'unassigned',
+      missed: missedByService.get(service) ?? 0 }
   })
   return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length }
 }

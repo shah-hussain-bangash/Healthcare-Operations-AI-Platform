@@ -327,6 +327,10 @@ function queueHash({ q = '', status = '', service = '', ownership = '', attentio
   return 'queue' + (query.size ? '?' + query : '')
 }
 
+function routingRecoveryQueue(service = '') {
+  return queueHash({ service, attention: 'routing-missed', sort: 'receivedOldest' })
+}
+
 function currentQueueFilters(hash = location.hash) {
   const query = new URLSearchParams(hash.split('?')[1])
   return {
@@ -1115,7 +1119,7 @@ function operationsCenter(operations, appointmentScope, waitingForPatient) {
           ${queueLink(queueHash({ attention: 'appointment-overdue', sort: 'oldest' }), t('overdueAppointmentQuestions'), overdueAppointmentQuestions, 'overdueAppointmentQuestions')}
           ${queueLink(queueHash({ attention: 'overdue', sort: 'oldest' }), t('overdueReplyQueue'), overdueReplies)}
           ${queueLink(queueHash({ ownership: 'mine', attention: 'overdue', sort: 'oldest' }), t('myOverdueReplyQueue'), myOverdueReplies)}
-          ${queueLink(queueHash({ attention: 'routing-missed', sort: 'receivedOldest' }),
+          ${queueLink(routingRecoveryQueue(),
             t('routingRecoveryQueue'), operations.routingRecovery, 'missed', 'routing')}
           ${operations.unavailableRoutingOwners > 0
             ? queueLink('directory?section=routing', t('routingRulesNeedAttention'), operations.unavailableRoutingOwners, 'unavailable', 'routing') : ''}
@@ -1545,8 +1549,10 @@ async function queueView(outcome) {
     <div class="queue-results">
       ${outcome ? clarificationReviewOutcome(outcome, nextClarificationAction(filters, rows[0])) : ''}
       ${filters.attention === 'patient-followup' ? `<h2 id="request-follow-up-title">${t('patientFollowUpQueue')}</h2>` : ''}
-      ${routingRecovery ? `<h2 id="routing-recovery-title" tabindex="-1">${t('routingRecoveryQueue')}</h2>` : ''}
+      ${routingRecovery ? `<h2 id="routing-recovery-title" tabindex="-1">${t('routingRecoveryQueue')}${filters.service ? ` · ${escape(t(filters.service))}` : ''}</h2>` : ''}
       <p class="page-intro">${intro}</p>
+      ${routingRecovery && filters.service && clinicalReviewer() ? `<p><a class="button secondary" href="#directory?section=routing"
+        data-back-to-routing-rules>${t('backToRoutingRules')}</a></p>` : ''}
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
       ${backlog ? `<p><a class="button secondary" href="#${escape(backlog)}" data-appointment-backlog-link>
         ${t('viewAppointmentBacklog')}</a></p>` : ''}
@@ -1767,7 +1773,7 @@ const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReply
   number, waitDuration, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
-  request, modal, commit, notify, render, patient, clinicalReviewer,
+  request, modal, commit, notify, render, patient, clinicalReviewer, routingRecoveryQueue,
   language: () => lang, frame: () => renderId })
 const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages, notify })
 const complaints = patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart,

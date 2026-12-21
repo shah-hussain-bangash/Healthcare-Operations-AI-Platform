@@ -989,7 +989,7 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const preexisting = await submitReferral(patient)
   await call(endpoint, { ...reviewer, data: rule })
   assert.deepEqual((await summary(reviewer)).rows.find(row => row.service === service), {
-    service, owner: { name: owner.name, role: owner.role }, status: 'active'
+    service, owner: { name: owner.name, role: owner.role }, status: 'active', missed: 0
   })
   assert.ok((await summary(otherReviewer)).rows.every(row => row.status === 'unassigned'))
   assert.equal((await call('/api/operations', coordinator)).json.unavailableRoutingOwners, undefined)
@@ -1017,20 +1017,34 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.deepEqual(await recoveryRows(otherReviewer), [])
   await call(recovery, { ...patient, expected: 403 })
   assert.equal((await call('/api/operations', reviewer)).json.routingRecovery, 2)
-  await call('/api/referrals/' + missedApproval.id + '/transition', {
-    ...reviewer, data: { action: 'approve', version: 1 }
+  const initialMissed = (await summary(reviewer)).rows
+  assert.equal(initialMissed.find(row => row.service === service).missed, 2)
+  assert.ok((await summary(otherReviewer)).rows.every(row => row.missed === 0))
+  const correctedReferral = '/api/referrals/' + missedApproval.id + '/transition'
+  await call(correctedReferral, {
+    ...reviewer, data: { action: 'correct_service', version: 1, service: 'neurology', rationale: 'Synthetic routing coverage' }
   })
+  const correctedMissed = (await summary(reviewer)).rows
+  assert.equal(correctedMissed.find(row => row.service === service).missed, 1)
+  assert.equal(correctedMissed.find(row => row.service === 'neurology').missed, 1)
+  const serviceRecovery = async service => (await call(recovery + '&service=' + service, reviewer)).json.rows.map(row => row.id)
+  assert.deepEqual(await serviceRecovery('cardiology'), [missed.id])
+  assert.deepEqual(await serviceRecovery('neurology'), [missedApproval.id])
+  await call(correctedReferral, { ...reviewer, data: { action: 'approve', version: 2 } })
+  assert.deepEqual(await serviceRecovery('neurology'), [])
   assert.deepEqual(await recoveryRows(reviewer), [missed.id])
   const unavailable = await summary(reviewer)
   assert.equal(unavailable.unavailable, 1)
-  assert.deepEqual(unavailable.rows.find(row => row.service === service), { service, owner: null, status: 'unavailable' })
+  assert.deepEqual(unavailable.rows.find(row => row.service === service), { service, owner: null, status: 'unavailable', missed: 1 })
   assert.equal((await call('/api/operations', reviewer)).json.unavailableRoutingOwners, 1)
   assert.equal((await call('/api/operations', otherReviewer)).json.unavailableRoutingOwners, 0)
   const latest = (await call(endpoint + '?service=' + service, reviewer)).json
   assert.ok(!latest.eligibleStaff.some(staff => staff.id === owner.id))
   const replacement = latest.eligibleStaff.find(staff => staff.role === 'reviewer')
   await call(endpoint, { ...reviewer, data: { service, assignee: replacement.id, version: 1 } })
-  assert.equal((await summary(reviewer)).unavailable, 0)
+  const repaired = await summary(reviewer)
+  assert.equal(repaired.unavailable, 0)
+  assert.equal(repaired.rows.find(row => row.service === service).missed, 1)
   assert.deepEqual(await recoveryRows(reviewer), [missed.id])
   await call('/api/referrals', { ...patient, data: missed, expected: 201 })
   assert.deepEqual(await recoveryRows(reviewer), [missed.id])
@@ -1057,6 +1071,7 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.equal(recoveryAudit.length, 1)
   assert.deepEqual(await recoveryRows(reviewer), [])
   assert.equal((await call('/api/operations', reviewer)).json.routingRecovery, 0)
+  assert.ok((await summary(reviewer)).rows.every(row => row.missed === 0))
   await call(missedOwner, { ...reviewer, data: { assignee: null, escalated: false, version: 2 } })
   assert.deepEqual(await recoveryRows(reviewer), [])
   await call('/api/referrals', { ...patient, data: routed, expected: 201 })
