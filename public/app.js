@@ -1113,6 +1113,8 @@ function operationsCenter(operations, appointmentScope, waitingForPatient) {
           ${queueLink(queueHash({ attention: 'appointment-overdue', sort: 'oldest' }), t('overdueAppointmentQuestions'), overdueAppointmentQuestions, 'overdueAppointmentQuestions')}
           ${queueLink(queueHash({ attention: 'overdue', sort: 'oldest' }), t('overdueReplyQueue'), overdueReplies)}
           ${queueLink(queueHash({ ownership: 'mine', attention: 'overdue', sort: 'oldest' }), t('myOverdueReplyQueue'), myOverdueReplies)}
+          ${operations.unavailableRoutingOwners > 0
+            ? queueLink('directory?section=routing', t('routingRulesNeedAttention'), operations.unavailableRoutingOwners, 'unavailable', 'routing') : ''}
           ${Number.isInteger(unassignedCorrective)
             ? queueLink('correctiveActions?status=unassigned', t('unassignedCorrective'), unassignedCorrective) : ''}
           ${exchange ? ['retryable', 'rejected'].map(status =>
@@ -2684,6 +2686,9 @@ async function render({ clarificationOutcome } = {}) {
     if (route === 'demo-guide') view.querySelector('#guide-step-title')?.focus()
     if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()
     if (route === 'waitlist') view.querySelector('#selected-waitlist-title')?.focus()
+    if (route === 'directory' && new URLSearchParams(location.hash.split('?')[1]).get('section') === 'routing') {
+      view.querySelector('#referral-routing-summary-title')?.focus()
+    }
   } catch (error) {
     if (frame !== renderId) return
     const key = ['invalid_filter', 'forbidden'].includes(error.message) ? error.message : 'server_error'
@@ -2839,6 +2844,8 @@ app.addEventListener('click', async event => {
       await newReferral('cardiology', true)
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
+    } else if (control.hasAttribute('data-refresh-referral-routing')) {
+      await directory.refreshRouting(control.closest('[data-routing-summary]'))
     } else if (control.dataset.referralRouting) {
       await directory.editRouting(control.dataset.referralRouting)
     } else if (control.dataset.providerService) {

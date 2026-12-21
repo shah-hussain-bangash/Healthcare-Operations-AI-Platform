@@ -966,12 +966,16 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const otherReviewer = { cookie: await login('reviewer', 'harbor') }
   const otherPatient = { cookie: await login('patient', 'harbor') }
   const endpoint = '/api/referral-routing'
+  const summary = async identity => (await call(endpoint + '/summary', identity)).json
   const service = 'cardiology'
   const initial = (await call(endpoint + '?service=' + service, reviewer)).json
   assert.equal(initial.version, 0)
   const owner = initial.eligibleStaff.find(row => row.role === 'coordinator')
   const rule = { service, assignee: owner.id, version: 0 }
   await call(endpoint + '?service=' + service, { ...patient, expected: 403 })
+  await call(endpoint + '/summary', { ...patient, expected: 403 })
+  await call(endpoint + '/summary', { ...coordinator, expected: 403 })
+  assert.ok((await summary(reviewer)).rows.every(row => row.status === 'unassigned' && row.owner === null))
   await call(endpoint, { ...coordinator, data: rule, expected: 403 })
   await call(endpoint, { ...otherReviewer, data: rule, expected: 409 })
 
@@ -984,6 +988,11 @@ test('referral routing scopes rules to a facility and assigns only new referrals
     (await call('/api/referrals/' + record.id, identity)).json.ownership
   const preexisting = await submitReferral(patient)
   await call(endpoint, { ...reviewer, data: rule })
+  assert.deepEqual((await summary(reviewer)).rows.find(row => row.service === service), {
+    service, owner: { name: owner.name, role: owner.role }, status: 'active'
+  })
+  assert.ok((await summary(otherReviewer)).rows.every(row => row.status === 'unassigned'))
+  assert.equal((await call('/api/operations', coordinator)).json.unavailableRoutingOwners, undefined)
   assert.equal((await call(endpoint, { ...reviewer, data: rule, expected: 409 })).json.error, 'referral_routing_changed')
   assert.equal((await ownership(preexisting)).assignee, null)
   const routed = await submitReferral(patient)
@@ -996,10 +1005,16 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const stored = openDatabase(path, 'demo')
   try { stored.prepare('UPDATE users SET active=0 WHERE id=?').run(owner.id) } finally { stored.close() }
   assert.equal((await ownership(await submitReferral(patient))).assignee, null)
+  const unavailable = await summary(reviewer)
+  assert.equal(unavailable.unavailable, 1)
+  assert.deepEqual(unavailable.rows.find(row => row.service === service), { service, owner: null, status: 'unavailable' })
+  assert.equal((await call('/api/operations', reviewer)).json.unavailableRoutingOwners, 1)
+  assert.equal((await call('/api/operations', otherReviewer)).json.unavailableRoutingOwners, 0)
   const latest = (await call(endpoint + '?service=' + service, reviewer)).json
   assert.ok(!latest.eligibleStaff.some(staff => staff.id === owner.id))
   const replacement = latest.eligibleStaff.find(staff => staff.role === 'reviewer')
   await call(endpoint, { ...reviewer, data: { service, assignee: replacement.id, version: 1 } })
+  assert.equal((await summary(reviewer)).unavailable, 0)
   await call('/api/referrals', { ...patient, data: routed, expected: 201 })
   assert.equal((await ownership(routed)).assignee, null)
   const reassignedIntake = await submitReferral(patient)

@@ -49,7 +49,7 @@ A shared link carries the specialty, ownership, reply status, and sort settings.
 
 Coordinators and reviewers can add bilingual provider names and professional titles to a facility service, then publish or hide each profile. Patients can search their facility directory by provider name in either language and start a referral to the associated service. The audit log records changes by profile reference. [Patient directory screenshot](docs/evidence/after/en-patient-provider-directory.jpg)
 
-Reviewers can set a default owner for new referrals under **Service directory → Referral routing**. The rule uses active staff in the same facility. New referrals appear in the owner’s queue, and staff can change the assignment after intake. [Routing screenshot](docs/evidence/after/en-staff-referral-routing.jpg)
+Reviewers can set a default owner for new referrals under **Service directory → Referral routing**. The rule uses active staff in the same facility. New referrals appear in the owner’s queue, and staff can change the assignment after intake. The directory lists each service’s default owner. When an owner becomes unavailable, the reviewer dashboard links to the rules that need attention. [Routing editor](docs/evidence/after/en-staff-referral-routing.jpg) · [Routing rules overview](docs/evidence/after/en-staff-routing-rules.jpg)
 
 ## Current scheduling workflows
 

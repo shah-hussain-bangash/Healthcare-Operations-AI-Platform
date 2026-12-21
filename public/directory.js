@@ -12,14 +12,71 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
     return value ? `<bdi lang="${variant.toLowerCase()}">${escape(value)}</bdi>` : ''
   }
 
+  const routingSummaryEndpoint = '/api/referral-routing/summary'
+  const routingStatus = {
+    unavailable: 'routingOwnerUnavailable', unassigned: 'routingNoDefault'
+  }
+
+  function routingSummaryRows(summary) {
+    const rows = [...summary.rows].sort((a, b) =>
+      Number(b.status === 'unavailable') - Number(a.status === 'unavailable'))
+    return `<ul class="operations-list routing-rules">${rows.map(({ service, owner, status }) =>
+      `<li data-routing-service="${escape(service)}" data-routing-status="${escape(status)}">
+        <div><strong>${t(service)}</strong>
+          ${owner ? `<bdi>${escape(owner.name)}</bdi> · ${t(owner.role)}` : t(routingStatus[status])}
+        </div>
+        <button type="button" class="button secondary" data-referral-routing="${escape(service)}"
+          aria-label="${escape(t('editRoutingRule') + ' · ' + t(service))}">${t('editRoutingRule')}</button>
+      </li>`).join('')}</ul>`
+  }
+
+  function routingSummary(summary) {
+    return `<section class="card routing-summary" aria-labelledby="referral-routing-summary-title" data-routing-summary>
+      <div class="card-head">
+        <h2 id="referral-routing-summary-title" tabindex="-1">${t('routingRulesTitle')}</h2>
+        <button type="button" class="button secondary" data-refresh-referral-routing>${t('refreshRoutingRules')}</button>
+      </div>
+      <div data-routing-rules>${summary ? routingSummaryRows(summary) : `<p class="empty">${t('routingSummaryUnavailable')}</p>`}</div>
+    </section>`
+  }
+
+  let routingRefreshVersion = 0
+  async function refreshRouting(panel, { saved = false } = {}) {
+    if (!panel?.isConnected || (!saved && panel.getAttribute('aria-busy') === 'true')) return
+    const version = ++routingRefreshVersion
+    const current = () => panel.isConnected && version === routingRefreshVersion
+    const refresh = panel.querySelector('[data-refresh-referral-routing]')
+    panel.setAttribute('aria-busy', 'true')
+    refresh.setAttribute('aria-disabled', 'true')
+    try {
+      const summary = await request(routingSummaryEndpoint)
+      if (!current()) return
+      const rows = panel.querySelector('[data-routing-rules]')
+      const focused = rows.contains(document.activeElement) ? document.activeElement.dataset.referralRouting : null
+      rows.innerHTML = routingSummaryRows(summary)
+      if (focused) rows.querySelector(`[data-referral-routing="${CSS.escape(focused)}"]`)?.focus()
+      if (!saved) notify(t('routingSummaryRefreshed'))
+    } catch {
+      if (current()) notify(t(saved ? 'routingSavedRefreshFailed' : 'routingSummaryUnavailable'), true)
+    } finally {
+      if (current()) {
+        panel.removeAttribute('aria-busy')
+        refresh.removeAttribute('aria-disabled')
+      }
+    }
+  }
+
   async function view() {
-    const [{ profiles, canEdit }, { providers }] = await Promise.all([
-      request('/api/directory'), request('/api/directory/providers')
+    const reviewer = clinicalReviewer()
+    const [{ profiles, canEdit }, { providers }, routing] = await Promise.all([
+      request('/api/directory'), request('/api/directory/providers'),
+      reviewer ? request(routingSummaryEndpoint).catch(() => null) : null
     ])
     const byService = Map.groupBy(providers, provider => provider.service)
     const intro = canEdit ? 'serviceDirectoryStaffIntro'
       : patient() ? 'serviceDirectoryPatientIntro' : 'serviceDirectoryReadOnlyIntro'
     return `<p class="page-intro">${t(intro)}</p>
+      ${reviewer ? routingSummary(routing) : ''}
       <div class="filters card" id="service-filters">
         <label>${t('serviceSearch')}<input type="search" name="q" dir="auto" maxlength="120" autocomplete="off"></label>
         <label class="check"><input type="checkbox" name="open"> ${t('serviceAcceptingOnly')}</label>
@@ -183,6 +240,7 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
 
   async function editRouting(service) {
     const current = frame()
+    const panel = document.querySelector('[data-routing-summary]')
     const dialog = modal('referralRouting', `<p role="status">${t('loading')}</p>`)
     const endpoint = '/api/referral-routing'
     let rule
@@ -214,10 +272,11 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
         if (frame() === current && dialog.open && form.isConnected) {
           dialog.close()
           notify(t('referralRoutingSaved'))
+          await refreshRouting(panel, { saved: true })
         }
       })
     })
   }
 
-  return { view, bind, edit, editProvider, editRouting }
+  return { view, bind, edit, editProvider, editRouting, refreshRouting }
 }

@@ -1526,7 +1526,9 @@ async function providerDirectory(lang, width, height) {
 }
 
 async function referralRouting(lang, width, height) {
-  const trigger = '[data-referral-routing=cardiology]'
+  const summary = '[data-routing-summary]'
+  const rule = '[data-routing-service=cardiology]'
+  const trigger = summary + ' [data-referral-routing=cardiology]'
   const form = '#referral-routing-form'
   const assignee = form + ' select[name=assignee]'
   const intake = '[data-new][data-service=cardiology]'
@@ -1540,8 +1542,38 @@ async function referralRouting(lang, width, height) {
   await checkpoint(`referral-routing-${lang}`, lang === 'en')
   await submit(form)
   await wait(`!${query('#dialog')}.open`)
+  await visible(rule + '[data-routing-status=active]')
   await openDialog(trigger, form)
   assert.equal(await page(`${query(assignee)}.value`), owner)
+  await close()
+  // Exercise the unavailable-owner presentation while keeping the real intake route active.
+  await page(`(() => {
+    const original = window.fetch
+    window.restoreRoutingFetch = () => { window.fetch = original }
+    window.fetch = async (url, options) => {
+      const response = await original(url, options)
+      if (!response.ok || !['/api/referral-routing/summary', '/api/operations'].includes(url)) return response
+      const result = await response.json()
+      if (url === '/api/operations') return Response.json({ ...result, unavailableRoutingOwners: 1 })
+      return Response.json({ unavailable: 1, rows: result.rows.map(row => row.service === 'orthopedics'
+        ? { ...row, owner: null, status: 'unavailable' } : row) })
+    }
+  })()`)
+  const reminder = 'a[href="#directory?section=routing"]'
+  await go('overview', reminder)
+  await click(reminder)
+  const unavailable = '[data-routing-service=orthopedics]'
+  await visible(unavailable + '[data-routing-status=unavailable]')
+  assert.equal(await page('document.activeElement.id'), 'referral-routing-summary-title')
+  assert.equal(await page(`${query(summary + ' [data-routing-service]')}.dataset.routingService`), 'orthopedics')
+  await checkpoint(`routing-overview-${lang}`, lang === 'en')
+  await page('window.restoreRoutingFetch()')
+  const search = '#service-filters [name=q]'
+  await fill(search, 'cardiology')
+  await page(`${query(search)}.dispatchEvent(new Event('input', { bubbles: true }))`)
+  await click('[data-refresh-referral-routing]')
+  await visible(unavailable + '[data-routing-status=unassigned]')
+  assert.equal(await page(`${query(search)}.value`), 'cardiology')
   await signOut()
   await signIn('patient')
   await go('queue', rows + ' [data-open]')
@@ -1567,6 +1599,7 @@ async function referralRouting(lang, width, height) {
   await fill(assignee, '')
   await submit(form)
   await wait(`!${query('#dialog')}.open`)
+  await visible(rule + '[data-routing-status=unassigned]')
   console.log(JSON.stringify({ name: 'referral-routing-verified', lang, width }))
 }
 

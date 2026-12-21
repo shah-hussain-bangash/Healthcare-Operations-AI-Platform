@@ -597,6 +597,22 @@ export function readReferralRouting(db, user, service) {
   return { ...rule, eligibleStaff: eligibleReferralStaff(db, user.facility) }
 }
 
+export function referralRoutingSummary(db, user) {
+  allow(user, 'reviewer')
+  const rules = db.prepare(`SELECT rule.service, rule.assignee, owner.name, owner.role
+    FROM referral_routing_rules rule
+    LEFT JOIN users owner ON owner.id=rule.assignee AND owner.facility=rule.facility
+      AND owner.active=1 AND owner.role IN ('coordinator','reviewer')
+    WHERE rule.facility=?`).all(user.facility)
+  const byService = new Map(rules.map(rule => [rule.service, rule]))
+  const rows = services.map(service => {
+    const rule = byService.get(service)
+    const owner = rule?.role ? { name: rule.name, role: rule.role } : null
+    return { service, owner, status: owner ? 'active' : rule?.assignee ? 'unavailable' : 'unassigned' }
+  })
+  return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length }
+}
+
 export function changeReferralRouting(db, user, { service, assignee, version }) {
   allow(user, 'reviewer')
   if (!services.includes(service) || !Number.isSafeInteger(version) || version < 0 ||

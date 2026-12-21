@@ -248,3 +248,5 @@ The English desktop and Arabic mobile browser checks publish a synthetic profile
 ## Referral intake routing
 
 The English desktop and Arabic mobile walkthroughs verify that a reviewer can set a default owner for a service, a patient can submit through that service, and the assigned coordinator can find the referral in **Assigned to me**. The API test verifies facility and role boundaries, stale rule edits, safe submission retries, fallback for disabled owners, prospective-only changes, and the assignment audit event. [Routing screenshot](evidence/after/en-staff-referral-routing.jpg)
+
+The routing overview reports active, unavailable, and unassigned defaults. The API test checks the unavailable count after the configured account is disabled and after the rule is repaired. The browser tests exercise the dashboard link to an unavailable rule using synthetic responses, check heading focus, and confirm that refreshing the summary retains the directory search. [Routing rules overview](evidence/after/en-staff-routing-rules.jpg)
