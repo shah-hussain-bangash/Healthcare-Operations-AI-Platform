@@ -1556,7 +1556,7 @@ async function referralRouting(lang, width, height) {
       if (!response.ok || !['/api/referral-routing/summary', '/api/operations'].includes(url)) return response
       const result = await response.json()
       if (url === '/api/operations') return Response.json({ ...result, unavailableRoutingOwners: 1 })
-      return Response.json({ unavailable: 1, rows: result.rows.map(row => row.service === 'orthopedics'
+      return Response.json({ ...result, unavailable: 1, rows: result.rows.map(row => row.service === 'orthopedics'
         ? { ...row, owner: null, status: 'unavailable' } : row) })
     }
   })()`)
