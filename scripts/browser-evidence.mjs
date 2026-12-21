@@ -1482,6 +1482,49 @@ async function catalogRemaining() {
   await checkpoint('capability-catalog-area-summary')
 }
 
+async function providerDirectory(lang, width, height) {
+  const add = '[data-provider-service=cardiology]:not([data-edit-provider])'
+  const form = '#provider-form'
+  const name = lang === 'ar' ? 'مقدم رعاية تجريبي للقلب' : 'Synthetic Cardiology Provider'
+  const search = '#service-filters [name=q]'
+  await start(lang, width, height)
+  await signIn('coordinator')
+  await go('directory', add)
+  await openDialog(add, form)
+  await fill(form + ' [name=nameEn]', lang === 'ar' ? 'Synthetic Arabic Directory Provider' : name)
+  await fill(form + ' [name=nameAr]', lang === 'ar' ? name : 'طبيب تجريبي')
+  await fill(form + ' [name=roleEn]', 'Cardiology specialist')
+  await fill(form + ' [name=roleAr]', 'اختصاصي أمراض القلب')
+  await click(form + ' [name=published]')
+  await submit(form)
+  const newProfileFocused = `document.activeElement.matches('[data-edit-provider]') &&
+    document.activeElement.closest('[data-directory-provider]').textContent.includes(${quote(name)})`
+  await wait(newProfileFocused)
+  const id = await page('document.activeElement.dataset.editProvider')
+  const provider = `[data-directory-provider="${id}"]`
+  await signOut()
+  await signIn('patient')
+  await go('directory', provider)
+  assert.ok((await page(`${query(provider)}.textContent`)).includes(name))
+  assert.equal(await page(`Boolean(${query(provider + ' button')})`), false)
+  await fill(search, name)
+  await page(`${query(search)}.dispatchEvent(new Event('input', { bubbles: true }))`)
+  assert.equal(await page("document.querySelectorAll('.service-profile:not([hidden])').length"), 1)
+  await checkpoint(`provider-directory-${lang}`, lang === 'en')
+  await signOut()
+  await signIn('coordinator')
+  await go('directory', provider + ' button')
+  await openDialog(provider + ' button', form)
+  await click(form + ' [name=published]')
+  await submit(form)
+  await wait(`${query(provider + ' small')} && !document.querySelector('#dialog').open`)
+  await signOut()
+  await signIn('patient')
+  await go('directory', search)
+  assert.equal(await page(`Boolean(${query(provider)})`), false)
+  console.log(JSON.stringify({ name: 'provider-directory-verified', lang, width }))
+}
+
 async function guidedReferral(lang, width, height) {
   const started = Date.now()
   const step = name => `[data-guide-stage="${name}"]`
@@ -2159,6 +2202,8 @@ try {
   else if (mode === 'guided') {
     await guidedReferral(...scenarios[0])
     await guidedReferral(...scenarios[1])
+    await providerDirectory(...scenarios[0])
+    await providerDirectory(...scenarios[1])
   } else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
   if (mode === 'journey') {
     await replyQueuePagination()

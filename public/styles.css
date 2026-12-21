@@ -517,6 +517,11 @@ details .stack { margin-top: .65rem; }
 .service-profile dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .service-profile-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .65rem; margin-block-start: auto; }
 .service-profile-footer span { margin-inline-end: auto; font-size: .84rem; }
+.service-providers ul { display: grid; gap: .5rem; list-style: none; margin: .4rem 0 0; padding: 0; }
+.service-providers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-block: .5rem; border-block-start: 1px solid var(--line); }
+.service-providers strong, .service-providers small { display: block; overflow-wrap: anywhere; }
+.service-providers small { color: var(--muted); }
+
 .service-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-inline-size: 0; gap: .65rem; padding: .65rem; border: 1px solid var(--line); border-radius: .6rem; }
 .service-fields legend { padding-inline: .35rem; font-size: .9rem; font-weight: 650; }
 .badge.serviceIntakeOpen { background: #dcf5e9; color: #106141; }

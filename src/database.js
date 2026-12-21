@@ -40,6 +40,13 @@ export function openDatabase(path, mode) {
           version INTEGER NOT NULL CHECK(version>0), updated TEXT NOT NULL,
           PRIMARY KEY(facility,service)
         );
+        CREATE TABLE IF NOT EXISTS directory_providers (
+          id TEXT PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id), service TEXT NOT NULL,
+          name_en TEXT NOT NULL, name_ar TEXT NOT NULL, role_en TEXT NOT NULL, role_ar TEXT NOT NULL,
+          published INTEGER NOT NULL CHECK(published IN (0,1)),
+          version INTEGER NOT NULL CHECK(version>0), updated TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS directory_providers_by_facility ON directory_providers(facility,service);
         CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY, issuer TEXT NOT NULL, subject TEXT NOT NULL,
           facility TEXT NOT NULL REFERENCES facilities(id), name TEXT NOT NULL,
@@ -186,7 +193,7 @@ export function openDatabase(path, mode) {
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
           actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT,
-          incident TEXT, corrective_action TEXT, audit_sample TEXT
+          incident TEXT, corrective_action TEXT, audit_sample TEXT, directory_provider TEXT
         );
         CREATE INDEX IF NOT EXISTS referral_activity ON audit(referral,occurred DESC);
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
@@ -207,6 +214,7 @@ export function openDatabase(path, mode) {
       if (!auditColumns.includes('incident')) db.exec('ALTER TABLE audit ADD COLUMN incident TEXT')
       if (!auditColumns.includes('corrective_action')) db.exec('ALTER TABLE audit ADD COLUMN corrective_action TEXT')
       if (!auditColumns.includes('audit_sample')) db.exec('ALTER TABLE audit ADD COLUMN audit_sample TEXT')
+      if (!auditColumns.includes('directory_provider')) db.exec('ALTER TABLE audit ADD COLUMN directory_provider TEXT')
       const messageContextColumns = db.prepare('PRAGMA table_info(referral_message_appointments)').all()
       if (!messageContextColumns.some(column => column.name === 'audit_event')) {
         db.exec('ALTER TABLE referral_message_appointments ADD COLUMN audit_event INTEGER REFERENCES audit(id)')
@@ -236,10 +244,10 @@ export function openDatabase(path, mode) {
   return db
 }
 
-export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null, correctiveAction = null, auditSample = null) {
-  return db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident,corrective_action,audit_sample)
-    VALUES(?,?,?,?,?,?,?,?,?,?)`)
-    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident, correctiveAction, auditSample).lastInsertRowid
+export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null, correctiveAction = null, auditSample = null, directoryProvider = null) {
+  return db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident,corrective_action,audit_sample,directory_provider)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident, correctiveAction, auditSample, directoryProvider).lastInsertRowid
 }
 
 export function seedDemo(db) {

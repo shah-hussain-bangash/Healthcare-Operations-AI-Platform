@@ -16,6 +16,8 @@ The image finding totals count package rows, so one advisory can appear more tha
 
 Before publishing a tagged release, review the draft pull request and confirm that its release commit passes CI. Smoke-test patient and staff sign-in in the target environment. Use an isolated synthetic-data deployment for public demos and verify that demo accounts have access only to that deployment. Assign a reviewer for delivery exceptions and confirm how staff will monitor the dashboard warning and reconcile unconfirmed deliveries. External notifications require a deployment monitoring service and an assigned owner. [Deployment and recovery](deployment.md)
 
+The packaged CI smoke runs the container as UID 1000 without network access. It signs in as a demo patient and a demo coordinator, checks the facility and role, and opens each role’s dashboard API. Test the target deployment separately with its configured identity provider.
+
 For a five-minute reviewer session, start a timed review in a fresh browser tab. Ask each participant to finish at the filtered audit log without coaching. Then ask them to explain how the portal handles a changed slot or an unconfirmed delivery. Run the same scenario in English and Arabic. Download the outcome and elapsed time from the guide. Record terminology issues and changes based on feedback separately. Independent reviewer results are still pending. [Guided walkthrough](walkthrough.md)
 
 Approved receiver access, regulatory review, hospital adoption, deployment approval, and clinical or production acceptance remain unverified. The capability catalog documents 490 requirements and their current coverage.

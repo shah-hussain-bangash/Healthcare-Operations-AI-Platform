@@ -4,16 +4,19 @@ const searchText = value => value.normalize('NFKD').replace(/[\p{M}ـ]/gu, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').toLowerCase()
 
 export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, language, frame }) {
-  function profileValue(profile, field) {
+  function localized(profile, field) {
     const preferred = language() === 'ar' ? 'Ar' : 'En'
     const fallback = preferred === 'Ar' ? 'En' : 'Ar'
     const variant = profile[field + preferred] ? preferred : fallback
     const value = profile[field + variant]
-    return value ? `<dd lang="${variant.toLowerCase()}" dir="auto">${escape(value)}</dd>` : ''
+    return value ? `<bdi lang="${variant.toLowerCase()}">${escape(value)}</bdi>` : ''
   }
 
   async function view() {
-    const { profiles, canEdit } = await request('/api/directory')
+    const [{ profiles, canEdit }, { providers }] = await Promise.all([
+      request('/api/directory'), request('/api/directory/providers')
+    ])
+    const byService = Map.groupBy(providers, provider => provider.service)
     const intro = canEdit ? 'serviceDirectoryStaffIntro'
       : patient() ? 'serviceDirectoryPatientIntro' : 'serviceDirectoryReadOnlyIntro'
     return `<p class="page-intro">${t(intro)}</p>
@@ -26,16 +29,29 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
       <div class="service-directory">${profiles.map(profile => {
         const state = profile.intakeOpen ? 'serviceIntakeOpen' : 'serviceIntakePaused'
         const details = fields.map(field => {
-          const value = profileValue(profile, field)
-          return value ? `<dt>${t('service_' + field)}</dt>${value}` : ''
+          const value = localized(profile, field)
+          return value ? `<dt>${t('service_' + field)}</dt><dd>${value}</dd>` : ''
         }).join('')
+        const clinicians = byService.get(profile.service) ?? []
         const terms = [profile.service, ...serviceNames(profile.service),
-          ...fields.flatMap(field => [profile[field + 'En'], profile[field + 'Ar']])]
+          ...fields.flatMap(field => [profile[field + 'En'], profile[field + 'Ar']]),
+          ...clinicians.flatMap(provider => [provider.nameEn, provider.nameAr, provider.roleEn, provider.roleAr])]
         return `<section class="card service-profile" data-find-service="${escape(searchText(terms.join(' ')))}"
           data-intake-open="${profile.intakeOpen}" aria-labelledby="service-${escape(profile.service)}">
           <div class="service-profile-heading"><h2 id="service-${escape(profile.service)}">${t(profile.service)}</h2><span class="badge ${state}">${t(state)}</span></div>
           ${details ? `<dl>${details}</dl>` : `<p class="muted">${t('serviceDetailsEmpty')}</p>`}
+          ${clinicians.length ? `<section class="service-providers">
+            <h3>${t('directoryProviders')}</h3>
+            <ul>${clinicians.map(provider => `<li data-directory-provider="${escape(provider.id)}">
+              <span><strong>${localized(provider, 'name')}</strong>
+                ${localized(provider, 'role') ? `<small>${localized(provider, 'role')}</small>` : ''}
+                ${canEdit && !provider.published ? `<small>${t('providerHidden')}</small>` : ''}</span>
+              ${canEdit ? `<button type="button" class="button secondary" data-edit-provider="${escape(provider.id)}"
+                data-provider-service="${escape(profile.service)}">${t('editProvider')}</button>` : ''}
+            </li>`).join('')}</ul>
+          </section>` : ''}
           ${canEdit ? `<div class="service-profile-footer">${profile.updated ? `<span class="muted">${t('updated')} ${date(profile.updated)}</span>` : ''}
+            <button type="button" class="button secondary" data-provider-service="${escape(profile.service)}">${t('addProvider')}</button>
             <button type="button" class="button secondary" data-edit-service="${escape(profile.service)}">${t('editService')}</button></div>` : ''}
           ${patient() && profile.intakeOpen ? `<div class="service-profile-footer"><button type="button" class="button primary" data-new data-service="${escape(profile.service)}">${t('startServiceReferral')}</button></div>` : ''}
         </section>`
@@ -108,5 +124,60 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
     })
   }
 
-  return { view, bind, edit }
+  async function editProvider(service, id) {
+    const current = frame()
+    const title = id ? 'editProvider' : 'addProvider'
+    const dialog = modal(title, `<p role="status">${t('loading')}</p>`)
+    let data
+    try {
+      data = await Promise.all([request('/api/directory/providers'), request('/api/directory')])
+    } catch (error) {
+      dialog.close()
+      throw error
+    }
+    if (frame() !== current || !dialog.open) return
+    const [{ canEdit, providers }, { profiles }] = data
+    const provider = id ? providers.find(item => item.id === id) : {}
+    if (!canEdit || !provider) {
+      dialog.close()
+      throw new Error('forbidden')
+    }
+    const providerId = id ?? crypto.randomUUID()
+    const serviceOptions = profiles.map(({ service: key }) =>
+      `<option value="${key}"${key === (provider.service ?? service) ? ' selected' : ''}>${t(key)}</option>`).join('')
+    const groups = ['name', 'role'].map(field => `<fieldset class="service-fields">
+      <legend>${t(field === 'name' ? 'providerName' : 'providerRole')}</legend>
+      ${['En', 'Ar'].map(lang => `<label>${t('serviceLang' + lang)}
+        <input name="${field + lang}" maxlength="120" dir="auto" value="${escape(provider[field + lang] ?? '')}">
+      </label>`).join('')}
+    </fieldset>`).join('')
+    modal(title, `<form id="provider-form" class="stack">
+      <label>${t('service')}<select name="service">${serviceOptions}</select></label>
+      ${groups}
+      <p class="muted">${t('provider_name_required')}</p>
+      <label class="check"><input type="checkbox" name="published"${provider.published ? ' checked' : ''}> ${t('publishProvider')}</label>
+      <button type="submit" class="button primary">${t('saveProvider')}</button>
+    </form>`)
+    dialog.querySelector('#provider-form').addEventListener('submit', event => {
+      event.preventDefault()
+      const form = event.currentTarget
+      const values = Object.fromEntries(new FormData(form))
+      commit(form, async () => {
+        await request('/api/directory/providers', {
+          ...values, id: providerId, version: provider.version ?? 0, published: values.published === 'on'
+        })
+        if (frame() === current && dialog.open && form.isConnected) {
+          dialog.close()
+          notify(t('providerSaved'))
+          await render()
+          if (frame() === current + 1) {
+            const target = document.querySelector(`[data-edit-provider="${providerId}"]`)
+            target?.focus()
+          }
+        }
+      })
+    })
+  }
+
+  return { view, bind, edit, editProvider }
 }

@@ -45,6 +45,10 @@ A shared link carries the specialty, ownership, reply status, and sort settings.
 
 </details>
 
+## Service and provider directory
+
+Coordinators and reviewers can add bilingual provider names and professional titles to a facility service, then publish or hide each profile. Patients can search their facility directory by provider name in either language and start a referral to the associated service. The audit log records changes by profile reference. [Patient directory screenshot](docs/evidence/after/en-patient-provider-directory.jpg)
+
 ## Current scheduling workflows
 
 Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can open the appointment or waitlist entry for that referral and check consent and delivery separately. When the care team asks for information, **Overview → Respond to request** opens the exact referral and places focus in the reply field beside the care team’s question. [Patient reply screenshot](docs/evidence/after/en-patient-referral-reply.jpg)

@@ -2044,6 +2044,45 @@ test('facility service settings scope discovery and prevent only new submissions
   assert.ok(!JSON.stringify(events).includes(published.locationEn))
 })
 
+test('provider directory publishes only within a facility and audits changes by profile reference', async t => {
+  const { call, login } = await demoClient(t)
+  const staff = { cookie: await login('coordinator') }
+  const patient = { cookie: await login('patient') }
+  const auditor = { cookie: await login('auditor') }
+  const outside = { cookie: await login('coordinator', 'harbor') }
+  const route = '/api/directory/providers'
+  const providers = async user => (await call(route, user)).json.providers
+  const draft = { id: randomUUID(), service: 'cardiology', nameEn: 'Synthetic Provider', nameAr: 'مقدم رعاية',
+    roleEn: 'Specialist', roleAr: 'اختصاصي', published: false, version: 0 }
+  await call(route, { ...patient, data: draft, expected: 403 })
+  await call(route, { ...auditor, data: draft, expected: 403 })
+  await call(route, { ...staff, data: { ...draft, nameEn: ' ', nameAr: '' }, expected: 400 })
+  const created = (await call(route, { ...staff, data: draft })).json
+  assert.equal(created.version, 1)
+  assert.deepEqual((await call(route, { ...staff, data: draft })).json, created)
+  assert.equal((await providers(staff))[0].published, false)
+  assert.deepEqual(await providers(patient), [])
+  assert.deepEqual(await providers(auditor), [])
+  assert.deepEqual(await providers(outside), [])
+  await call(route, { ...outside, data: { ...draft, version: 1, published: true }, expected: 404 })
+  await call(route, { ...outside, data: { ...draft, published: true }, expected: 409 })
+  const publication = { ...draft, version: 1, published: true, service: 'neurology' }
+  const updated = (await call(route, { ...staff, data: publication })).json
+  assert.equal(updated.version, 2)
+  assert.equal((await providers(patient))[0].nameAr, draft.nameAr)
+  assert.equal((await providers(patient))[0].service, 'neurology')
+  await call(route, { ...staff, data: { ...publication, nameEn: 'Different name' }, expected: 409 })
+  await call(route, { ...staff, data: { ...publication, version: 2, published: false } })
+  assert.deepEqual(await providers(patient), [])
+  const events = (await call('/api/audit?ref=' + draft.id, auditor)).json.rows
+  assert.deepEqual(events.map(row => row.action), [
+    'directory_provider_unpublished', 'directory_provider_updated', 'directory_provider_published',
+    'directory_provider_updated', 'directory_provider_updated'
+  ])
+  assert.ok(events.every(row => row.directoryProvider === draft.id))
+  assert.ok(!JSON.stringify(events).includes(draft.nameEn))
+})
+
 test('patient inbox scopes events and follows reminder preferences and appointment changes', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'careops-inbox-preferences-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

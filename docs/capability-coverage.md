@@ -6,7 +6,7 @@ The [requirements PDF](healthcare-ai-capabilities-490.pdf) is the source of trut
 | --- | --- | --- |
 | 2 | Supported workflow | Provisioned workforce accounts, OIDC SSO, and server-side role checks. MFA policy is configured at the identity provider. |
 | 1 | Partial | Facility-scoped accounts and records. Provisioning runs through a CLI. |
-| 4 | Partial | Staff maintain facility service listings in two languages with locations, accessibility details, and intake availability. |
+| 4 | Partial | Staff maintain bilingual facility service listings and provider profiles. Patients can search for published providers and view their names and professional titles under each service. |
 | 5 | Partial | Patients explicitly grant or withdraw sharing consent per referral for a configured receiving clinic. |
 | 8 | Partial | Audited FHIR R4 draft downloads and consent-gated delivery of a ServiceRequest to one configured recipient. |
 | 13 | Partial | Referral submission deduplication, stale-write checks, and FHIR conditional creation with a stable referral identifier. |
@@ -46,7 +46,7 @@ The staff sidebar links to the capability catalog separately from the operationa
 | PDF ID | Work still needed |
 | --- | --- |
 | 1 | Organization-level facility administration and role lifecycle with explicit access boundaries. |
-| 4 | Provider profiles and organization-wide directory management. |
+| 4 | Organization-wide directory management and provider affiliations across facilities. |
 | 5 | Broader consent scopes and policy reconciliation with receiving systems. |
 | 8 | HL7 v2 adapters and approved receiver acceptance of the configured FHIR profile. |
 | 13 | Delivery reconciliation across connected systems, including safe retry after ambiguous responses. |

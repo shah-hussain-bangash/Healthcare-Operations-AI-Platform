@@ -238,3 +238,9 @@ The browser checks start a timed review, record a step requiring help, retain it
 ## Navy and gold interface
 
 Chromium verified the brand colors on staff sign-in, navigation, the staff dashboard, and the patient portal on both `main` and the preview. The checks covered English at 1440 px, Arabic at 390 px, and the clinical photographs in the desktop heroes. The measured contrast ratios were 7.75:1 for navy on peach gold, 15.97:1 for white on navy, and 16.05:1 for white on deep blue. The preview also passed the full browser journeys.
+
+## Facility provider directory
+
+The API test verifies that coordinators can save a draft, publish it to one facility, move it to another service at that facility, and hide it again. It checks patient and auditor write restrictions, isolation from a second facility, retry safety, and stale updates. The audit log can find the events by profile reference. It stores the reference and service without copying the profile text.
+
+The English desktop and Arabic mobile browser checks publish a synthetic profile, find it by name as a patient, and confirm that it disappears after staff hide it. [Patient directory screenshot](evidence/after/en-patient-provider-directory.jpg)

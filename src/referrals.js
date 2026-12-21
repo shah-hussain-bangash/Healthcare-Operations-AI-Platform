@@ -756,10 +756,10 @@ export function auditFeed(db, user, query) {
   if (from) parameters.push(from + 'T00:00:00.000Z')
   if (through) parameters.push(through + 'T23:59:59.999Z')
   const rows = db.prepare(`SELECT a.id,a.action,a.referral,a.service,a.complaint,a.incident,a.corrective_action AS correctiveAction,a.audit_sample AS auditSample,
-    a.occurred,COALESCE(u.name,a.actor) AS actor
+    a.directory_provider AS directoryProvider,a.occurred,COALESCE(u.name,a.actor) AS actor
     FROM audit a LEFT JOIN users u ON u.id=a.actor AND u.facility=a.facility
     WHERE a.facility=? AND a.id < ?
-      ${reference ? 'AND COALESCE(a.audit_sample,a.corrective_action,a.referral,a.complaint,a.incident) LIKE ?' : ''}
+      ${reference ? 'AND COALESCE(a.audit_sample,a.corrective_action,a.referral,a.complaint,a.incident,a.directory_provider) LIKE ?' : ''}
       ${action ? 'AND a.action=?' : ''}
       ${from ? 'AND a.occurred>=?' : ''}
       ${through ? 'AND a.occurred<=?' : ''}

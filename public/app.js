@@ -1722,7 +1722,7 @@ async function auditView() {
   const eventOptions = [...new Set([...actions, ...(action ? [action] : [])])]
     .sort((left, right) => t(left).localeCompare(t(right), lang))
   const records = rows.map(row => {
-    const id = row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident
+    const id = row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident ?? row.directoryProvider
     return [
       escape(t(row.action)),
       `<bdi>${escape(row.actor)}</bdi>`,
@@ -2839,6 +2839,8 @@ app.addEventListener('click', async event => {
       await newReferral('cardiology', true)
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
+    } else if (control.dataset.providerService) {
+      await directory.editProvider(control.dataset.providerService, control.dataset.editProvider)
     } else if (control.dataset.editService) {
       await directory.edit(control.dataset.editService)
     } else if (control.dataset.capability) {

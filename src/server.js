@@ -10,7 +10,7 @@ import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpEr
 import { appointmentCalendar, changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
-import { readDirectory, updateServiceProfile } from './directory.js'
+import { readDirectory, readProviders, saveProvider, updateServiceProfile } from './directory.js'
 import { inbox, patientConversations, patientRecentConversations, updateInbox } from './inbox.js'
 import { changeComplaint, listComplaints, readComplaint, submitComplaint } from './complaints.js'
 import { changeIncident, listIncidentPatterns, listIncidents, readIncident, submitIncident } from './incidents.js'
@@ -316,6 +316,11 @@ export async function buildServer(env = process.env) {
       if (route === '/api/directory') {
         if (req.method === 'GET') return reply(res, 200, readDirectory(db, user))
         return reply(res, 200, updateServiceProfile(db, user, await body(req)))
+      }
+
+      if (route === '/api/directory/providers') {
+        if (req.method === 'GET') return reply(res, 200, readProviders(db, user))
+        return reply(res, 200, saveProvider(db, user, await body(req)))
       }
 
       if (route === '/api/appointments') {
