@@ -625,24 +625,37 @@ export function readReferralRouting(db, user, service) {
   return { ...rule, eligibleStaff: eligibleReferralStaff(db, user.facility) }
 }
 
-export function referralRoutingSummary(db, user) {
-  allow(user, 'reviewer')
-  const rules = db.prepare(`SELECT rule.service, rule.assignee, owner.name, owner.role
+function facilityRoutingRules(db, facility) {
+  return db.prepare(`SELECT rule.service, rule.assignee, owner.name, owner.role
     FROM referral_routing_rules rule
     LEFT JOIN users owner ON owner.id=rule.assignee AND owner.facility=rule.facility
       AND owner.active=1 AND owner.role IN ('coordinator','reviewer')
-    WHERE rule.facility=?`).all(user.facility)
-  const byService = new Map(rules.map(rule => [rule.service, rule]))
-  const missed = db.prepare(`SELECT r.service,COUNT(*) AS count FROM referrals r
-    WHERE r.facility=? AND ${routingRecoveryCriteria} GROUP BY r.service`).all(user.facility)
-  const missedByService = new Map(missed.map(row => [row.service, row.count]))
+    WHERE rule.facility=?`).all(facility)
+}
+
+export function unavailableRoutingOwnerCount(db, user) {
+  allow(user, 'reviewer')
+  return facilityRoutingRules(db, user.facility).filter(rule => rule.assignee && !rule.role).length
+}
+
+export function referralRoutingSummary(db, user) {
+  allow(user, 'reviewer')
+  const byService = new Map(facilityRoutingRules(db, user.facility).map(rule => [rule.service, rule]))
+  const missed = db.prepare(`WITH ranked AS (
+    SELECT r.service,r.id,r.created,COUNT(*) OVER (PARTITION BY r.service) AS count,
+      ROW_NUMBER() OVER (PARTITION BY r.service ORDER BY r.created,r.id) AS position
+    FROM referrals r WHERE r.facility=? AND ${routingRecoveryCriteria}
+  )
+  SELECT service,id,created,count FROM ranked WHERE position=1`).all(user.facility)
+  const missedByService = new Map(missed.map(row => [row.service, row]))
   const rows = services.map(service => {
     const rule = byService.get(service)
     const owner = rule?.role ? { name: rule.name, role: rule.role } : null
+    const waiting = missedByService.get(service)
     return { service, owner, status: owner ? 'active' : rule?.assignee ? 'unavailable' : 'unassigned',
-      missed: missedByService.get(service) ?? 0 }
+      missed: waiting?.count ?? 0, oldest: waiting ? { id: waiting.id, receivedAt: waiting.created } : null }
   })
-  return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length }
+  return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length, asOf: new Date().toISOString() }
 }
 
 export function changeReferralRouting(db, user, { service, assignee, version }) {

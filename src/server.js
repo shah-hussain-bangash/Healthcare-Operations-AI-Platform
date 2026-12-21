@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, changeReferralOwnership, changeReferralRouting, readReferralRouting, exportReferral, getReferral, HttpError, oldestPendingReferrals, patientFollowUpCount, pendingClarificationSummary, overview, queue, referralAging, referralId, referralOwnershipCounts, referralRoutingSummary, routingRecoveryCount, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
+import { auditFeed, changeReferralOwnership, changeReferralRouting, readReferralRouting, exportReferral, getReferral, HttpError, oldestPendingReferrals, patientFollowUpCount, pendingClarificationSummary, overview, queue, referralAging, referralId, referralOwnershipCounts, referralRoutingSummary, routingRecoveryCount, unavailableRoutingOwnerCount, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
 import { appointmentCalendar, changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
@@ -278,7 +278,7 @@ export async function buildServer(env = process.env) {
           ...replyQueueCounts(db, user, responseHours, dueSoonHours),
           ...(user.role === 'reviewer' ? {
             unassignedCorrective: unassignedCorrectiveActions(db, user),
-            unavailableRoutingOwners: referralRoutingSummary(db, user).unavailable
+            unavailableRoutingOwners: unavailableRoutingOwnerCount(db, user)
           } : {}),
           scheduling: schedulingSnapshot(db, user),
           exchange: exchangeExceptions(db, user, exchange)

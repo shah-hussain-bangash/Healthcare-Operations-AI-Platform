@@ -327,8 +327,8 @@ function queueHash({ q = '', status = '', service = '', ownership = '', attentio
   return 'queue' + (query.size ? '?' + query : '')
 }
 
-function routingRecoveryQueue(service = '') {
-  return queueHash({ service, attention: 'routing-missed', sort: 'receivedOldest' })
+function routingRecoveryQueue(service = '', referral = '') {
+  return queueHash({ service, attention: 'routing-missed', sort: 'receivedOldest', referral })
 }
 
 function currentQueueFilters(hash = location.hash) {
@@ -1773,7 +1773,7 @@ const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReply
   number, waitDuration, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
-  request, modal, commit, notify, render, patient, clinicalReviewer, routingRecoveryQueue,
+  request, modal, commit, notify, render, patient, clinicalReviewer, routingRecoveryQueue, clarificationWait,
   language: () => lang, frame: () => renderId })
 const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages, notify })
 const complaints = patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart,

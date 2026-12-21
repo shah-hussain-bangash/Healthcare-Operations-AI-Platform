@@ -3,7 +3,7 @@ const fields = ['location', 'description', 'access']
 const searchText = value => value.normalize('NFKD').replace(/[\p{M}ـ]/gu, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').toLowerCase()
 
-export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, clinicalReviewer, routingRecoveryQueue, language, frame }) {
+export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, clinicalReviewer, routingRecoveryQueue, clarificationWait, language, frame }) {
   function localized(profile, field) {
     const preferred = language() === 'ar' ? 'Ar' : 'En'
     const fallback = preferred === 'Ar' ? 'En' : 'Ar'
@@ -17,13 +17,32 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
     unavailable: 'routingOwnerUnavailable', unassigned: 'routingNoDefault'
   }
 
-  function routingSummaryRows(summary) {
+  function routingSummarySnapshot(summary) {
+    if (!summary) return `<p class="empty">${t('routingSummaryUnavailable')}</p>`
+    const { asOf } = summary
+
     const rows = [...summary.rows].sort((a, b) =>
       Number(b.status === 'unavailable') - Number(a.status === 'unavailable') || b.missed - a.missed)
-    return `<ul class="operations-list routing-rules">${rows.map(({ service, owner, status, missed }) =>
+    // These columns contain service codes, status enums, numeric counts, and ISO times.
+    const csv = [
+      'service,routing_status,missed_referrals,oldest_received_utc,snapshot_utc',
+      ...rows.map(({ service, status, missed, oldest }) => [service, status, missed, oldest?.receivedAt ?? '', asOf].join(','))
+    ].join('\r\n') + '\r\n'
+    return `<div class="routing-snapshot">
+      <p class="muted">${t('appointmentSnapshotTime')} · <time data-routing-snapshot datetime="${escape(asOf)}">${date(asOf)}</time></p>
+      <a class="button secondary" data-routing-csv download="careops-routing-backlog.csv"
+        href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('downloadRoutingBacklog')}</a>
+    </div>
+    <ul class="operations-list routing-rules">${rows.map(({ service, owner, status, missed, oldest }) =>
       `<li data-routing-service="${escape(service)}" data-routing-status="${escape(status)}">
         <div><strong>${t(service)}</strong>
           ${owner ? `<bdi>${escape(owner.name)}</bdi> · ${t(owner.role)}` : t(routingStatus[status])}
+          ${oldest ? `<div class="routing-oldest">
+            <a href="#${escape(routingRecoveryQueue(service, oldest.id))}" data-routing-oldest="${escape(service)}"
+              aria-label="${escape(t('openOldestMissedReferral') + ' · ' + t(service))}">
+              ${t('oldestMissedReferral')} · <time datetime="${escape(oldest.receivedAt)}">${date(oldest.receivedAt)}</time></a>
+            <small class="muted">${clarificationWait(oldest.receivedAt, asOf)}</small>
+          </div>` : ''}
         </div>
         <div class="routing-rule-actions">
           ${missed > 0 ? `<a class="button secondary" href="#${escape(routingRecoveryQueue(service))}"
@@ -43,7 +62,7 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
         <h2 id="referral-routing-summary-title" tabindex="-1">${t('routingRulesTitle')}</h2>
         <button type="button" class="button secondary" data-refresh-referral-routing>${t('refreshRoutingRules')}</button>
       </div>
-      <div data-routing-rules>${summary ? routingSummaryRows(summary) : `<p class="empty">${t('routingSummaryUnavailable')}</p>`}</div>
+      <div data-routing-rules>${routingSummarySnapshot(summary)}</div>
     </section>`
   }
 
@@ -61,13 +80,14 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
       const rows = panel.querySelector('[data-routing-rules]')
       const active = document.activeElement
       const focused = rows.contains(active) ? active.closest('[data-routing-service]')?.dataset.routingService : null
-      rows.innerHTML = routingSummaryRows(summary)
+      const controls = ['data-routing-oldest', 'data-routing-recovery-service', 'data-referral-routing', 'data-routing-csv']
+      const control = rows.contains(active) && controls.find(attribute => active.hasAttribute(attribute))
+      rows.innerHTML = routingSummarySnapshot(summary)
       if (focused) {
         const serviceRow = rows.querySelector(`[data-routing-service="${CSS.escape(focused)}"]`)
-        const link = active.hasAttribute('data-routing-recovery-service') && serviceRow?.querySelector('[data-routing-recovery-service]')
-        const target = link || serviceRow?.querySelector('[data-referral-routing]')
+        const target = (control && serviceRow?.querySelector(`[${control}]`)) || serviceRow?.querySelector('[data-referral-routing]')
         target?.focus()
-      }
+      } else if (control === 'data-routing-csv') rows.querySelector('[data-routing-csv]')?.focus()
       if (!saved) notify(t('routingSummaryRefreshed'))
     } catch {
       if (current()) notify(t(saved ? 'routingSavedRefreshFailed' : 'routingSummaryUnavailable'), true)

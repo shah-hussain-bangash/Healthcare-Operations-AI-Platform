@@ -1663,11 +1663,28 @@ async function routingRecovery(demoDb, lang, width, height) {
   assert.equal(await page(`${query(serviceLink)}.getAttribute('href')`), route)
   assert.ok(await page(`${query(serviceLink + ' strong')}.textContent === new Intl.NumberFormat(document.documentElement.lang).format(1)`))
   await checkpoint(`routing-missed-by-service-${lang}`, lang === 'en')
+  const oldestLink = `[data-routing-oldest=${service}]`
+  const timestamp = '[data-routing-snapshot]'
+  const exporting = '[data-routing-csv]'
+  const asOf = await page(`${query(timestamp)}.dateTime`)
+  const received = await page(`${query(oldestLink + ' time')}.dateTime`)
+  assert.equal(await page(`${query(oldestLink)}.getAttribute('href')`), route + '&referral=' + reference)
+  const csv = [
+    'service,routing_status,missed_referrals,oldest_received_utc,snapshot_utc',
+    [service, 'active', 1, received, asOf].join(','),
+    ...['cardiology', 'orthopedics', 'neurology', 'general'].map(other => [other, 'unassigned', 0, '', asOf].join(','))
+  ].join('\r\n') + '\r\n'
+  await verifyDownload(exporting, 'careops-routing-backlog.csv', csv)
+  await checkpoint(`routing-backlog-snapshot-${lang}`, lang === 'en')
   await click(serviceLink)
   const affected = `${rows} [data-queue-referral="${reference}"]`
   await visible(affected)
   await checkpoint(`routing-recovery-${lang}`, lang === 'en')
-  await click(affected)
+  const returnLink = '[data-back-to-routing-rules]'
+  await click(returnLink)
+  await visible(oldestLink)
+  await click(oldestLink)
+  await visible(`[data-referral-panel="${reference}"]`)
   const recoveryForm = '#routing-recovery-form'
   await visible(recoveryForm + ' button')
   assert.equal(await page(`${query(recoveryForm + ' bdi')}.textContent`), reviewerName)
@@ -1676,12 +1693,13 @@ async function routingRecovery(demoDb, lang, width, height) {
   await submit(recoveryForm)
   await wait(`location.hash === ${quote(route)} && !${query(affected)} &&
     document.activeElement.id === 'routing-recovery-title'`)
-  const returnLink = '[data-back-to-routing-rules]'
   await visible(returnLink)
   await click(returnLink)
   const serviceRow = `[data-routing-service=${service}]`
   await visible(serviceRow + ' [data-routing-recovery-clear]')
-  assert.equal(await page(`Boolean(${query(serviceLink)})`), false)
+  assert.equal(await page(`Boolean(${query(serviceLink)}) || Boolean(${query(oldestLink)})`), false)
+  const afterCsv = await page(`decodeURIComponent(${query(exporting)}.getAttribute('href').split(',')[1])`)
+  assert.ok(afterCsv.split('\r\n').includes([service, 'active', 0, '', await page(`${query(timestamp)}.dateTime`)].join(',')))
   await go('overview', shortcut)
   const count = '[data-routing-count=missed]'
   assert.ok(await page(`${query(count)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(0)`))
