@@ -55,6 +55,12 @@ export function openDatabase(path, mode) {
           UNIQUE(issuer,subject), UNIQUE(facility,patient_identifier),
           UNIQUE(id, facility)
         );
+        CREATE TABLE IF NOT EXISTS referral_routing_rules (
+          facility TEXT NOT NULL REFERENCES facilities(id), service TEXT NOT NULL, assignee TEXT,
+          version INTEGER NOT NULL CHECK(version>0),
+          PRIMARY KEY(facility,service),
+          FOREIGN KEY(assignee,facility) REFERENCES users(id,facility)
+        );
         CREATE TABLE IF NOT EXISTS sessions (
           digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
           expires INTEGER NOT NULL, last_seen INTEGER NOT NULL

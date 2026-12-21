@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, changeReferralOwnership, exportReferral, getReferral, HttpError, oldestPendingReferrals, patientFollowUpCount, pendingClarificationSummary, overview, queue, referralAging, referralId, referralOwnershipCounts, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
+import { auditFeed, changeReferralOwnership, changeReferralRouting, readReferralRouting, exportReferral, getReferral, HttpError, oldestPendingReferrals, patientFollowUpCount, pendingClarificationSummary, overview, queue, referralAging, referralId, referralOwnershipCounts, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
 import { appointmentCalendar, changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
@@ -287,6 +287,10 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, replyPerformance(db, user, responseHours, url.searchParams))
       }
       if (req.method === 'GET' && route === '/api/referrals/aging') return reply(res, 200, referralAging(db, user, url.searchParams))
+      if (route === '/api/referral-routing') {
+        if (req.method === 'GET') return reply(res, 200, readReferralRouting(db, user, url.searchParams.get('service')))
+        return reply(res, 200, changeReferralRouting(db, user, await body(req)))
+      }
       if (req.method === 'GET' && route === '/api/referrals') return reply(res, 200, queue(db, user, url.searchParams, responseHours, dueSoonHours))
       if (req.method === 'POST' && route === '/api/referrals') return reply(res, 201, submit(db, user, await body(req)))
       if (req.method === 'GET' && route === '/api/exchange') return reply(res, 200, exchangeQueue(db, user, exchange, url.searchParams))

@@ -3,7 +3,7 @@ const fields = ['location', 'description', 'access']
 const searchText = value => value.normalize('NFKD').replace(/[\p{M}ـ]/gu, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').toLowerCase()
 
-export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, language, frame }) {
+export function facilityDirectory({ t, escape, date, number, serviceNames, request, modal, commit, notify, render, patient, clinicalReviewer, language, frame }) {
   function localized(profile, field) {
     const preferred = language() === 'ar' ? 'Ar' : 'En'
     const fallback = preferred === 'Ar' ? 'En' : 'Ar'
@@ -52,6 +52,8 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
           </section>` : ''}
           ${canEdit ? `<div class="service-profile-footer">${profile.updated ? `<span class="muted">${t('updated')} ${date(profile.updated)}</span>` : ''}
             <button type="button" class="button secondary" data-provider-service="${escape(profile.service)}">${t('addProvider')}</button>
+            ${clinicalReviewer() ? `<button type="button" class="button secondary"
+              data-referral-routing="${escape(profile.service)}">${t('referralRouting')}</button>` : ''}
             <button type="button" class="button secondary" data-edit-service="${escape(profile.service)}">${t('editService')}</button></div>` : ''}
           ${patient() && profile.intakeOpen ? `<div class="service-profile-footer"><button type="button" class="button primary" data-new data-service="${escape(profile.service)}">${t('startServiceReferral')}</button></div>` : ''}
         </section>`
@@ -179,5 +181,43 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
     })
   }
 
-  return { view, bind, edit, editProvider }
+  async function editRouting(service) {
+    const current = frame()
+    const dialog = modal('referralRouting', `<p role="status">${t('loading')}</p>`)
+    const endpoint = '/api/referral-routing'
+    let rule
+    try {
+      rule = await request(endpoint + '?' + new URLSearchParams({ service }))
+    } catch (error) {
+      if (frame() === current && dialog.open) dialog.close()
+      throw error
+    }
+    if (frame() !== current || !dialog.open) return
+    const unavailable = rule.assignee && !rule.eligibleStaff.some(staff => staff.id === rule.assignee)
+    modal('referralRouting', `<h3>${t(service)}</h3>
+      <form id="referral-routing-form" class="stack">
+        <p>${t('referralRoutingScope')}</p>
+        ${unavailable ? `<p role="status">${t('referralRouteUnavailable')}</p>` : ''}
+        <label>${t('referralDefaultOwner')}<select name="assignee">
+          <option value="">${t('referralRoutingUnassigned')}</option>
+          ${rule.eligibleStaff.map(staff => `<option value="${escape(staff.id)}"${rule.assignee === staff.id ? ' selected' : ''}>
+            ${escape(staff.name)} · ${t(staff.role)}</option>`).join('')}
+        </select></label>
+        <button type="submit" class="button primary">${t('saveReferralRouting')}</button>
+      </form>`)
+    dialog.querySelector('#referral-routing-form').addEventListener('submit', event => {
+      event.preventDefault()
+      const form = event.currentTarget
+      const assignee = form.elements.assignee.value || null
+      commit(form, async () => {
+        await request(endpoint, { service, assignee, version: rule.version })
+        if (frame() === current && dialog.open && form.isConnected) {
+          dialog.close()
+          notify(t('referralRoutingSaved'))
+        }
+      })
+    })
+  }
+
+  return { view, bind, edit, editProvider, editRouting }
 }

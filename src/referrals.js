@@ -578,10 +578,44 @@ export function getReferral(db, user, id) {
       }
       detail.ownership = db.prepare(`SELECT owner.id AS assignee,COALESCE(o.escalated,0) AS escalated,
         COALESCE(o.version,0) AS version FROM referrals r ${ownershipJoin} WHERE r.id=?`).get(id)
-      detail.eligibleStaff = db.prepare(`SELECT id,name,role FROM users WHERE facility=? AND ${activeCareStaff}
-        ORDER BY name COLLATE NOCASE,id`).all(user.facility)
+      detail.eligibleStaff = eligibleReferralStaff(db, user.facility)
     }
     return detail
+  })
+}
+
+function eligibleReferralStaff(db, facility) {
+  return db.prepare(`SELECT id,name,role FROM users WHERE facility=? AND ${activeCareStaff}
+    ORDER BY name COLLATE NOCASE,id`).all(facility)
+}
+
+export function readReferralRouting(db, user, service) {
+  allow(user, 'reviewer')
+  if (!services.includes(service)) throw new HttpError(400, 'invalid_input')
+  const rule = db.prepare('SELECT assignee,version FROM referral_routing_rules WHERE facility=? AND service=?')
+    .get(user.facility, service) ?? { assignee: null, version: 0 }
+  return { ...rule, eligibleStaff: eligibleReferralStaff(db, user.facility) }
+}
+
+export function changeReferralRouting(db, user, { service, assignee, version }) {
+  allow(user, 'reviewer')
+  if (!services.includes(service) || !Number.isSafeInteger(version) || version < 0 ||
+      !(assignee === null || (typeof assignee === 'string' && assignee.length > 0 && assignee.length <= 128))) {
+    throw new HttpError(400, 'invalid_input')
+  }
+  return transaction(db, () => {
+    const current = db.prepare('SELECT assignee,version FROM referral_routing_rules WHERE facility=? AND service=?')
+      .get(user.facility, service) ?? { assignee: null, version: 0 }
+    if (current.version !== version) throw new HttpError(409, 'referral_routing_changed')
+    if (assignee && !db.prepare(`SELECT 1 FROM users WHERE id=? AND facility=? AND ${activeCareStaff}`).get(assignee, user.facility)) {
+      throw new HttpError(409, 'owner_unavailable')
+    }
+    if (current.assignee === assignee) return { version }
+    db.prepare(`INSERT INTO referral_routing_rules(facility,service,assignee,version) VALUES(?,?,?,?)
+      ON CONFLICT(facility,service) DO UPDATE SET assignee=excluded.assignee,version=excluded.version`)
+      .run(user.facility, service, assignee, version + 1)
+    audit(db, user, assignee ? 'referral_routing_saved' : 'referral_routing_cleared', null, service)
+    return { version: version + 1 }
   })
 }
 
@@ -661,6 +695,14 @@ export function submit(db, user, input) {
       VALUES(?,?,?,?,?,'submitted',?,?)`).run(input.id, user.facility, user.id, input.service, reason, now, now)
     db.prepare('INSERT INTO referral_submissions VALUES(?,?)').run(input.id, fingerprint)
     audit(db, user, 'referral_submitted', input.id)
+    const routed = db.prepare(`INSERT INTO referral_ownership(referral,assignee,escalated,version)
+      SELECT ?,rule.assignee,0,1 FROM referral_routing_rules rule
+      JOIN users owner ON owner.id=rule.assignee AND owner.facility=rule.facility
+      WHERE rule.facility=? AND rule.service=? AND owner.active=1 AND owner.role IN ('coordinator','reviewer')`)
+      .run(input.id, user.facility, input.service)
+    if (routed.changes) {
+      audit(db, { facility: user.facility, id: 'referral-routing' }, 'referral_owner_routed', input.id, input.service)
+    }
     return { id: input.id }
   })
 }

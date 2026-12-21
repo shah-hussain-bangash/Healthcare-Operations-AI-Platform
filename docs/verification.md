@@ -244,3 +244,7 @@ Chromium verified the brand colors on staff sign-in, navigation, the staff dashb
 The API test verifies that coordinators can save a draft, publish it to one facility, move it to another service at that facility, and hide it again. It checks patient and auditor write restrictions, isolation from a second facility, retry safety, and stale updates. The audit log can find the events by profile reference. It stores the reference and service without copying the profile text.
 
 The English desktop and Arabic mobile browser checks publish a synthetic profile, find it by name as a patient, and confirm that it disappears after staff hide it. [Patient directory screenshot](evidence/after/en-patient-provider-directory.jpg)
+
+## Referral intake routing
+
+The English desktop and Arabic mobile walkthroughs verify that a reviewer can set a default owner for a service, a patient can submit through that service, and the assigned coordinator can find the referral in **Assigned to me**. The API test verifies facility and role boundaries, stale rule edits, safe submission retries, fallback for disabled owners, prospective-only changes, and the assignment audit event. [Routing screenshot](evidence/after/en-staff-referral-routing.jpg)

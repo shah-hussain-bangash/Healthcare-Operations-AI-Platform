@@ -1525,6 +1525,51 @@ async function providerDirectory(lang, width, height) {
   console.log(JSON.stringify({ name: 'provider-directory-verified', lang, width }))
 }
 
+async function referralRouting(lang, width, height) {
+  const trigger = '[data-referral-routing=cardiology]'
+  const form = '#referral-routing-form'
+  const assignee = form + ' select[name=assignee]'
+  const intake = '[data-new][data-service=cardiology]'
+  const rows = width < 600 ? '.referral-list' : 'table'
+  await start(lang, width, height)
+  await signIn('reviewer')
+  await go('directory', trigger)
+  await openDialog(trigger, form)
+  const owner = await page(`Array.from(${query(assignee)}.options).find(option => option.value.endsWith('-coordinator')).value`)
+  await fill(assignee, owner)
+  await checkpoint(`referral-routing-${lang}`, lang === 'en')
+  await submit(form)
+  await wait(`!${query('#dialog')}.open`)
+  await openDialog(trigger, form)
+  assert.equal(await page(`${query(assignee)}.value`), owner)
+  await signOut()
+  await signIn('patient')
+  await go('queue', rows + ' [data-open]')
+  const beforeIntake = await page(`Array.from(document.querySelectorAll(${quote(rows + ' [data-open]')}), row => row.dataset.open)`)
+  await go('directory', intake)
+  assert.equal(await page(`Boolean(${query(trigger)})`), false)
+  await openDialog(intake, '#new-referral')
+  await fill('#new-referral textarea', lang === 'ar' ? 'طلب تجريبي لاختبار التوجيه' : 'Synthetic referral routing check')
+  await submit('#new-referral')
+  await visible(rows + ' [data-open]')
+  const reference = await page(`Array.from(document.querySelectorAll(${quote(rows + ' [data-open]')}), row => row.dataset.open)
+    .find(id => !${quote(beforeIntake)}.includes(id))`)
+  assert.match(reference, /^[a-f0-9-]{36}$/)
+  await signOut()
+  await signIn('coordinator')
+  await go('queue?ownership=mine&q=' + reference, '[data-queue-referral="' + reference + '"]')
+  await go('directory', '[data-edit-service=cardiology]')
+  assert.equal(await page(`Boolean(${query(trigger)})`), false)
+  await signOut()
+  await signIn('reviewer')
+  await go('directory', trigger)
+  await openDialog(trigger, form)
+  await fill(assignee, '')
+  await submit(form)
+  await wait(`!${query('#dialog')}.open`)
+  console.log(JSON.stringify({ name: 'referral-routing-verified', lang, width }))
+}
+
 async function guidedReferral(lang, width, height) {
   const started = Date.now()
   const step = name => `[data-guide-stage="${name}"]`
@@ -2204,6 +2249,8 @@ try {
     await guidedReferral(...scenarios[1])
     await providerDirectory(...scenarios[0])
     await providerDirectory(...scenarios[1])
+    await referralRouting(...scenarios[0])
+    await referralRouting(...scenarios[1])
   } else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
   if (mode === 'journey') {
     await replyQueuePagination()

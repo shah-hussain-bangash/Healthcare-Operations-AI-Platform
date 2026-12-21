@@ -955,6 +955,63 @@ test('complaint trends compare intake channels and languages without crossing fa
   await call(path + '?period=500', { ...staff, expected: 400 })
 })
 
+test('referral routing scopes rules to a facility and assigns only new referrals to active staff', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'careops-routing-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = join(directory, 'careops.sqlite')
+  const { call, login } = await demoClient(t, path)
+  const reviewer = { cookie: await login('reviewer') }
+  const coordinator = { cookie: await login('coordinator') }
+  const patient = { cookie: await login('patient') }
+  const otherReviewer = { cookie: await login('reviewer', 'harbor') }
+  const otherPatient = { cookie: await login('patient', 'harbor') }
+  const endpoint = '/api/referral-routing'
+  const service = 'cardiology'
+  const initial = (await call(endpoint + '?service=' + service, reviewer)).json
+  assert.equal(initial.version, 0)
+  const owner = initial.eligibleStaff.find(row => row.role === 'coordinator')
+  const rule = { service, assignee: owner.id, version: 0 }
+  await call(endpoint + '?service=' + service, { ...patient, expected: 403 })
+  await call(endpoint, { ...coordinator, data: rule, expected: 403 })
+  await call(endpoint, { ...otherReviewer, data: rule, expected: 409 })
+
+  async function submitReferral(identity, destination = service) {
+    const data = { id: randomUUID(), service: destination, reason: 'Synthetic routing verification' }
+    await call('/api/referrals', { ...identity, data, expected: 201 })
+    return data
+  }
+  const ownership = async (record, identity = reviewer) =>
+    (await call('/api/referrals/' + record.id, identity)).json.ownership
+  const preexisting = await submitReferral(patient)
+  await call(endpoint, { ...reviewer, data: rule })
+  assert.equal((await call(endpoint, { ...reviewer, data: rule, expected: 409 })).json.error, 'referral_routing_changed')
+  assert.equal((await ownership(preexisting)).assignee, null)
+  const routed = await submitReferral(patient)
+  assert.deepEqual(await ownership(routed), { assignee: owner.id, escalated: 0, version: 1 })
+  const assigned = (await call('/api/referrals?ownership=mine&q=' + routed.id, coordinator)).json
+  assert.equal(assigned.rows[0].id, routed.id)
+  assert.equal((await ownership(await submitReferral(otherPatient), otherReviewer)).assignee, null)
+  assert.equal((await ownership(await submitReferral(patient, 'neurology'))).assignee, null)
+
+  const stored = openDatabase(path, 'demo')
+  try { stored.prepare('UPDATE users SET active=0 WHERE id=?').run(owner.id) } finally { stored.close() }
+  assert.equal((await ownership(await submitReferral(patient))).assignee, null)
+  const latest = (await call(endpoint + '?service=' + service, reviewer)).json
+  assert.ok(!latest.eligibleStaff.some(staff => staff.id === owner.id))
+  const replacement = latest.eligibleStaff.find(staff => staff.role === 'reviewer')
+  await call(endpoint, { ...reviewer, data: { service, assignee: replacement.id, version: 1 } })
+  await call('/api/referrals', { ...patient, data: routed, expected: 201 })
+  assert.equal((await ownership(routed)).assignee, null)
+  const reassignedIntake = await submitReferral(patient)
+  assert.equal((await ownership(reassignedIntake)).assignee, replacement.id)
+  await call(endpoint, { ...reviewer, data: { service, assignee: null, version: 2 } })
+  assert.equal((await ownership(await submitReferral(patient))).assignee, null)
+  assert.equal((await ownership(reassignedIntake)).assignee, replacement.id)
+  const events = (await call('/api/audit?ref=' + routed.id, reviewer)).json.rows
+  assert.deepEqual(events.map(row => row.action), ['referral_viewed', 'referral_viewed', 'referral_owner_routed', 'referral_submitted'])
+  assert.equal(events.find(row => row.action === 'referral_owner_routed').actor, 'referral-routing')
+})
+
 test('referral ownership is facility-scoped, persisted, versioned and auditable', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'careops-ownership-'))
   const path = join(directory, 'careops.sqlite')

@@ -1725,7 +1725,7 @@ async function auditView() {
     const id = row.auditSample ?? row.correctiveAction ?? row.referral ?? row.complaint ?? row.incident ?? row.directoryProvider
     return [
       escape(t(row.action)),
-      `<bdi>${escape(row.actor)}</bdi>`,
+      `<bdi>${escape(row.action === 'referral_owner_routed' ? t('referralRouting') : row.actor)}</bdi>`,
       id ? `<bdi class="ref">#${escape(id.slice(0, 8).toUpperCase())}</bdi>` : row.service ? escape(t(row.service)) : '—',
       `<time class="muted" datetime="${escape(row.occurred)}">${date(row.occurred)}</time>`
     ]
@@ -1759,7 +1759,7 @@ const schedule = scheduling({ t, escape, date, appointmentZone, appointmentReply
   number, waitDuration, button, option, request, modal, commit, notify, render,
   patient, role: () => session.user?.role, services, frame: () => renderId })
 const directory = facilityDirectory({ t, escape, date, number, serviceNames: key => [en[key], ar[key]],
-  request, modal, commit, notify, render, patient,
+  request, modal, commit, notify, render, patient, clinicalReviewer,
   language: () => lang, frame: () => renderId })
 const inboxUI = patientInbox({ t, escape, date, number, request, render, go, openReferral, openMessages, notify })
 const complaints = patientComplaints({ t, escape, option, number, date, request, modal, commit, notify, render, go, weekChart,
@@ -2839,6 +2839,8 @@ app.addEventListener('click', async event => {
       await newReferral('cardiology', true)
     } else if (control.matches('[data-new]')) {
       await newReferral(control.dataset.service)
+    } else if (control.dataset.referralRouting) {
+      await directory.editRouting(control.dataset.referralRouting)
     } else if (control.dataset.providerService) {
       await directory.editProvider(control.dataset.providerService, control.dataset.editProvider)
     } else if (control.dataset.editService) {
