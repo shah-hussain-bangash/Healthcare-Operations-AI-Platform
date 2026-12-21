@@ -1846,12 +1846,17 @@ async function newReferral(preselected = '', guided = false) {
   })
 }
 
-function ownershipForm(row) {
+function ownershipForm(row, inRecoveryQueue) {
   const { assignee, escalated } = row.ownership
   const owner = row.eligibleStaff.find(staff => staff.id === assignee)
-  return `<details class="ownership-editor">
+  const defaultOwner = inRecoveryQueue ? row.routingRecovery?.owner : null
+  return `<details class="ownership-editor"${defaultOwner ? ' open' : ''}>
     <summary>${t('referralOwnership')} <bdi>${escape(owner?.name ?? t('ownerUnassigned'))}</bdi>
       ${escalated ? `<span class="escalation-tag">${t('escalationOpen')}</span>` : ''}</summary>
+    ${defaultOwner ? `<form id="routing-recovery-form" class="stack">
+      <p class="muted">${t('referralDefaultOwner')} · <bdi>${escape(defaultOwner)}</bdi></p>
+      <button type="submit" class="button primary">${t('assignCurrentDefault')}</button>
+    </form>` : ''}
     <form id="ownership-form" class="stack">
       <label>${t('assignedTo')}<select name="assignee">${option('', t('ownerUnassigned'), assignee ?? '')}
         ${row.eligibleStaff.map(staff => option(staff.id, `${staff.name} · ${t(staff.role)}`, assignee)).join('')}
@@ -1988,7 +1993,7 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
       <h3 id="latest-clarification-title">${t('clarificationReceived')}</h3>
       ${clarificationContent(latestClarification)}
     </section>` : ''}
-    ${row.ownership ? ownershipForm(row) : ''}
+    ${row.ownership ? ownershipForm(row, panel && currentQueueFilters().attention === 'routing-missed') : ''}
     <dl class="detail"><div><dt>${t('created')}</dt><dd><time datetime="${escape(row.created)}">${date(row.created)}</time></dd></div>
       <div><dt>${t('updated')}</dt><dd><time datetime="${escape(row.updated)}">${date(row.updated)}</time></dd></div></dl>
     <h3>${t('reason')}</h3><p class="entered" dir="auto">${escape(row.reason)}</p>
@@ -2040,30 +2045,34 @@ async function openReferral(id, panel = null, { focusReply = false } = {}) {
   }
   const target = panel ?? dialog
   if (focusReply && resubmit) target.querySelector('[name=response]').focus()
-  target.querySelector('#ownership-form')?.addEventListener('submit', event => {
-    event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
-    commit(form, async () => {
-      await request('/api/referrals/' + id + '/ownership', {
-        assignee: data.get('assignee') || null, escalated: data.has('escalated'), version: row.ownership.version
-      })
-      if (frame !== renderId) return
-      const filters = currentQueueFilters()
-      if (panel && filters.attention === 'routing-missed' && data.get('assignee')) {
-        history.replaceState(null, '', '#' + queueHash(filters))
+  for (const form of target.querySelectorAll('#ownership-form, #routing-recovery-form')) {
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      const recovering = form.id === 'routing-recovery-form'
+      const data = new FormData(form)
+      const assignee = data.get('assignee') || null
+      const change = recovering
+        ? { action: 'recover_default', referralVersion: row.version, ruleVersion: row.routingRecovery.ruleVersion }
+        : { assignee, escalated: data.has('escalated') }
+      commit(form, async () => {
+        await request('/api/referrals/' + id + '/ownership', { ...change, version: row.ownership.version })
+        if (frame !== renderId) return
+        const filters = currentQueueFilters()
+        if (panel && filters.attention === 'routing-missed' && (recovering || assignee)) {
+          history.replaceState(null, '', '#' + queueHash(filters))
+          await render()
+          if (frame + 1 === renderId) document.querySelector('#routing-recovery-title')?.focus()
+          notify(t('ownershipSaved'))
+          return
+        }
+        const reopen = dialog?.open
+        dialog?.close()
         await render()
-        if (frame + 1 === renderId) document.querySelector('#routing-recovery-title')?.focus()
+        if (reopen && frame + 1 === renderId) await openReferral(id)
         notify(t('ownershipSaved'))
-        return
-      }
-      const reopen = dialog?.open
-      dialog?.close()
-      await render()
-      if (reopen && frame + 1 === renderId) await openReferral(id)
-      notify(t('ownershipSaved'))
+      })
     })
-  })
+  }
   let stale = false
   for (const form of target.querySelectorAll('.transition')) {
     form.addEventListener('submit', async event => {

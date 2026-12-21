@@ -132,7 +132,19 @@ export function patientFollowUpCount(db, user) {
 
 const routingRecoveryCriteria = `r.status<>'approved'
   AND EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action='referral_routing_missed')
-  AND NOT EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action='referral_owner_assigned')`
+  AND NOT EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action IN ('referral_owner_assigned','referral_owner_recovered'))`
+
+function isRoutingRecoveryOpen(db, id) {
+  return Boolean(db.prepare(`SELECT 1 FROM referrals r WHERE r.id=? AND ${routingRecoveryCriteria}`).get(id))
+}
+
+function configuredReferralRoute(db, facility, service) {
+  return db.prepare(`SELECT rule.version,owner.id AS availableOwner,owner.name AS ownerName
+    FROM referral_routing_rules rule
+    LEFT JOIN users owner ON owner.id=rule.assignee AND owner.facility=rule.facility
+      AND owner.active=1 AND owner.role IN ('coordinator','reviewer')
+    WHERE rule.facility=? AND rule.service=? AND rule.assignee IS NOT NULL`).get(facility, service)
+}
 
 export function routingRecoveryCount(db, user) {
   allow(user, ...careStaff)
@@ -591,6 +603,10 @@ export function getReferral(db, user, id) {
       detail.ownership = db.prepare(`SELECT owner.id AS assignee,COALESCE(o.escalated,0) AS escalated,
         COALESCE(o.version,0) AS version FROM referrals r ${ownershipJoin} WHERE r.id=?`).get(id)
       detail.eligibleStaff = eligibleReferralStaff(db, user.facility)
+      if (!detail.ownership.assignee && isRoutingRecoveryOpen(db, id)) {
+        const rule = configuredReferralRoute(db, user.facility, service)
+        if (rule?.availableOwner) detail.routingRecovery = { owner: rule.ownerName, ruleVersion: rule.version }
+      }
     }
     return detail
   })
@@ -649,14 +665,16 @@ export function changeReferralRouting(db, user, { service, assignee, version }) 
 
 export function changeReferralOwnership(db, user, id, input) {
   allow(user, ...careStaff)
-  const { version, queue, referralVersion } = input
+  const { version, queue, referralVersion, ruleVersion } = input
   const claiming = input.action === 'claim'
+  const recovering = input.action === 'recover_default'
   const clarification = claiming && ['clarification', 'clarification-24h'].includes(queue)
-  const assignee = claiming ? user.id : input.assignee
   if (!Number.isSafeInteger(version) || version < 0 ||
       (claiming && queue !== undefined && !clarification) ||
-      (clarification && (!Number.isSafeInteger(referralVersion) || referralVersion < 1)) ||
-      (!claiming && (!(assignee === null || (typeof assignee === 'string' && assignee.length > 0 && assignee.length <= 128)) ||
+      ((clarification || recovering) && (!Number.isSafeInteger(referralVersion) || referralVersion < 1)) ||
+      (recovering && (!Number.isSafeInteger(ruleVersion) || ruleVersion < 1)) ||
+      (!claiming && !recovering && (!(input.assignee === null ||
+        (typeof input.assignee === 'string' && input.assignee.length > 0 && input.assignee.length <= 128)) ||
         typeof input.escalated !== 'boolean'))) {
     throw new HttpError(400, 'invalid_input')
   }
@@ -670,6 +688,15 @@ export function changeReferralOwnership(db, user, id, input) {
       throw new HttpError(409, 'referral_already_claimed')
     }
     if (current.version !== version) throw new HttpError(409, 'ownership_conflict')
+    let assignee = claiming ? user.id : input.assignee
+    if (recovering) {
+      if (current.activeAssignee || referral.version !== referralVersion || !isRoutingRecoveryOpen(db, id)) {
+        throw new HttpError(409, 'routing_recovery_changed')
+      }
+      const rule = configuredReferralRoute(db, user.facility, referral.service)
+      if (!rule?.availableOwner || rule.version !== ruleVersion) throw new HttpError(409, 'routing_recovery_changed')
+      assignee = rule.availableOwner
+    }
     if (clarification) {
       const latest = db.prepare(`SELECT clarification.responded FROM referrals r ${latestClarificationJoin}
         WHERE r.id=?`).get(id)
@@ -683,15 +710,16 @@ export function changeReferralOwnership(db, user, id, input) {
       WHERE r.id=? AND (latest.author=r.patient OR ${pendingAppointmentQuestion})`).get(id)) {
       throw new HttpError(409, 'claim_reply_resolved')
     }
-    if (assignee && !db.prepare(`SELECT 1 FROM users WHERE id=? AND facility=? AND ${activeCareStaff}`).get(assignee, user.facility)) {
+    if (!recovering && assignee && !db.prepare(`SELECT 1 FROM users WHERE id=? AND facility=? AND ${activeCareStaff}`).get(assignee, user.facility)) {
       throw new HttpError(409, 'owner_unavailable')
     }
-    const escalation = claiming ? current.escalated : Number(input.escalated)
+    const escalation = claiming || recovering ? current.escalated : Number(input.escalated)
     if (current.assignee === assignee && current.escalated === escalation) return { version }
     db.prepare(`INSERT INTO referral_ownership(referral,assignee,escalated,version) VALUES(?,?,?,?)
       ON CONFLICT(referral) DO UPDATE SET assignee=excluded.assignee,escalated=excluded.escalated,version=excluded.version`)
       .run(id, assignee, escalation, version + 1)
-    if (current.assignee !== assignee) audit(db, user, assignee ? 'referral_owner_assigned' : 'referral_owner_cleared', id)
+    if (recovering) audit(db, user, 'referral_owner_recovered', id, referral.service)
+    else if (current.assignee !== assignee) audit(db, user, assignee ? 'referral_owner_assigned' : 'referral_owner_cleared', id)
     if (current.escalated !== escalation) audit(db, user, escalation ? 'referral_escalated' : 'referral_escalation_resolved', id)
     return { version: version + 1 }
   })
@@ -723,10 +751,7 @@ export function submit(db, user, input) {
       VALUES(?,?,?,?,?,'submitted',?,?)`).run(input.id, user.facility, user.id, input.service, reason, now, now)
     db.prepare('INSERT INTO referral_submissions VALUES(?,?)').run(input.id, fingerprint)
     audit(db, user, 'referral_submitted', input.id)
-    const rule = db.prepare(`SELECT rule.assignee,owner.id AS availableOwner FROM referral_routing_rules rule
-      LEFT JOIN users owner ON owner.id=rule.assignee AND owner.facility=rule.facility
-        AND owner.active=1 AND owner.role IN ('coordinator','reviewer')
-      WHERE rule.facility=? AND rule.service=? AND rule.assignee IS NOT NULL`).get(user.facility, input.service)
+    const rule = configuredReferralRoute(db, user.facility, input.service)
     if (rule) {
       if (rule.availableOwner) {
         db.prepare('INSERT INTO referral_ownership(referral,assignee,escalated,version) VALUES(?,?,0,1)')

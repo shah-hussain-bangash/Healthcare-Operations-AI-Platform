@@ -1649,7 +1649,9 @@ async function routingRecovery(demoDb, lang, width, height) {
   await signIn('reviewer')
   await go('directory', rule)
   await openDialog(rule, routingForm)
-  await fill(defaultOwner, '')
+  const reviewer = await page(`Array.from(${query(defaultOwner)}.options).find(option => option.value.endsWith('-reviewer')).value`)
+  const reviewerName = await page(`Array.from(${query(defaultOwner)}.options).find(option => option.value === ${quote(reviewer)}).textContent.split('·')[0].trim()`)
+  await fill(defaultOwner, reviewer)
   await submit(routingForm)
   await wait(`!${query('#dialog')}.open`)
   const shortcut = `a[href="${route}"]`
@@ -1659,19 +1661,19 @@ async function routingRecovery(demoDb, lang, width, height) {
   await visible(affected)
   await checkpoint(`routing-recovery-${lang}`, lang === 'en')
   await click(affected)
-  const editor = '#ownership-form'
-  await visible('.ownership-editor > summary')
-  await click('.ownership-editor > summary')
-  const newOwner = editor + ' [name=assignee]'
-  await visible(newOwner)
-  await fill(newOwner, coordinator)
-  await submit(editor)
+  const recoveryForm = '#routing-recovery-form'
+  await visible(recoveryForm + ' button')
+  assert.equal(await page(`${query(recoveryForm + ' bdi')}.textContent`), reviewerName)
+  await visible('#ownership-form [name=assignee]')
+  await checkpoint(`routing-default-recovery-${lang}`, lang === 'en')
+  await submit(recoveryForm)
   await wait(`location.hash === ${quote(route)} && !${query(affected)} &&
     document.activeElement.id === 'routing-recovery-title'`)
   await go('overview', shortcut)
   const count = '[data-routing-count=missed]'
   assert.ok(await page(`${query(count)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(0)`))
-  console.log(JSON.stringify({ name: 'routing-recovery-verified', lang, width }))
+  await go('queue?q=' + reference + '&ownership=mine', affected)
+  console.log(JSON.stringify({ name: 'routing-default-recovery-verified', lang, width }))
 }
 
 async function guidedReferral(lang, width, height) {

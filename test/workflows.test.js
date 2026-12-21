@@ -1007,6 +1007,10 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const missed = await submitReferral(patient)
   const missedApproval = await submitReferral(patient)
   assert.equal((await ownership(missed)).assignee, null)
+  assert.equal((await call('/api/referrals/' + missed.id, reviewer)).json.routingRecovery, undefined)
+  await call('/api/referrals/' + missed.id + '/ownership', {
+    ...reviewer, data: { action: 'recover_default', version: 0, referralVersion: 1, ruleVersion: 1 }, expected: 409
+  })
   const recovery = '/api/referrals?attention=routing-missed'
   const recoveryRows = async identity => (await call(recovery + '&sort=receivedOldest', identity)).json.rows.map(row => row.id)
   assert.deepEqual(new Set(await recoveryRows(reviewer)), new Set([missed.id, missedApproval.id]))
@@ -1033,10 +1037,27 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const missedEvents = (await call('/api/audit?ref=' + missed.id, reviewer)).json.rows
   assert.equal(missedEvents.filter(event => event.action === 'referral_routing_missed').length, 1)
   const missedOwner = '/api/referrals/' + missed.id + '/ownership'
-  await call(missedOwner, { ...reviewer, data: { assignee: replacement.id, escalated: false, version: 0 } })
+  const recover = { action: 'recover_default', version: 0, referralVersion: 1, ruleVersion: 2 }
+  const proposal = (await call('/api/referrals/' + missed.id, reviewer)).json.routingRecovery
+  assert.deepEqual(proposal, { owner: replacement.name, ruleVersion: 2 })
+  assert.equal((await call('/api/referrals/' + missed.id, patient)).json.routingRecovery, undefined)
+  await call(missedOwner, { ...patient, data: recover, expected: 403 })
+  await call(missedOwner, { ...otherReviewer, data: recover, expected: 404 })
+  await call('/api/referrals/' + preexisting.id + '/ownership', { ...reviewer, data: recover, expected: 409 })
+  assert.equal((await call(missedOwner, { ...reviewer, data: { ...recover, ruleVersion: 1 }, expected: 409 })).json.error,
+    'routing_recovery_changed')
+  assert.equal((await call(missedOwner, { ...reviewer, data: { ...recover, referralVersion: 2 }, expected: 409 })).json.error,
+    'routing_recovery_changed')
+  await call(missedOwner, { ...reviewer, data: { assignee: null, escalated: true, version: 0 } })
+  assert.equal((await call(missedOwner, { ...reviewer, data: recover, expected: 409 })).json.error, 'ownership_conflict')
+  await call(missedOwner, { ...reviewer, data: { ...recover, version: 1 } })
+  assert.deepEqual(await ownership(missed), { assignee: replacement.id, escalated: 1, version: 2 })
+  await call(missedOwner, { ...reviewer, data: { ...recover, version: 2 }, expected: 409 })
+  const recoveryAudit = (await call('/api/audit?ref=' + missed.id + '&action=referral_owner_recovered', reviewer)).json.rows
+  assert.equal(recoveryAudit.length, 1)
   assert.deepEqual(await recoveryRows(reviewer), [])
   assert.equal((await call('/api/operations', reviewer)).json.routingRecovery, 0)
-  await call(missedOwner, { ...reviewer, data: { assignee: null, escalated: false, version: 1 } })
+  await call(missedOwner, { ...reviewer, data: { assignee: null, escalated: false, version: 2 } })
   assert.deepEqual(await recoveryRows(reviewer), [])
   await call('/api/referrals', { ...patient, data: routed, expected: 201 })
   assert.equal((await ownership(routed)).assignee, null)
