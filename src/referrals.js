@@ -130,6 +130,7 @@ export function patientFollowUpCount(db, user) {
     .get(user.facility, responseCutoff(24)).total
 }
 
+const routingRecoveryWaitHours = 24
 const routingRecoveryCriteria = `r.status<>'approved'
   AND EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action='referral_routing_missed')
   AND NOT EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action IN ('referral_owner_assigned','referral_owner_recovered'))`
@@ -146,10 +147,12 @@ function configuredReferralRoute(db, facility, service) {
     WHERE rule.facility=? AND rule.service=? AND rule.assignee IS NOT NULL`).get(facility, service)
 }
 
-export function routingRecoveryCount(db, user) {
+export function routingRecoveryCounts(db, user) {
   allow(user, ...careStaff)
-  return db.prepare(`SELECT COUNT(*) AS total FROM referrals r WHERE r.facility=? AND ${routingRecoveryCriteria}`)
-    .get(user.facility).total
+  return db.prepare(`SELECT COUNT(*) AS routingRecovery,
+    COUNT(CASE WHEN r.created<=? THEN 1 END) AS routingRecovery24h
+    FROM referrals r WHERE r.facility=? AND ${routingRecoveryCriteria}`)
+    .get(responseCutoff(routingRecoveryWaitHours), user.facility)
 }
 
 export function pendingClarificationSummary(db, user) {
@@ -489,7 +492,8 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const ownership = query.get('ownership') || ''
   const attention = query.get('attention') || ''
   const patientFollowUp = attention === 'patient-followup'
-  const routingRecovery = attention === 'routing-missed'
+  const routingRecovery24h = attention === 'routing-missed-24h'
+  const routingRecovery = attention === 'routing-missed' || routingRecovery24h
   const clarification24h = attention === 'clarification-24h'
   const clarificationOnly = attention === 'clarification' || clarification24h
   const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
@@ -516,6 +520,10 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   if (routingRecovery) constraints.push(routingRecoveryCriteria)
   if (ownership === 'mine') parameters.push(user.id)
   const now = Date.now()
+  if (routingRecovery24h) {
+    constraints.push('r.created<=?')
+    parameters.push(responseCutoff(routingRecoveryWaitHours, now))
+  }
   if (patientFollowUp) {
     constraints.push(patientFollowUpCriteria)
     parameters.push(responseCutoff(24, now))
@@ -640,22 +648,25 @@ export function unavailableRoutingOwnerCount(db, user) {
 
 export function referralRoutingSummary(db, user) {
   allow(user, 'reviewer')
+  const now = Date.now()
   const byService = new Map(facilityRoutingRules(db, user.facility).map(rule => [rule.service, rule]))
   const missed = db.prepare(`WITH ranked AS (
     SELECT r.service,r.id,r.created,COUNT(*) OVER (PARTITION BY r.service) AS count,
+      COUNT(CASE WHEN r.created<=? THEN 1 END) OVER (PARTITION BY r.service) AS missed24h,
       ROW_NUMBER() OVER (PARTITION BY r.service ORDER BY r.created,r.id) AS position
     FROM referrals r WHERE r.facility=? AND ${routingRecoveryCriteria}
   )
-  SELECT service,id,created,count FROM ranked WHERE position=1`).all(user.facility)
+  SELECT service,id,created,count,missed24h FROM ranked WHERE position=1`)
+    .all(responseCutoff(routingRecoveryWaitHours, now), user.facility)
   const missedByService = new Map(missed.map(row => [row.service, row]))
   const rows = services.map(service => {
     const rule = byService.get(service)
     const owner = rule?.role ? { name: rule.name, role: rule.role } : null
     const waiting = missedByService.get(service)
     return { service, owner, status: owner ? 'active' : rule?.assignee ? 'unavailable' : 'unassigned',
-      missed: waiting?.count ?? 0, oldest: waiting ? { id: waiting.id, receivedAt: waiting.created } : null }
+      missed: waiting?.count ?? 0, missed24h: waiting?.missed24h ?? 0, oldest: waiting ? { id: waiting.id, receivedAt: waiting.created } : null }
   })
-  return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length, asOf: new Date().toISOString() }
+  return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length, asOf: new Date(now).toISOString() }
 }
 
 export function changeReferralRouting(db, user, { service, assignee, version }) {

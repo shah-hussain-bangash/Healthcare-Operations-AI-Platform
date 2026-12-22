@@ -25,31 +25,36 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
       Number(b.status === 'unavailable') - Number(a.status === 'unavailable') || b.missed - a.missed)
     // These columns contain service codes, status enums, numeric counts, and ISO times.
     const csv = [
-      'service,routing_status,missed_referrals,oldest_received_utc,snapshot_utc',
-      ...rows.map(({ service, status, missed, oldest }) => [service, status, missed, oldest?.receivedAt ?? '', asOf].join(','))
+      'service,routing_status,missed_referrals,oldest_received_utc,snapshot_utc,missed_referrals_24h_or_more',
+      ...rows.map(({ service, status, missed, missed24h, oldest }) =>
+        [service, status, missed, oldest?.receivedAt ?? '', asOf, missed24h].join(','))
     ].join('\r\n') + '\r\n'
     return `<div class="routing-snapshot">
       <p class="muted">${t('appointmentSnapshotTime')} · <time data-routing-snapshot datetime="${escape(asOf)}">${date(asOf)}</time></p>
       <a class="button secondary" data-routing-csv download="careops-routing-backlog.csv"
         href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('downloadRoutingBacklog')}</a>
     </div>
-    <ul class="operations-list routing-rules">${rows.map(({ service, owner, status, missed, oldest }) =>
+    <ul class="operations-list routing-rules">${rows.map(({ service, owner, status, missed, missed24h, oldest }) =>
       `<li data-routing-service="${escape(service)}" data-routing-status="${escape(status)}">
         <div><strong>${t(service)}</strong>
           ${owner ? `<bdi>${escape(owner.name)}</bdi> · ${t(owner.role)}` : t(routingStatus[status])}
           ${oldest ? `<div class="routing-oldest">
-            <a href="#${escape(routingRecoveryQueue(service, oldest.id))}" data-routing-oldest="${escape(service)}"
+            <a href="#${escape(routingRecoveryQueue({ service, referral: oldest.id }))}" data-routing-oldest="${escape(service)}"
               aria-label="${escape(t('openOldestMissedReferral') + ' · ' + t(service))}">
               ${t('oldestMissedReferral')} · <time datetime="${escape(oldest.receivedAt)}">${date(oldest.receivedAt)}</time></a>
             <small class="muted">${clarificationWait(oldest.receivedAt, asOf)}</small>
           </div>` : ''}
         </div>
         <div class="routing-rule-actions">
-          ${missed > 0 ? `<a class="button secondary" href="#${escape(routingRecoveryQueue(service))}"
+          ${missed > 0 ? `<a class="button secondary" href="#${escape(routingRecoveryQueue({ service }))}"
             data-routing-recovery-service="${escape(service)}"
             aria-label="${escape(t('routingMissedCount') + ' · ' + t(service) + ' · ' + number(missed))}">
             ${t('routingMissedCount')} <strong>${number(missed)}</strong></a>`
             : `<span class="muted" data-routing-recovery-clear>${t('routingMissedCount')} · ${number(0)}</span>`}
+          ${missed24h > 0 ? `<a class="button secondary" href="#${escape(routingRecoveryQueue({ service, aged: true }))}"
+            data-routing-recovery-24h="${escape(service)}"
+            aria-label="${escape(t('routingRecovery24hTitle') + ' · ' + t(service) + ' · ' + number(missed24h))}">
+            ${t('routingRecovery24hCount')} <strong>${number(missed24h)}</strong></a>` : ''}
           <button type="button" class="button secondary" data-referral-routing="${escape(service)}"
             aria-label="${escape(t('editRoutingRule') + ' · ' + t(service))}">${t('editRoutingRule')}</button>
         </div>
@@ -80,7 +85,7 @@ export function facilityDirectory({ t, escape, date, number, serviceNames, reque
       const rows = panel.querySelector('[data-routing-rules]')
       const active = document.activeElement
       const focused = rows.contains(active) ? active.closest('[data-routing-service]')?.dataset.routingService : null
-      const controls = ['data-routing-oldest', 'data-routing-recovery-service', 'data-referral-routing', 'data-routing-csv']
+      const controls = ['data-routing-oldest', 'data-routing-recovery-service', 'data-routing-recovery-24h', 'data-referral-routing', 'data-routing-csv']
       const control = rows.contains(active) && controls.find(attribute => active.hasAttribute(attribute))
       rows.innerHTML = routingSummarySnapshot(summary)
       if (focused) {

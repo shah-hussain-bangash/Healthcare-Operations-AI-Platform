@@ -956,6 +956,7 @@ test('complaint trends compare intake channels and languages without crossing fa
 })
 
 test('referral routing scopes rules to a facility and assigns only new referrals to active staff', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T12:00:00.000Z') })
   const directory = mkdtempSync(join(tmpdir(), 'careops-routing-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const path = join(directory, 'careops.sqlite')
@@ -989,7 +990,7 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const preexisting = await submitReferral(patient)
   await call(endpoint, { ...reviewer, data: rule })
   assert.deepEqual((await summary(reviewer)).rows.find(row => row.service === service), {
-    service, owner: { name: owner.name, role: owner.role }, status: 'active', missed: 0, oldest: null
+    service, owner: { name: owner.name, role: owner.role }, status: 'active', missed: 0, missed24h: 0, oldest: null
   })
   assert.ok((await summary(otherReviewer)).rows.every(row => row.status === 'unassigned'))
   assert.equal((await call('/api/operations', coordinator)).json.unavailableRoutingOwners, undefined)
@@ -1006,6 +1007,12 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   try { stored.prepare('UPDATE users SET active=0 WHERE id=?').run(owner.id) } finally { stored.close() }
   const missed = await submitReferral(patient)
   const missedApproval = await submitReferral(patient)
+  const history = openDatabase(path, 'demo')
+  try {
+    const setReceipt = history.prepare('UPDATE referrals SET created=? WHERE id=?')
+    setReceipt.run('2026-12-07T12:00:00.000Z', missed.id)
+    setReceipt.run('2026-12-07T12:00:00.001Z', missedApproval.id)
+  } finally { history.close() }
   assert.equal((await ownership(missed)).assignee, null)
   assert.equal((await call('/api/referrals/' + missed.id, reviewer)).json.routingRecovery, undefined)
   await call('/api/referrals/' + missed.id + '/ownership', {
@@ -1020,6 +1027,13 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const initialSnapshot = await summary(reviewer)
   const initialMissed = initialSnapshot.rows.find(row => row.service === service)
   assert.equal(initialMissed.missed, 2)
+  assert.equal(initialMissed.missed24h, 1)
+  const agedUrl = '/api/referrals?attention=routing-missed-24h&service=cardiology'
+  await call(agedUrl, { ...patient, expected: 403 })
+  assert.deepEqual((await call(agedUrl, reviewer)).json.rows.map(row => row.id), [missed.id])
+  assert.deepEqual((await call(agedUrl, otherReviewer)).json.rows, [])
+  assert.equal((await call('/api/operations', reviewer)).json.routingRecovery24h, 1)
+  assert.equal((await call('/api/operations', otherReviewer)).json.routingRecovery24h, 0)
   assert.equal(new Date(initialSnapshot.asOf).toISOString(), initialSnapshot.asOf)
   const firstQueued = (await call(recovery + '&service=cardiology&sort=receivedOldest', reviewer)).json.rows[0]
   assert.deepEqual(initialMissed.oldest, { id: firstQueued.id, receivedAt: firstQueued.created })
@@ -1041,7 +1055,7 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.equal(unavailable.unavailable, 1)
   const missedCreated = (await call('/api/referrals/' + missed.id, reviewer)).json.created
   assert.deepEqual(unavailable.rows.find(row => row.service === service), {
-    service, owner: null, status: 'unavailable', missed: 1, oldest: { id: missed.id, receivedAt: missedCreated }
+    service, owner: null, status: 'unavailable', missed: 1, missed24h: 1, oldest: { id: missed.id, receivedAt: missedCreated }
   })
   assert.equal((await call('/api/operations', reviewer)).json.unavailableRoutingOwners, 1)
   assert.equal((await call('/api/operations', otherReviewer)).json.unavailableRoutingOwners, 0)
@@ -1078,7 +1092,9 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.equal(recoveryAudit.length, 1)
   assert.deepEqual(await recoveryRows(reviewer), [])
   assert.equal((await call('/api/operations', reviewer)).json.routingRecovery, 0)
-  assert.ok((await summary(reviewer)).rows.every(row => row.missed === 0 && row.oldest === null))
+  assert.equal((await call('/api/operations', reviewer)).json.routingRecovery24h, 0)
+  assert.deepEqual((await call(agedUrl, reviewer)).json.rows, [])
+  assert.ok((await summary(reviewer)).rows.every(row => row.missed === 0 && row.missed24h === 0 && row.oldest === null))
   await call(missedOwner, { ...reviewer, data: { assignee: null, escalated: false, version: 2 } })
   assert.deepEqual(await recoveryRows(reviewer), [])
   await call('/api/referrals', { ...patient, data: routed, expected: 201 })
