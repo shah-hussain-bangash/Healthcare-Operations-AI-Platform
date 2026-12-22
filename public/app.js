@@ -782,12 +782,34 @@ function replyPerformancePanel(performance, replyFilters, referralDates, liveOve
   </section>`
 }
 
+function routingReportPanel(report) {
+  const metrics = ({ routed, missed, open }) => [
+    `<span data-routing-report-routed>${number(routed)}</span>`,
+    `<span data-routing-report-missed>${number(missed)}</span>`,
+    `<span data-routing-report-cleared>${number(missed - open)}</span>`,
+    `<span data-routing-report-open>${number(open)}</span>`
+  ]
+  const utcDateTime = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+  const time = value => `<time datetime="${escape(value)}">${utcDateTime.format(new Date(value))}</time>`
+  return `<section class="card routing-report" aria-labelledby="routing-report-title" data-routing-report>
+    <div class="card-head"><div>
+      <h2 id="routing-report-title">${t('routingReportTitle')}</h2>
+      <p>${t('routingReportIntro')}</p>
+      ${report ? `<p class="muted">${time(report.from)} – ${time(report.asOf)} <bdi>UTC</bdi></p>` : ''}
+    </div></div>
+    ${report ? activityRecords(
+      ['service', 'routingReportRouted', 'routingReportMissed', 'routingReportCleared', 'routingReportOpen'],
+      report.rows.map(row => [`<span data-routing-report-service="${escape(row.service)}">${escape(t(row.service))}</span>`, ...metrics(row)]),
+      0, 'routingReportEmpty') : `<p class="empty">${t('routingReportUnavailable')}</p>`}
+  </section>`
+}
+
 async function overviewView() {
   const isPatient = patient()
   const dates = new URLSearchParams(location.hash.split('?')[1])
   const filters = { receivedFrom: dates.get('receivedFrom') ?? '', receivedThrough: dates.get('receivedThrough') ?? '' }
   const replyFilters = replyReportFilters(dates)
-  const [data, list, extra, appointmentData, operations, aging, replyStats] = await Promise.all([
+  const [data, list, extra, appointmentData, operations, aging, replyStats, routingReport] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     isPatient ? request('/api/inbox').catch(() => null) : null,
     isPatient ? request('/api/appointments').catch(() => null) : null,
@@ -795,7 +817,8 @@ async function overviewView() {
     operationsStaff() ? request('/api/referrals/aging?' + new URLSearchParams(filters))
       .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null,
     operationsStaff() ? request('/api/referrals/reply-performance?' + new URLSearchParams({ days: replyFilters.replyDays || '30', service: replyFilters.replyService }))
-      .catch(() => null) : null
+      .catch(() => null) : null,
+    clinicalReviewer() ? request('/api/referral-routing/report').catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
@@ -814,7 +837,9 @@ async function overviewView() {
           <span class="metric-icon ${key}" aria-hidden="true">${icon(glyph)}</span>
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
-    ${operationsStaff() ? operationsCenter(operations, appointmentReportScope(dates), counts.get('needs_info') ?? 0) + replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
+    ${operationsStaff() ? operationsCenter(operations, appointmentReportScope(dates), counts.get('needs_info') ?? 0) : ''}
+    ${clinicalReviewer() ? routingReportPanel(routingReport) : ''}
+    ${operationsStaff() ? replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
     ${aging ? agingPanel(aging, filters, replyFilters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
       ${table(list.rows.slice(0, 5))}

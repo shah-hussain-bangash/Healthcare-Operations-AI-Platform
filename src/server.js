@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as oidc from 'openid-client'
 import { audit, openDatabase, roles, seedDemo, transaction } from './database.js'
-import { auditFeed, changeReferralOwnership, changeReferralRouting, readReferralRouting, exportReferral, getReferral, HttpError, oldestPendingReferrals, patientFollowUpCount, pendingClarificationSummary, overview, queue, referralAging, referralId, referralOwnershipCounts, referralRoutingSummary, routingRecoveryCounts, unavailableRoutingOwnerCount, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
+import { auditFeed, changeReferralOwnership, changeReferralRouting, readReferralRouting, exportReferral, getReferral, HttpError, oldestPendingReferrals, patientFollowUpCount, pendingClarificationSummary, overview, queue, referralAging, referralId, referralOwnershipCounts, referralRoutingSummary, referralRoutingReport, routingRecoveryCounts, unavailableRoutingOwnerCount, replyPerformance, replyQueueCounts, submit, transition } from './referrals.js'
 import { appointmentCalendar, changeAppointment, changeSlot, changeWaitlist, listAppointments, listSlots, patientReferralActions, schedulingSnapshot, waitlist } from './appointments.js'
 import { messageList, sendMessage } from './messages.js'
 import { changeConsent, dispatchReferral, exchangeConfiguration, exchangeExceptions, exchangeQueue, exchangeStatus } from './exchange.js'
@@ -293,6 +293,9 @@ export async function buildServer(env = process.env) {
       if (req.method === 'GET' && route === '/api/referrals/aging') return reply(res, 200, referralAging(db, user, url.searchParams))
       if (req.method === 'GET' && route === '/api/referral-routing/summary') {
         return reply(res, 200, referralRoutingSummary(db, user))
+      }
+      if (req.method === 'GET' && route === '/api/referral-routing/report') {
+        return reply(res, 200, referralRoutingReport(db, user))
       }
       if (route === '/api/referral-routing') {
         if (req.method === 'GET') return reply(res, 200, readReferralRouting(db, user, url.searchParams.get('service')))

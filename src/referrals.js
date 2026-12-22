@@ -131,9 +131,10 @@ export function patientFollowUpCount(db, user) {
 }
 
 const routingRecoveryWaitHours = 24
-const routingRecoveryCriteria = `r.status<>'approved'
-  AND EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action='referral_routing_missed')
+const routingUnresolvedCriteria = `r.status<>'approved'
   AND NOT EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action IN ('referral_owner_assigned','referral_owner_recovered'))`
+const routingRecoveryCriteria = `${routingUnresolvedCriteria}
+  AND EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action='referral_routing_missed')`
 
 function isRoutingRecoveryOpen(db, id) {
   return Boolean(db.prepare(`SELECT 1 FROM referrals r WHERE r.id=? AND ${routingRecoveryCriteria}`).get(id))
@@ -667,6 +668,22 @@ export function referralRoutingSummary(db, user) {
       missed: waiting?.count ?? 0, missed24h: waiting?.missed24h ?? 0, oldest: waiting ? { id: waiting.id, receivedAt: waiting.created } : null }
   })
   return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length, asOf: new Date(now).toISOString() }
+}
+
+export function referralRoutingReport(db, user) {
+  allow(user, 'reviewer')
+  const now = Date.now()
+  const from = responseCutoff(30 * 24, now)
+  const asOf = new Date(now).toISOString()
+  const rows = db.prepare(`SELECT intake.service,
+      COUNT(CASE WHEN intake.action='referral_owner_routed' THEN 1 END) AS routed,
+      COUNT(CASE WHEN intake.action='referral_routing_missed' THEN 1 END) AS missed,
+      COUNT(CASE WHEN intake.action='referral_routing_missed' AND ${routingUnresolvedCriteria} THEN 1 END) AS open
+    FROM audit intake JOIN referrals r ON r.id=intake.referral AND r.facility=intake.facility
+    WHERE intake.facility=? AND intake.action IN ('referral_owner_routed','referral_routing_missed')
+      AND intake.occurred BETWEEN ? AND ?
+    GROUP BY intake.service ORDER BY open DESC,missed DESC,intake.service`).all(user.facility, from, asOf)
+  return { from, asOf, rows }
 }
 
 export function changeReferralRouting(db, user, { service, assignee, version }) {

@@ -53,6 +53,8 @@ Reviewers can set a default owner for new referrals under **Service directory �
 
 **Work queues → Referrals missed by routing** lists open referrals that arrived while a configured owner was unavailable. Staff can assign an owner from the referral panel or select **Claim** in the missed-referral queue to take ownership themselves. [Claim from the queue](docs/evidence/after/en-staff-routing-claim.jpg) The queue keeps affected referrals visible after the rule is repaired, until each referral is assigned or approved. When a service has an active default owner, **Assign to default owner** names that person and assigns the selected referral from the panel. [Recovery queue](docs/evidence/after/en-staff-routing-recovery.jpg) · [Default owner action](docs/evidence/after/en-staff-routing-default-recovery.jpg)
 
+The reviewer dashboard’s **Referral routing · Last 30 days** report shows intake attempts with a configured default owner. Results stay grouped by the original service and separate successful assignments, missed assignments, and whether those misses are still open. [Routing report](docs/evidence/after/en-staff-routing-report.jpg)
+
 ## Current scheduling workflows
 
 Patients can follow review, scheduling, and sharing from **My referrals → Referral details**. They can open the appointment or waitlist entry for that referral and check consent and delivery separately. When the care team asks for information, **Overview → Respond to request** opens the exact referral and places focus in the reply field beside the care team’s question. [Patient reply screenshot](docs/evidence/after/en-patient-referral-reply.jpg)

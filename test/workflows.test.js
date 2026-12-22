@@ -967,6 +967,7 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const otherReviewer = { cookie: await login('reviewer', 'harbor') }
   const otherPatient = { cookie: await login('patient', 'harbor') }
   const endpoint = '/api/referral-routing'
+  const report = async identity => (await call(endpoint + '/report', identity)).json
   const summary = async identity => (await call(endpoint + '/summary', identity)).json
   const service = 'cardiology'
   const initial = (await call(endpoint + '?service=' + service, reviewer)).json
@@ -976,6 +977,9 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   await call(endpoint + '?service=' + service, { ...patient, expected: 403 })
   await call(endpoint + '/summary', { ...patient, expected: 403 })
   await call(endpoint + '/summary', { ...coordinator, expected: 403 })
+  await call(endpoint + '/report', { ...coordinator, expected: 403 })
+  await call(endpoint + '/report', { ...patient, expected: 403 })
+  assert.deepEqual((await report(reviewer)).rows, [])
   assert.ok((await summary(reviewer)).rows.every(row => row.status === 'unassigned' && row.owner === null))
   await call(endpoint, { ...coordinator, data: rule, expected: 403 })
   await call(endpoint, { ...otherReviewer, data: rule, expected: 409 })
@@ -1042,6 +1046,11 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   await call(correctedReferral, {
     ...reviewer, data: { action: 'correct_service', version: 1, service: 'neurology', rationale: 'Synthetic routing coverage' }
   })
+  const firstReport = await report(reviewer)
+  assert.equal(firstReport.from, '2026-11-08T12:00:00.000Z')
+  assert.equal(firstReport.asOf, '2026-12-08T12:00:00.000Z')
+  assert.deepEqual(firstReport.rows, [{ service, routed: 1, missed: 2, open: 2 }])
+  assert.deepEqual((await report(otherReviewer)).rows, [])
   const correctedMissed = (await summary(reviewer)).rows
   assert.equal(correctedMissed.find(row => row.service === service).missed, 1)
   assert.equal(correctedMissed.find(row => row.service === 'neurology').missed, 1)
@@ -1050,6 +1059,7 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.deepEqual(await serviceRecovery('neurology'), [missedApproval.id])
   await call(correctedReferral, { ...reviewer, data: { action: 'approve', version: 2 } })
   assert.deepEqual(await serviceRecovery('neurology'), [])
+  assert.deepEqual((await report(reviewer)).rows, [{ service, routed: 1, missed: 2, open: 1 }])
   assert.deepEqual(await recoveryRows(reviewer), [missed.id])
   const unavailable = await summary(reviewer)
   assert.equal(unavailable.unavailable, 1)
@@ -1107,6 +1117,13 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const events = (await call('/api/audit?ref=' + routed.id, reviewer)).json.rows
   assert.deepEqual(events.map(row => row.action), ['referral_viewed', 'referral_viewed', 'referral_owner_routed', 'referral_submitted'])
   assert.equal(events.find(row => row.action === 'referral_owner_routed').actor, 'referral-routing')
+  const final = [{ service, routed: 2, missed: 2, open: 0 }]
+  assert.deepEqual((await report(reviewer)).rows, final)
+  t.mock.timers.setTime(Date.parse('2027-01-07T12:00:00.000Z'))
+  const renewed = { cookie: await login('reviewer') }
+  assert.deepEqual((await report(renewed)).rows, final)
+  t.mock.timers.setTime(Date.parse('2027-01-07T12:00:00.001Z'))
+  assert.deepEqual((await report(renewed)).rows, [])
 })
 
 test('staff can claim a routing miss once, with the selected queue scope enforced', async t => {

@@ -1662,6 +1662,16 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
   await wait(`!${query('#dialog')}.open`)
   const shortcut = `a[href="${dashboardRoute}"]`
   await go('overview', shortcut)
+  const report = '[data-routing-report]'
+  const reportRows = width < 600 ? '.activity-list li' : 'tbody tr'
+  const entry = `${report} ${reportRows}:has([data-routing-report-service=${service}])`
+  await visible(entry)
+  const reportValue = key => page(`${query(entry + ' [data-routing-report-' + key + ']')}.textContent.trim()`)
+  const localized = value => page(`new Intl.NumberFormat(document.documentElement.lang).format(${value})`)
+  assert.equal(await reportValue('open'), await localized(1))
+  const priorCleared = await reportValue('cleared')
+  const missed = await reportValue('missed')
+  await checkpoint(`routing-report-${lang}`, lang === 'en' && !useClaim, report)
   await visible('[data-routing-count=missed]')
   const agedCount = '[data-routing-count=missed24h]'
   assert.ok(await page(`${query(agedCount)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(1)`))
@@ -1722,6 +1732,10 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
   const afterCsv = await page(`decodeURIComponent(${query(exporting)}.getAttribute('href').split(',')[1])`)
   assert.ok(afterCsv.split('\r\n').includes([service, 'active', 0, '', await page(`${query(timestamp)}.dateTime`), 0].join(',')))
   await go('overview', shortcut)
+  await visible(entry)
+  assert.equal(await reportValue('open'), await localized(0))
+  assert.equal(await reportValue('missed'), missed)
+  assert.notEqual(await reportValue('cleared'), priorCleared)
   const count = '[data-routing-count=missed]'
   assert.ok(await page(`${query(count)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(0)`))
   await go('queue?q=' + reference + '&ownership=mine', affected)
