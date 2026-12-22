@@ -1109,6 +1109,52 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.equal(events.find(row => row.action === 'referral_owner_routed').actor, 'referral-routing')
 })
 
+test('staff can claim a routing miss once, with the selected queue scope enforced', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-08T12:00:00.000Z') })
+  const directory = mkdtempSync(join(tmpdir(), 'careops-routing-claim-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const path = join(directory, 'demo.sqlite')
+  const { call, login } = await demoClient(t, path)
+  const reviewer = { cookie: await login('reviewer') }
+  const coordinator = { cookie: await login('coordinator') }
+  const patient = { cookie: await login('patient') }
+  const outside = { cookie: await login('reviewer', 'harbor') }
+  const service = 'cardiology'
+  const route = '/api/referral-routing'
+  const { eligibleStaff } = (await call(route + '?service=' + service, reviewer)).json
+  const defaultOwner = eligibleStaff.find(staff => staff.role === 'coordinator')
+  await call(route, { ...reviewer, data: { service, assignee: defaultOwner.id, version: 0 } })
+  const db = openDatabase(path, 'demo')
+  const setActive = db.prepare('UPDATE users SET active=? WHERE id=?')
+  const old = randomUUID()
+  const recent = randomUUID()
+  try {
+    setActive.run(0, defaultOwner.id)
+    for (const id of [old, recent]) {
+      await call('/api/referrals', { ...patient, expected: 201, data: { id, service, reason: 'Synthetic routing claim' } })
+    }
+    db.prepare('UPDATE referrals SET created=? WHERE id=?').run('2026-12-07T12:00:00.000Z', old)
+    setActive.run(1, defaultOwner.id)
+  } finally { db.close() }
+  const claim = { action: 'claim', queue: 'routing-missed-24h', version: 0, referralVersion: 1 }
+  const ownershipPath = id => '/api/referrals/' + id + '/ownership'
+  const claimOld = (identity, data = claim, expected = 200) =>
+    call(ownershipPath(old), { ...identity, data, expected })
+  await claimOld(patient, claim, 403)
+  await claimOld(outside, claim, 404)
+  assert.equal((await claimOld(reviewer, { ...claim, referralVersion: 2 }, 409)).json.error, 'claim_referral_changed')
+  assert.equal((await call(ownershipPath(recent), { ...reviewer, data: claim, expected: 409 })).json.error, 'claim_routing_resolved')
+  await claimOld(reviewer)
+  assert.equal((await claimOld(coordinator, claim, 409)).json.error, 'referral_already_claimed')
+  assert.equal((await claimOld(reviewer)).json.version, 1)
+  const assigned = (await call('/api/audit?ref=' + old + '&action=referral_owner_assigned', reviewer)).json.rows
+  assert.equal(assigned.length, 1)
+  assert.deepEqual((await call('/api/referrals?attention=routing-missed-24h', reviewer)).json.rows, [])
+  await call(ownershipPath(recent), { ...coordinator, data: { ...claim, queue: 'routing-missed' } })
+  assert.deepEqual((await call('/api/referrals?attention=routing-missed', coordinator)).json.rows, [])
+  assert.equal((await call('/api/referrals?ownership=mine&q=' + recent, coordinator)).json.rows[0].id, recent)
+})
+
 test('referral ownership is facility-scoped, persisted, versioned and auditable', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'careops-ownership-'))
   const path = join(directory, 'careops.sqlite')

@@ -1604,7 +1604,7 @@ async function referralRouting(lang, width, height) {
   console.log(JSON.stringify({ name: 'referral-routing-verified', lang, width }))
 }
 
-async function routingRecovery(demoDb, lang, width, height) {
+async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
   const service = 'endocrinology'
   const rule = `[data-routing-summary] [data-referral-routing=${service}]`
   const routingForm = '#referral-routing-form'
@@ -1698,13 +1698,20 @@ async function routingRecovery(demoDb, lang, width, height) {
   await click(agedLink)
   await visible(affected)
   await checkpoint(`routing-waiting-24h-${lang}`, lang === 'en')
-  await click(affected)
-  const recoveryForm = '#routing-recovery-form'
-  await visible(recoveryForm + ' button')
-  assert.equal(await page(`${query(recoveryForm + ' bdi')}.textContent`), reviewerName)
-  await visible('#ownership-form [name=assignee]')
-  await checkpoint(`routing-default-recovery-${lang}`, lang === 'en')
-  await submit(recoveryForm)
+  if (useClaim) {
+    const claim = `${rows} [data-claim-referral="${reference}"]`
+    await visible(claim)
+    await checkpoint(`routing-claim-${lang}`, lang === 'en')
+    await click(claim)
+  } else {
+    await click(affected)
+    const recoveryForm = '#routing-recovery-form'
+    await visible(recoveryForm + ' button')
+    assert.equal(await page(`${query(recoveryForm + ' bdi')}.textContent`), reviewerName)
+    await visible('#ownership-form [name=assignee]')
+    await checkpoint(`routing-default-recovery-${lang}`, lang === 'en')
+    await submit(recoveryForm)
+  }
   await wait(`location.hash === ${quote(agedRoute)} && !${query(affected)} &&
     document.activeElement.id === 'routing-recovery-title'`)
   await visible(returnLink)
@@ -1718,7 +1725,8 @@ async function routingRecovery(demoDb, lang, width, height) {
   const count = '[data-routing-count=missed]'
   assert.ok(await page(`${query(count)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(0)`))
   await go('queue?q=' + reference + '&ownership=mine', affected)
-  console.log(JSON.stringify({ name: 'routing-default-recovery-verified', lang, width }))
+  const scenario = useClaim ? 'routing-claim-verified' : 'routing-default-recovery-verified'
+  console.log(JSON.stringify({ name: scenario, lang, width }))
 }
 
 async function guidedReferral(lang, width, height) {
@@ -2404,7 +2412,8 @@ try {
     await referralRouting(...scenarios[1])
     if (process.env.CAREOPS_BROWSER_DEMO_DB) {
       await routingRecovery(process.env.CAREOPS_BROWSER_DEMO_DB, ...scenarios[0])
-      await routingRecovery(process.env.CAREOPS_BROWSER_DEMO_DB, ...scenarios[1])
+      await routingRecovery(process.env.CAREOPS_BROWSER_DEMO_DB, ...scenarios[0], true)
+      await routingRecovery(process.env.CAREOPS_BROWSER_DEMO_DB, ...scenarios[1], true)
     }
   } else for (const scenario of scenarios) await (mode === 'journey' ? journey : screens)(...scenario)
   if (mode === 'journey') {

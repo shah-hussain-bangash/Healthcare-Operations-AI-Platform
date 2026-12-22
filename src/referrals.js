@@ -560,7 +560,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
     ${clarificationOnly ? ',clarification.responded AS clarificationReceived' : ''}
     ${waitingForPatient ? `,(SELECT m.created ${informationRequestFollowUps}
       ORDER BY m.created DESC,m.id DESC LIMIT 1) AS lastFollowUpAt` : ''}
-    ${clarificationOnly || awaitingReply ? ',COALESCE(o.version,0) AS ownershipVersion' : ''}
+    ${clarificationOnly || awaitingReply || routingRecovery ? ',COALESCE(o.version,0) AS ownershipVersion' : ''}
     ${awaitingReply ? `,${lastPatientMessage} AS lastPatientMessage,${updated} AS waitingSince,
       ${appointmentOnly ? '1' : pendingAppointmentQuestion} AS appointmentQuestion
       ${appointmentOnly ? ',booking_pending.pendingBookings' : ''}${dueSoonOnly ? ',booking_pending.dueSoonBookings' : ''}` : ''}
@@ -697,9 +697,10 @@ export function changeReferralOwnership(db, user, id, input) {
   const claiming = input.action === 'claim'
   const recovering = input.action === 'recover_default'
   const clarification = claiming && ['clarification', 'clarification-24h'].includes(queue)
+  const routing = claiming && ['routing-missed', 'routing-missed-24h'].includes(queue)
   if (!Number.isSafeInteger(version) || version < 0 ||
-      (claiming && queue !== undefined && !clarification) ||
-      ((clarification || recovering) && (!Number.isSafeInteger(referralVersion) || referralVersion < 1)) ||
+      (claiming && queue !== undefined && !clarification && !routing) ||
+      ((clarification || recovering || routing) && (!Number.isSafeInteger(referralVersion) || referralVersion < 1)) ||
       (recovering && (!Number.isSafeInteger(ruleVersion) || ruleVersion < 1)) ||
       (!claiming && !recovering && (!(input.assignee === null ||
         (typeof input.assignee === 'string' && input.assignee.length > 0 && input.assignee.length <= 128)) ||
@@ -734,7 +735,14 @@ export function changeReferralOwnership(db, user, id, input) {
       }
       if (referral.version !== referralVersion) throw new HttpError(409, 'claim_referral_changed')
     }
-    if (claiming && !clarification && !db.prepare(`SELECT 1 FROM referrals r ${latestMessageJoin}
+    if (routing) {
+      if (!isRoutingRecoveryOpen(db, id) ||
+          (queue === 'routing-missed-24h' && referral.created > responseCutoff(routingRecoveryWaitHours))) {
+        throw new HttpError(409, 'claim_routing_resolved')
+      }
+      if (referral.version !== referralVersion) throw new HttpError(409, 'claim_referral_changed')
+    }
+    if (claiming && !clarification && !routing && !db.prepare(`SELECT 1 FROM referrals r ${latestMessageJoin}
       WHERE r.id=? AND (latest.author=r.patient OR ${pendingAppointmentQuestion})`).get(id)) {
       throw new HttpError(409, 'claim_reply_resolved')
     }

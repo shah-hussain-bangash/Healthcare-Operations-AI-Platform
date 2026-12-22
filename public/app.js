@@ -451,11 +451,12 @@ function lastRequestFollowUp(time) {
 function table(rows, filters = null, selected = null, asOf) {
   const replyQueue = isReplyQueue(filters?.attention)
   const clarificationQueue = isClarificationQueue(filters?.attention)
+  const routingQueue = isRoutingRecoveryQueue(filters?.attention)
   const waitingForPatient = isWaitingForPatientQueue(filters)
   const overdue = filters?.attention === 'overdue'
   const myOverdue = overdue && filters.ownership === 'mine'
   const appointmentOnly = isAppointmentReplyQueue(filters?.attention)
-  const emptyLabel = isRoutingRecoveryQueue(filters?.attention) ? 'routingRecoveryEmpty'
+  const emptyLabel = routingQueue ? 'routingRecoveryEmpty'
     : filters?.attention === 'clarification-24h' ? 'clarification24hEmpty'
     : clarificationQueue ? 'clarificationQueueEmpty' : filters?.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsEmpty'
     : filters?.attention === 'appointment-due-soon' ? 'dueSoonAppointmentQuestionsEmpty'
@@ -472,10 +473,10 @@ function table(rows, filters = null, selected = null, asOf) {
     : button('view', 'secondary', `data-open="${escape(row.id)}" aria-label="${t('view')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
   const claim = row => button('claimReferral', 'secondary', `data-claim-referral="${escape(row.id)}"
     data-ownership-version="${escape(row.ownershipVersion)}"
-    ${clarificationQueue ? `data-claim-queue="${escape(filters.attention)}" data-referral-version="${escape(row.version)}"` : ''}
+    ${clarificationQueue || routingQueue ? `data-claim-queue="${escape(filters.attention)}" data-referral-version="${escape(row.version)}"` : ''}
     aria-label="${t('claimReferral')} #${escape(row.id.slice(0, 8).toUpperCase())}"`)
   const action = row => {
-    const canClaim = row.owner === null && (replyQueue || (clarificationQueue && !selected))
+    const canClaim = row.owner === null && (replyQueue || ((clarificationQueue || routingQueue) && !selected))
     if (!replyQueue && !canClaim && !waitingForPatient) return details(row)
     return `<div class="schedule-actions">
       ${replyQueue ? button('replyToPatient', 'primary', `data-referral-messages="${escape(row.id)}"
@@ -2359,6 +2360,7 @@ function openHandover(id) {
 
 async function claimReferral(control) {
   const { claimReferral: id, ownershipVersion, claimQueue, referralVersion } = control.dataset
+  const routing = isRoutingRecoveryQueue(claimQueue)
   const frame = renderId
   const hash = location.hash
   let issue
@@ -2371,18 +2373,21 @@ async function claimReferral(control) {
   } catch (error) {
     if (frame !== renderId || hash !== location.hash) return
     if (!['ownership_conflict', 'referral_already_claimed', 'claim_reply_resolved', 'claim_clarification_resolved',
-      'claim_referral_changed'].includes(error.message)) throw error
+      'claim_referral_changed', 'claim_routing_resolved'].includes(error.message)) throw error
     issue = error.message === 'ownership_conflict' ? 'claim_queue_changed' : error.message
   } finally {
     if (control.isConnected) control.disabled = false
   }
   if (frame !== renderId || hash !== location.hash) return
   await render()
-  if (renderId !== frame + 1 || hash !== location.hash) return
+  if (renderId !== frame + 1 || (!routing && hash !== location.hash)) return
   const focusAttribute = claimQueue ? 'data-queue-referral' : 'data-referral-messages'
   const nextAction = Array.from(document.querySelectorAll(`[${focusAttribute}="${CSS.escape(id)}"]`))
     .find(item => item.getClientRects().length)
-  const focusTarget = nextAction ?? document.querySelector('#main')
+  const nextClaim = routing && Array.from(document.querySelectorAll('[data-claim-referral]'))
+    .find(item => item.getClientRects().length)
+  const fallback = document.querySelector(routing ? '#routing-recovery-title' : '#main')
+  const focusTarget = nextAction || nextClaim || fallback
   focusTarget?.focus()
   if (issue) notify(t(issue), true)
   else notify(t('referralClaimed'))
