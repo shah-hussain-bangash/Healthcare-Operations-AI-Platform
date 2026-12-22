@@ -1055,6 +1055,8 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.deepEqual(weekly.rows, firstReport.rows)
   await call(endpoint + '/report?days=31', { ...reviewer, expected: 400 })
   assert.equal(firstReport.from, '2026-11-08T12:00:00.000Z')
+  assert.equal(firstReport.previousFrom, '2026-10-09T12:00:00.000Z')
+  assert.deepEqual(firstReport.previousRows, [])
   assert.equal(firstReport.asOf, '2026-12-08T12:00:00.000Z')
   assert.deepEqual(firstReport.rows, [{ service, routed: 1, missed: 2, open: 2 }])
   assert.deepEqual((await report(otherReviewer)).rows, [])
@@ -1128,13 +1130,17 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.deepEqual((await report(reviewer)).rows, final)
   t.mock.timers.setTime(Date.parse('2027-01-07T12:00:00.000Z'))
   const renewed = { cookie: await login('reviewer') }
-  assert.deepEqual((await report(renewed)).rows, final)
+  const atCutoff = await report(renewed)
+  assert.deepEqual(atCutoff.rows, final)
+  assert.deepEqual(atCutoff.previousRows, [])
   assert.deepEqual((await report(renewed, '7')).rows, [])
   const quarter = await report(renewed, '90')
   assert.equal(quarter.periodDays, 90)
   assert.deepEqual(quarter.rows, final)
   t.mock.timers.setTime(Date.parse('2027-01-07T12:00:00.001Z'))
-  assert.deepEqual((await report(renewed)).rows, [])
+  const previousPeriod = await report(renewed)
+  assert.deepEqual(previousPeriod.rows, [])
+  assert.deepEqual(previousPeriod.previousRows, [{ service, missed: 2 }])
 })
 
 test('staff can claim a routing miss once, with the selected queue scope enforced', async t => {

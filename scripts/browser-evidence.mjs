@@ -1629,6 +1629,14 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
   let reference
   try {
     assert.equal(db.prepare('SELECT mode FROM instance').get()?.mode, 'demo')
+    if (!useClaim) {
+      const historical = db.prepare(`SELECT id,facility,service FROM referrals
+        WHERE facility='meridian' AND service='general' AND status='approved' LIMIT 1`).get()
+      assert.ok(historical)
+      db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service)
+        VALUES(?,'referral-routing','referral_routing_missed',?,?,?)`)
+        .run(historical.facility, historical.id, new Date(Date.now() - 35 * 86400000).toISOString(), historical.service)
+    }
     const toggle = db.prepare("UPDATE users SET active=? WHERE id=? AND issuer='demo' AND role='coordinator'")
     assert.equal(toggle.run(0, coordinator).changes, 1)
     try {
@@ -1679,16 +1687,24 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
       assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('replyService')"), 'cardiology')
       const selection = await page(`(() => {
         const panel = ${query(report)}
-        const [from, asOf] = Array.from(panel.querySelectorAll('time'), item => item.dateTime)
+        const [from, asOf, previousFrom, previousUntil] = Array.from(panel.querySelectorAll('time'), item => item.dateTime)
         const records = Array.from(panel.querySelectorAll(${quote(reportRows)}), row => {
           const service = row.querySelector('[data-routing-report-service]').dataset.routingReportService
           const counts = ['routed', 'missed', 'cleared', 'open'].map(key => Number(row.querySelector('[data-routing-report-' + key + ']').textContent))
-          return [service, ...counts, ${days}, from, asOf].join(',')
+          const [previous, change] = ['previous', 'change'].map(key => Number(row.querySelector('[data-routing-report-' + key + ']').textContent))
+          return [service, ...counts, ${days}, from, asOf, previous, change, previousFrom, previousUntil].join(',')
         })
-        return { from, asOf, records }
+        return { from, asOf, previousFrom, previousUntil, records }
       })()`)
       assert.equal(Date.parse(selection.asOf) - Date.parse(selection.from), days * 86400000)
-      const header = 'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc'
+      assert.equal(selection.previousUntil, selection.from)
+      assert.equal(Date.parse(selection.previousUntil) - Date.parse(selection.previousFrom), days * 86400000)
+      if (days === 30) {
+        assert.ok(selection.records.includes([
+          'general', 0, 0, 0, 0, days, selection.from, selection.asOf, 1, -1, selection.previousFrom, selection.previousUntil
+        ].join(',')))
+      }
+      const header = 'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive'
       const expectedCsv = [header, ...selection.records].join('\r\n') + '\r\n'
       await verifyDownload(exported, filename, expectedCsv)
     }

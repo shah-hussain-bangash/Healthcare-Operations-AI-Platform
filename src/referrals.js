@@ -677,16 +677,21 @@ export function referralRoutingReport(db, user, query) {
   const periodDays = Number(days)
   const now = Date.now()
   const from = responseCutoff(periodDays * 24, now)
+  const previousFrom = responseCutoff(periodDays * 48, now)
   const asOf = new Date(now).toISOString()
-  const rows = db.prepare(`SELECT intake.service,
+  const periods = db.prepare(`SELECT intake.service, intake.occurred>=? AS current,
       COUNT(CASE WHEN intake.action='referral_owner_routed' THEN 1 END) AS routed,
       COUNT(CASE WHEN intake.action='referral_routing_missed' THEN 1 END) AS missed,
-      COUNT(CASE WHEN intake.action='referral_routing_missed' AND ${routingUnresolvedCriteria} THEN 1 END) AS open
+      COUNT(CASE WHEN intake.occurred>=? AND intake.action='referral_routing_missed'
+        AND ${routingUnresolvedCriteria} THEN 1 END) AS open
     FROM audit intake JOIN referrals r ON r.id=intake.referral AND r.facility=intake.facility
     WHERE intake.facility=? AND intake.action IN ('referral_owner_routed','referral_routing_missed')
       AND intake.occurred BETWEEN ? AND ?
-    GROUP BY intake.service ORDER BY open DESC,missed DESC,intake.service`).all(user.facility, from, asOf)
-  return { periodDays, from, asOf, rows }
+    GROUP BY intake.service,current ORDER BY current DESC,open DESC,missed DESC,intake.service`)
+    .all(from, from, user.facility, previousFrom, asOf)
+  const rows = periods.filter(row => row.current).map(({ service, routed, missed, open }) => ({ service, routed, missed, open }))
+  const previousRows = periods.filter(row => !row.current).map(({ service, missed }) => ({ service, missed }))
+  return { periodDays, from, asOf, previousFrom, rows, previousRows }
 }
 
 export function changeReferralRouting(db, user, { service, assignee, version }) {

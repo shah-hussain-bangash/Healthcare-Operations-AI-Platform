@@ -791,23 +791,34 @@ function routingReportPanel(report, routingDays, filters) {
       href="#${escape(overviewHash({ ...filters, routingDays: days, section: 'routing-report' }))}"
       ${days === routingDays ? 'aria-current="page"' : ''}>${t('replyPerformanceDays').replace('{days}', number(days))}</a>`).join('')}
     </nav>`
+  const previous = new Map(report?.previousRows.map(row => [row.service, row.missed]))
+  const rows = report?.rows.map(row => ({ ...row, previousMissed: previous.get(row.service) ?? 0 })) ?? []
+  const currentServices = new Set(rows.map(row => row.service))
+  for (const [service, previousMissed] of previous) {
+    if (previousMissed && !currentServices.has(service)) rows.push({ service, routed: 0, missed: 0, open: 0, previousMissed })
+  }
   let download = ''
   if (report) {
     // All cells come from fixed service codes, counts, and ISO timestamps.
     const csv = [
-      'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc',
-      ...report.rows.map(({ service, routed, missed, open }) =>
-        [service, routed, missed, missed - open, open, report.periodDays, report.from, report.asOf].join(','))
+      'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive',
+      ...rows.map(({ service, routed, missed, open, previousMissed }) => [
+        service, routed, missed, missed - open, open, report.periodDays, report.from, report.asOf,
+        previousMissed, missed - previousMissed, report.previousFrom, report.from
+      ].join(','))
     ].join('\r\n') + '\r\n'
     download = `<a class="button secondary" data-routing-report-csv
       download="careops-routing-outcomes-${report.periodDays}d.csv"
       href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('routingReportDownload')}</a>`
   }
-  const metrics = ({ routed, missed, open }) => [
+  const signedNumber = new Intl.NumberFormat(lang, { signDisplay: 'exceptZero' })
+  const metrics = ({ routed, missed, open, previousMissed }) => [
     `<span data-routing-report-routed>${number(routed)}</span>`,
     `<span data-routing-report-missed>${number(missed)}</span>`,
     `<span data-routing-report-cleared>${number(missed - open)}</span>`,
-    `<span data-routing-report-open>${number(open)}</span>`
+    `<span data-routing-report-open>${number(open)}</span>`,
+    `<span data-routing-report-previous>${number(previousMissed)}</span>`,
+    `<bdi data-routing-report-change>${signedNumber.format(missed - previousMissed)}</bdi>`
   ]
   const utcDateTime = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const time = value => `<time datetime="${escape(value)}">${utcDateTime.format(new Date(value))}</time>`
@@ -815,12 +826,15 @@ function routingReportPanel(report, routingDays, filters) {
     <div class="card-head"><div>
       <h2 id="routing-report-title">${t('routingReportTitle').replace('{days}', number(period))}</h2>
       <p>${t('routingReportIntro')}</p>
-      ${report ? `<p class="muted">${time(report.from)} – ${time(report.asOf)} <bdi>UTC</bdi></p>` : ''}
+      ${report ? `<p class="muted" data-routing-current-window>${time(report.from)} – ${time(report.asOf)} <bdi>UTC</bdi></p>
+        <p class="muted" data-routing-previous-window>${t('routingReportPreviousWindow')} ·
+          ${time(report.previousFrom)} – ${time(report.from)} <bdi>UTC</bdi></p>` : ''}
     </div>${download}</div>
     ${navigation}
     ${report ? activityRecords(
-      ['service', 'routingReportRouted', 'routingReportMissed', 'routingReportCleared', 'routingReportOpen'],
-      report.rows.map(row => [`<span data-routing-report-service="${escape(row.service)}">${escape(t(row.service))}</span>`, ...metrics(row)]),
+      ['service', 'routingReportRouted', 'routingReportMissed', 'routingReportCleared', 'routingReportOpen',
+        'routingReportPreviousMisses', 'routingReportMissChange'],
+      rows.map(row => [`<span data-routing-report-service="${escape(row.service)}">${escape(t(row.service))}</span>`, ...metrics(row)]),
       0, 'routingReportEmpty') : `<p class="empty">${t('routingReportUnavailable')}</p>`}
   </section>`
 }
