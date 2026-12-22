@@ -670,10 +670,13 @@ export function referralRoutingSummary(db, user) {
   return { rows, unavailable: rows.filter(row => row.status === 'unavailable').length, asOf: new Date(now).toISOString() }
 }
 
-export function referralRoutingReport(db, user) {
+export function referralRoutingReport(db, user, query) {
   allow(user, 'reviewer')
+  const days = query.get('days') ?? '30'
+  if (!['7', '30', '90'].includes(days)) throw new HttpError(400, 'invalid_filter')
+  const periodDays = Number(days)
   const now = Date.now()
-  const from = responseCutoff(30 * 24, now)
+  const from = responseCutoff(periodDays * 24, now)
   const asOf = new Date(now).toISOString()
   const rows = db.prepare(`SELECT intake.service,
       COUNT(CASE WHEN intake.action='referral_owner_routed' THEN 1 END) AS routed,
@@ -683,7 +686,7 @@ export function referralRoutingReport(db, user) {
     WHERE intake.facility=? AND intake.action IN ('referral_owner_routed','referral_routing_missed')
       AND intake.occurred BETWEEN ? AND ?
     GROUP BY intake.service ORDER BY open DESC,missed DESC,intake.service`).all(user.facility, from, asOf)
-  return { from, asOf, rows }
+  return { periodDays, from, asOf, rows }
 }
 
 export function changeReferralRouting(db, user, { service, assignee, version }) {

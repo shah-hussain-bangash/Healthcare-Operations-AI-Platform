@@ -1666,11 +1666,44 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
   const reportRows = width < 600 ? '.activity-list li' : 'tbody tr'
   const entry = `${report} ${reportRows}:has([data-routing-report-service=${service}])`
   await visible(entry)
+  if (!useClaim) {
+    await go('overview?replyDays=7&replyService=cardiology', report + ' [data-routing-period="30"][aria-current=page]')
+    for (const days of [7, 90, 30]) {
+      const period = report + ` [data-routing-period="${days}"]`
+      await click(period)
+      await wait(`${query(period)}?.getAttribute('aria-current') === 'page' && document.activeElement === ${query(period)}`)
+      await visible(entry)
+      const exported = '[data-routing-report-csv]'
+      const filename = `careops-routing-outcomes-${days}d.csv`
+      assert.equal(await page(`${query(exported)}.download`), filename)
+      assert.equal(await page("new URLSearchParams(location.hash.split('?')[1]).get('replyService')"), 'cardiology')
+      const selection = await page(`(() => {
+        const panel = ${query(report)}
+        const [from, asOf] = Array.from(panel.querySelectorAll('time'), item => item.dateTime)
+        const records = Array.from(panel.querySelectorAll(${quote(reportRows)}), row => {
+          const service = row.querySelector('[data-routing-report-service]').dataset.routingReportService
+          const counts = ['routed', 'missed', 'cleared', 'open'].map(key => Number(row.querySelector('[data-routing-report-' + key + ']').textContent))
+          return [service, ...counts, ${days}, from, asOf].join(',')
+        })
+        return { from, asOf, records }
+      })()`)
+      assert.equal(Date.parse(selection.asOf) - Date.parse(selection.from), days * 86400000)
+      const header = 'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc'
+      const expectedCsv = [header, ...selection.records].join('\r\n') + '\r\n'
+      await verifyDownload(exported, filename, expectedCsv)
+    }
+  }
   const reportValue = key => page(`${query(entry + ' [data-routing-report-' + key + ']')}.textContent.trim()`)
   const localized = value => page(`new Intl.NumberFormat(document.documentElement.lang).format(${value})`)
   assert.equal(await reportValue('open'), await localized(1))
   const priorCleared = await reportValue('cleared')
   const missed = await reportValue('missed')
+  if (lang === 'ar') {
+    const period = report + ' [data-routing-period="90"]'
+    await click(period)
+    await wait(`${query(period)}?.getAttribute('aria-current') === 'page'`)
+    assert.equal(await page(`${query('[data-routing-report-csv]')}.download`), 'careops-routing-outcomes-90d.csv')
+  }
   await checkpoint(`routing-report-${lang}`, lang === 'en' && !useClaim, report)
   await visible('[data-routing-count=missed]')
   const agedCount = '[data-routing-count=missed24h]'

@@ -643,8 +643,10 @@ function overviewHash(filters) {
   const appointmentStatus = filters.appointmentStatus ?? current.get('appointmentStatus')
   const appointmentOrder = filters.appointmentOrder ?? current.get('appointmentOrder')
   const appointmentService = filters.appointmentService ?? current.get('appointmentService')
+  const routingDays = filters.routingDays ?? current.get('routingDays')
   const params = new URLSearchParams(Object.entries({
-    ...filters, appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope,
+    ...filters, routingDays: reportPeriods.includes(routingDays) && routingDays !== '30' ? routingDays : '',
+    appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope,
     appointmentStatus: Object.hasOwn(appointmentBacklogStatuses, appointmentStatus) ? appointmentStatus : '',
     appointmentOrder: appointmentOrder === 'deadline' ? appointmentOrder : '',
     appointmentService: services.includes(appointmentService) ? appointmentService : ''
@@ -675,7 +677,7 @@ function agingPanel(result, filters, replyFilters) {
   </section>`
 }
 
-const replyPeriods = ['7', '30', '90']
+const reportPeriods = ['7', '30', '90']
 
 function replyReportFilters(params) {
   const days = params.get('replyDays')
@@ -714,7 +716,7 @@ function replyPerformancePanel(performance, replyFilters, referralDates, liveOve
   const days = performance?.periodDays ?? Number(replyDays || '30')
   const label = value => t('replyPerformanceDays').replace('{days}', number(value))
   const navigation = `<nav class="queue-tabs" aria-label="${t('replyPerformancePeriod')}">
-    ${replyPeriods.map(period => `<a href="#${escape(overviewHash({ ...referralDates, replyDays: period === '30' ? '' : period, replyService }))}"
+    ${reportPeriods.map(period => `<a href="#${escape(overviewHash({ ...referralDates, replyDays: period === '30' ? '' : period, replyService }))}"
       ${Number(period) === days ? 'aria-current="page"' : ''}>${label(Number(period))}</a>`).join('')}
     </nav>`
   const download = performance
@@ -782,7 +784,25 @@ function replyPerformancePanel(performance, replyFilters, referralDates, liveOve
   </section>`
 }
 
-function routingReportPanel(report) {
+function routingReportPanel(report, routingDays, filters) {
+  const period = Number(routingDays)
+  const navigation = `<nav class="queue-tabs" aria-label="${t('routingReportPeriod')}">
+    ${reportPeriods.map(days => `<a data-routing-period="${days}"
+      href="#${escape(overviewHash({ ...filters, routingDays: days, section: 'routing-report' }))}"
+      ${days === routingDays ? 'aria-current="page"' : ''}>${t('replyPerformanceDays').replace('{days}', number(days))}</a>`).join('')}
+    </nav>`
+  let download = ''
+  if (report) {
+    // All cells come from fixed service codes, counts, and ISO timestamps.
+    const csv = [
+      'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc',
+      ...report.rows.map(({ service, routed, missed, open }) =>
+        [service, routed, missed, missed - open, open, report.periodDays, report.from, report.asOf].join(','))
+    ].join('\r\n') + '\r\n'
+    download = `<a class="button secondary" data-routing-report-csv
+      download="careops-routing-outcomes-${report.periodDays}d.csv"
+      href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('routingReportDownload')}</a>`
+  }
   const metrics = ({ routed, missed, open }) => [
     `<span data-routing-report-routed>${number(routed)}</span>`,
     `<span data-routing-report-missed>${number(missed)}</span>`,
@@ -793,10 +813,11 @@ function routingReportPanel(report) {
   const time = value => `<time datetime="${escape(value)}">${utcDateTime.format(new Date(value))}</time>`
   return `<section class="card routing-report" aria-labelledby="routing-report-title" data-routing-report>
     <div class="card-head"><div>
-      <h2 id="routing-report-title">${t('routingReportTitle')}</h2>
+      <h2 id="routing-report-title">${t('routingReportTitle').replace('{days}', number(period))}</h2>
       <p>${t('routingReportIntro')}</p>
       ${report ? `<p class="muted">${time(report.from)} – ${time(report.asOf)} <bdi>UTC</bdi></p>` : ''}
-    </div></div>
+    </div>${download}</div>
+    ${navigation}
     ${report ? activityRecords(
       ['service', 'routingReportRouted', 'routingReportMissed', 'routingReportCleared', 'routingReportOpen'],
       report.rows.map(row => [`<span data-routing-report-service="${escape(row.service)}">${escape(t(row.service))}</span>`, ...metrics(row)]),
@@ -809,6 +830,8 @@ async function overviewView() {
   const dates = new URLSearchParams(location.hash.split('?')[1])
   const filters = { receivedFrom: dates.get('receivedFrom') ?? '', receivedThrough: dates.get('receivedThrough') ?? '' }
   const replyFilters = replyReportFilters(dates)
+  const requestedRoutingDays = dates.get('routingDays')
+  const routingDays = reportPeriods.includes(requestedRoutingDays) ? requestedRoutingDays : '30'
   const [data, list, extra, appointmentData, operations, aging, replyStats, routingReport] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     isPatient ? request('/api/inbox').catch(() => null) : null,
@@ -818,7 +841,7 @@ async function overviewView() {
       .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null,
     operationsStaff() ? request('/api/referrals/reply-performance?' + new URLSearchParams({ days: replyFilters.replyDays || '30', service: replyFilters.replyService }))
       .catch(() => null) : null,
-    clinicalReviewer() ? request('/api/referral-routing/report').catch(() => null) : null
+    clinicalReviewer() ? request('/api/referral-routing/report?' + new URLSearchParams({ days: routingDays })).catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
@@ -838,7 +861,7 @@ async function overviewView() {
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
     ${operationsStaff() ? operationsCenter(operations, appointmentReportScope(dates), counts.get('needs_info') ?? 0) : ''}
-    ${clinicalReviewer() ? routingReportPanel(routingReport) : ''}
+    ${clinicalReviewer() ? routingReportPanel(routingReport, routingDays, { ...filters, ...replyFilters }) : ''}
     ${operationsStaff() ? replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
     ${aging ? agingPanel(aging, filters, replyFilters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
@@ -2749,6 +2772,7 @@ async function render({ clarificationOutcome } = {}) {
       const section = new URLSearchParams(location.hash.split('?')[1]).get('section')
       if (section === 'appointment-backlog') view.querySelector('#appointment-service-title')?.focus()
       if (section === 'next-appointment') view.querySelector('#next-appointment-title')?.focus()
+      if (section === 'routing-report') view.querySelector('[data-routing-period][aria-current="page"]')?.focus()
     }
     if (route === 'demo-guide') view.querySelector('#guide-step-title')?.focus()
     if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()

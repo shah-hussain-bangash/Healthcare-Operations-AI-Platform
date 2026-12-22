@@ -295,7 +295,7 @@ export async function buildServer(env = process.env) {
         return reply(res, 200, referralRoutingSummary(db, user))
       }
       if (req.method === 'GET' && route === '/api/referral-routing/report') {
-        return reply(res, 200, referralRoutingReport(db, user))
+        return reply(res, 200, referralRoutingReport(db, user, url.searchParams))
       }
       if (route === '/api/referral-routing') {
         if (req.method === 'GET') return reply(res, 200, readReferralRouting(db, user, url.searchParams.get('service')))

@@ -967,7 +967,8 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const otherReviewer = { cookie: await login('reviewer', 'harbor') }
   const otherPatient = { cookie: await login('patient', 'harbor') }
   const endpoint = '/api/referral-routing'
-  const report = async identity => (await call(endpoint + '/report', identity)).json
+  const report = async (identity, days) =>
+    (await call(endpoint + '/report' + (days ? '?days=' + days : ''), identity)).json
   const summary = async identity => (await call(endpoint + '/summary', identity)).json
   const service = 'cardiology'
   const initial = (await call(endpoint + '?service=' + service, reviewer)).json
@@ -1047,6 +1048,12 @@ test('referral routing scopes rules to a facility and assigns only new referrals
     ...reviewer, data: { action: 'correct_service', version: 1, service: 'neurology', rationale: 'Synthetic routing coverage' }
   })
   const firstReport = await report(reviewer)
+  assert.equal(firstReport.periodDays, 30)
+  const weekly = await report(reviewer, '7')
+  assert.equal(weekly.periodDays, 7)
+  assert.equal(weekly.from, '2026-12-01T12:00:00.000Z')
+  assert.deepEqual(weekly.rows, firstReport.rows)
+  await call(endpoint + '/report?days=31', { ...reviewer, expected: 400 })
   assert.equal(firstReport.from, '2026-11-08T12:00:00.000Z')
   assert.equal(firstReport.asOf, '2026-12-08T12:00:00.000Z')
   assert.deepEqual(firstReport.rows, [{ service, routed: 1, missed: 2, open: 2 }])
@@ -1122,6 +1129,10 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   t.mock.timers.setTime(Date.parse('2027-01-07T12:00:00.000Z'))
   const renewed = { cookie: await login('reviewer') }
   assert.deepEqual((await report(renewed)).rows, final)
+  assert.deepEqual((await report(renewed, '7')).rows, [])
+  const quarter = await report(renewed, '90')
+  assert.equal(quarter.periodDays, 90)
+  assert.deepEqual(quarter.rows, final)
   t.mock.timers.setTime(Date.parse('2027-01-07T12:00:00.001Z'))
   assert.deepEqual((await report(renewed)).rows, [])
 })
