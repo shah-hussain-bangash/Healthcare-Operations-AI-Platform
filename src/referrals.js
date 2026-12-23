@@ -694,7 +694,7 @@ export function referralRoutingReport(db, user, query) {
     GROUP BY intake.service,current ORDER BY current DESC,open DESC,missed DESC,intake.service`)
     .all(from, from, user.facility, previousFrom, asOf, ...(service ? [service] : []))
   const rows = periods.filter(row => row.current).map(({ service, routed, missed, open }) => ({ service, routed, missed, open }))
-  const previousRows = periods.filter(row => !row.current).map(({ service, missed }) => ({ service, missed }))
+  const previousRows = periods.filter(row => !row.current).map(({ service, routed, missed }) => ({ service, routed, missed }))
   return { periodDays, service, from, asOf, previousFrom, rows, previousRows }
 }
 

@@ -1144,7 +1144,7 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   t.mock.timers.setTime(Date.parse('2027-01-07T12:00:00.001Z'))
   const previousPeriod = await report(renewed)
   assert.deepEqual(previousPeriod.rows, [])
-  assert.deepEqual(previousPeriod.previousRows, [{ service, missed: 2 }])
+  assert.deepEqual(previousPeriod.previousRows, [{ service, routed: 2, missed: 2 }])
   const filtered = (await call(endpoint + '/report?service=cardiology', renewed)).json
   assert.equal(filtered.service, 'cardiology')
   assert.deepEqual(filtered.previousRows, previousPeriod.previousRows)

@@ -1631,11 +1631,16 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
     assert.equal(db.prepare('SELECT mode FROM instance').get()?.mode, 'demo')
     if (!useClaim) {
       const historical = db.prepare(`SELECT id,facility,service FROM referrals
-        WHERE facility='meridian' AND service='general' AND status='approved' LIMIT 1`).get()
-      assert.ok(historical)
-      db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service)
-        VALUES(?,'referral-routing','referral_routing_missed',?,?,?)`)
-        .run(historical.facility, historical.id, new Date(Date.now() - 35 * 86400000).toISOString(), historical.service)
+        WHERE facility='meridian' AND service=? ORDER BY status='approved' DESC,id LIMIT 2`)
+      const [missed, assigned] = historical.all('general')
+      const [assignedOrthopedics] = historical.all('orthopedics')
+      const earlier = new Date(Date.now() - 35 * 86400000).toISOString()
+      const event = db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service)
+        VALUES(?,'referral-routing',?,?,?,?)`)
+      event.run(missed.facility, 'referral_routing_missed', missed.id, earlier, missed.service)
+      for (const row of [assigned, assignedOrthopedics]) {
+        event.run(row.facility, 'referral_owner_routed', row.id, earlier, row.service)
+      }
     }
     const toggle = db.prepare("UPDATE users SET active=? WHERE id=? AND issuer='demo' AND role='coordinator'")
     assert.equal(toggle.run(0, coordinator).changes, 1)
@@ -1676,6 +1681,7 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
   await visible(entry)
   if (!useClaim) {
     await go('overview?replyDays=7&replyService=cardiology', report + ' [data-routing-period="30"][aria-current=page]')
+    const header = 'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive,previous_routed_at_intake,miss_rate_percent,previous_miss_rate_percent'
     for (const days of [7, 90, 30]) {
       const period = report + ` [data-routing-period="${days}"]`
       await click(period)
@@ -1692,7 +1698,12 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
           const service = row.querySelector('[data-routing-report-service]').dataset.routingReportService
           const counts = ['routed', 'missed', 'cleared', 'open'].map(key => Number(row.querySelector('[data-routing-report-' + key + ']').textContent))
           const [previous, change] = ['previous', 'change'].map(key => Number(row.querySelector('[data-routing-report-' + key + ']').textContent))
-          return [service, ...counts, ${days}, from, asOf, previous, change, previousFrom, previousUntil].join(',')
+          const priorRouted = ${days} === 30 && ['general', 'orthopedics'].includes(service) ? 1 : 0
+          const percent = (missed, attempts) => attempts ? (missed / attempts * 100).toFixed(1) : ''
+          const currentRate = percent(counts[1], counts[0] + counts[1])
+          const previousRate = percent(previous, priorRouted + previous)
+          return [service, ...counts, ${days}, from, asOf, previous, change, previousFrom, previousUntil,
+            priorRouted, currentRate, previousRate].join(',')
         })
         return { from, asOf, previousFrom, previousUntil, records }
       })()`)
@@ -1701,10 +1712,15 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
       assert.equal(Date.parse(selection.previousUntil) - Date.parse(selection.previousFrom), days * 86400000)
       if (days === 30) {
         assert.ok(selection.records.includes([
-          'general', 0, 0, 0, 0, days, selection.from, selection.asOf, 1, -1, selection.previousFrom, selection.previousUntil
+          'general', 0, 0, 0, 0, days, selection.from, selection.asOf, 1, -1, selection.previousFrom, selection.previousUntil, 1, '', '50.0'
         ].join(',')))
+        assert.ok(selection.records.includes([
+          'orthopedics', 0, 0, 0, 0, days, selection.from, selection.asOf, 0, 0, selection.previousFrom, selection.previousUntil, 1, '', '0.0'
+        ].join(',')))
+        const summary = key => page(`${query(`[data-routing-rate=${key}]`)}.textContent.trim()`)
+        assert.equal(await summary('previous'), '33.3%')
+        await checkpoint('routing-miss-rates-en', true, report)
       }
-      const header = 'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive'
       const expectedCsv = [header, ...selection.records].join('\r\n') + '\r\n'
       await verifyDownload(exported, filename, expectedCsv)
     }
@@ -1722,9 +1738,11 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
       const [from, asOf, previousFrom] = Array.from(${query(report)}.querySelectorAll('time'), item => item.dateTime)
       return { filename: link.download, from, asOf, previousFrom }
     })()`)
-    const header = 'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive'
     const generalCsv = [header, ['general', 0, 0, 0, 0, 30, selected.from, selected.asOf, 1, -1,
-      selected.previousFrom, selected.from].join(',')].join('\r\n') + '\r\n'
+      selected.previousFrom, selected.from, 1, '', '50.0'].join(',')].join('\r\n') + '\r\n'
+    assert.equal(await page(`${query('[data-routing-rate=current]')}.textContent.trim()`), 'No attempts')
+    assert.equal(await page(`${query('[data-routing-rate=previous]')}.textContent.trim()`), '50%')
+    assert.equal(await page(`${query(general + ' [data-service-rate=previous]')}.textContent.trim()`), '50%')
     assert.equal(selected.filename, 'careops-routing-outcomes-30d-general.csv')
     await verifyDownload(csvLink, selected.filename, generalCsv)
     await checkpoint('routing-report-service-en', true, report)
@@ -1748,6 +1766,8 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
     await click(period)
     await wait(`${query(period)}?.getAttribute('aria-current') === 'page'`)
     assert.equal(await page(`${query('[data-routing-report-csv]')}.download`), 'careops-routing-outcomes-90d.csv')
+    await visible('[data-routing-rate=current]')
+    assert.equal(await page(`getComputedStyle(${query('[data-routing-rate=current]')}).direction`), 'rtl')
   }
   await checkpoint(`routing-report-${lang}`, lang === 'en' && !useClaim, report)
   await visible('[data-routing-count=missed]')

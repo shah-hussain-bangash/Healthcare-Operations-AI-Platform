@@ -793,20 +793,28 @@ function routingReportPanel(report, routingDays, routingService, filters) {
       href="#${escape(overviewHash({ ...filters, routingDays: days, section: 'routing-report' }))}"
       ${days === routingDays ? 'aria-current="page"' : ''}>${t('replyPerformanceDays').replace('{days}', number(days))}</a>`).join('')}
     </nav>`
-  const previous = new Map(report?.previousRows.map(row => [row.service, row.missed]))
-  const rows = report?.rows.map(row => ({ ...row, previousMissed: previous.get(row.service) ?? 0 })) ?? []
+  const previous = new Map(report?.previousRows.map(row => [row.service, row]))
+  const rows = report?.rows.map(row => ({
+    ...row, previousRouted: previous.get(row.service)?.routed ?? 0, previousMissed: previous.get(row.service)?.missed ?? 0
+  })) ?? []
   const currentServices = new Set(rows.map(row => row.service))
-  for (const [service, previousMissed] of previous) {
-    if (previousMissed && !currentServices.has(service)) rows.push({ service, routed: 0, missed: 0, open: 0, previousMissed })
+  for (const [service, { routed: previousRouted, missed: previousMissed }] of previous) {
+    if (!currentServices.has(service)) rows.push({ service, routed: 0, missed: 0, open: 0, previousRouted, previousMissed })
   }
+  const missRate = (routed, missed) => {
+    const attempts = routed + missed
+    return attempts ? Math.round(missed * 1000 / attempts) / 1000 : null
+  }
+  const csvPercent = rate => rate === null ? '' : (rate * 100).toFixed(1)
   let download = ''
   if (report) {
     // All cells come from fixed service codes, counts, and ISO timestamps.
     const csv = [
-      'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive',
-      ...rows.map(({ service, routed, missed, open, previousMissed }) => [
+      'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive,previous_routed_at_intake,miss_rate_percent,previous_miss_rate_percent',
+      ...rows.map(({ service, routed, missed, open, previousRouted, previousMissed }) => [
         service, routed, missed, missed - open, open, report.periodDays, report.from, report.asOf,
-        previousMissed, missed - previousMissed, report.previousFrom, report.from
+        previousMissed, missed - previousMissed, report.previousFrom, report.from,
+        previousRouted, csvPercent(missRate(routed, missed)), csvPercent(missRate(previousRouted, previousMissed))
       ].join(','))
     ].join('\r\n') + '\r\n'
     download = `<a class="button secondary" data-routing-report-csv
@@ -820,6 +828,17 @@ function routingReportPanel(report, routingDays, routingService, filters) {
     </select></label>
     <button type="submit" class="button secondary">${t('applyFilters')}</button>
   </form>`
+  const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
+  const rateSummary = (label, key, source) => {
+    const { routed, missed } = source.reduce((total, row) => ({
+      routed: total.routed + row.routed, missed: total.missed + row.missed
+    }), { routed: 0, missed: 0 })
+    const rate = missRate(routed, missed)
+    return `<div><dt>${t(label)}</dt><dd><strong data-routing-rate="${key}">${rate === null
+      ? t('routingReportNoAttempts') : percent.format(rate)}</strong>
+      ${rate === null ? '' : `<span class="muted">${t('routingReportMissedOfAttempts').replace('{missed}', number(missed))
+        .replace('{attempts}', number(routed + missed))}</span>`}</dd></div>`
+  }
   const signedNumber = new Intl.NumberFormat(lang, { signDisplay: 'exceptZero' })
   const metrics = ({ routed, missed, open, previousMissed }) => [
     `<span data-routing-report-routed>${number(routed)}</span>`,
@@ -829,6 +848,15 @@ function routingReportPanel(report, routingDays, routingService, filters) {
     `<span data-routing-report-previous>${number(previousMissed)}</span>`,
     `<bdi data-routing-report-change>${signedNumber.format(missed - previousMissed)}</bdi>`
   ]
+  const serviceCell = row => {
+    const current = missRate(row.routed, row.missed)
+    const previous = missRate(row.previousRouted, row.previousMissed)
+    return `<span data-routing-report-service="${escape(row.service)}">${escape(t(row.service))}</span>
+      <small class="muted routing-service-rates">${t('routingReportCurrentRate')}: <span data-service-rate="current">${current === null
+        ? t('routingReportNoAttempts') : percent.format(current)}</span><br>
+      ${t('routingReportPreviousRate')}: <span data-service-rate="previous">${previous === null
+        ? t('routingReportNoAttempts') : percent.format(previous)}</span></small>`
+  }
   const utcDateTime = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
   const time = value => `<time datetime="${escape(value)}">${utcDateTime.format(new Date(value))}</time>`
   return `<section class="card routing-report" aria-labelledby="routing-report-title" data-routing-report>
@@ -841,10 +869,14 @@ function routingReportPanel(report, routingDays, routingService, filters) {
     </div>${download}</div>
     ${navigation}
     ${serviceFilter}
+    ${rows.length ? `<dl class="routing-rate-summary">
+      ${rateSummary('routingReportCurrentRate', 'current', report.rows)}
+      ${rateSummary('routingReportPreviousRate', 'previous', report.previousRows)}
+    </dl>` : ''}
     ${report ? activityRecords(
       ['service', 'routingReportRouted', 'routingReportMissed', 'routingReportCleared', 'routingReportOpen',
         'routingReportPreviousMisses', 'routingReportMissChange'],
-      rows.map(row => [`<span data-routing-report-service="${escape(row.service)}">${escape(t(row.service))}</span>`, ...metrics(row)]),
+      rows.map(row => [serviceCell(row), ...metrics(row)]),
       0, 'routingReportEmpty') : `<p class="empty">${t('routingReportUnavailable')}</p>`}
   </section>`
 }

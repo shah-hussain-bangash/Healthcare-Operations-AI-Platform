@@ -207,6 +207,13 @@ small { font-size: .875rem; }
 }
 :is([data-refresh-appointment-snapshot], [data-refresh-waitlist-snapshot], [data-refresh-exchange-snapshot], [data-schedule-action="refresh-waitlist"])[aria-disabled="true"] { cursor: progress; opacity: .65; }
 .routing-report { margin-block-end: var(--gap); }
+.routing-rate-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem;
+  margin: 0; padding: .25rem var(--panel-pad) 1rem; }
+.routing-rate-summary > div { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--soft); }
+.routing-rate-summary dt { font-weight: 650; }
+.routing-rate-summary dd { display: grid; gap: .2rem; margin: .3rem 0 0; }
+.routing-rate-summary strong { font-size: 1.25em; }
+.routing-service-rates { display: block; margin-block-start: .3rem; line-height: 1.45; }
 .operations-center > h2 { margin-block-end: .65rem; }
 .operations-card { display: grid; align-content: start; padding: var(--panel-pad); gap: .5rem; }
 .operations-card h3 { display: flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
