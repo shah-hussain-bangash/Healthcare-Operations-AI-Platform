@@ -644,8 +644,10 @@ function overviewHash(filters) {
   const appointmentOrder = filters.appointmentOrder ?? current.get('appointmentOrder')
   const appointmentService = filters.appointmentService ?? current.get('appointmentService')
   const routingDays = filters.routingDays ?? current.get('routingDays')
+  const routingService = filters.routingService ?? current.get('routingService')
   const params = new URLSearchParams(Object.entries({
     ...filters, routingDays: reportPeriods.includes(routingDays) && routingDays !== '30' ? routingDays : '',
+    routingService: services.includes(routingService) ? routingService : '',
     appointmentScope: appointmentScope === 'facility' ? '' : appointmentScope,
     appointmentStatus: Object.hasOwn(appointmentBacklogStatuses, appointmentStatus) ? appointmentStatus : '',
     appointmentOrder: appointmentOrder === 'deadline' ? appointmentOrder : '',
@@ -784,7 +786,7 @@ function replyPerformancePanel(performance, replyFilters, referralDates, liveOve
   </section>`
 }
 
-function routingReportPanel(report, routingDays, filters) {
+function routingReportPanel(report, routingDays, routingService, filters) {
   const period = Number(routingDays)
   const navigation = `<nav class="queue-tabs" aria-label="${t('routingReportPeriod')}">
     ${reportPeriods.map(days => `<a data-routing-period="${days}"
@@ -808,9 +810,16 @@ function routingReportPanel(report, routingDays, filters) {
       ].join(','))
     ].join('\r\n') + '\r\n'
     download = `<a class="button secondary" data-routing-report-csv
-      download="careops-routing-outcomes-${report.periodDays}d.csv"
+      download="careops-routing-outcomes-${report.periodDays}d${report.service ? '-' + escape(report.service) : ''}.csv"
       href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${t('routingReportDownload')}</a>`
   }
+  const serviceFilter = `<form class="filters aging-filters" id="routing-report-filters">
+    <label>${t('service')}<select name="routingService">
+      ${option('', t('allServices'), routingService)}
+      ${services.map(service => option(service, t(service), routingService)).join('')}
+    </select></label>
+    <button type="submit" class="button secondary">${t('applyFilters')}</button>
+  </form>`
   const signedNumber = new Intl.NumberFormat(lang, { signDisplay: 'exceptZero' })
   const metrics = ({ routed, missed, open, previousMissed }) => [
     `<span data-routing-report-routed>${number(routed)}</span>`,
@@ -831,6 +840,7 @@ function routingReportPanel(report, routingDays, filters) {
           ${time(report.previousFrom)} – ${time(report.from)} <bdi>UTC</bdi></p>` : ''}
     </div>${download}</div>
     ${navigation}
+    ${serviceFilter}
     ${report ? activityRecords(
       ['service', 'routingReportRouted', 'routingReportMissed', 'routingReportCleared', 'routingReportOpen',
         'routingReportPreviousMisses', 'routingReportMissChange'],
@@ -846,6 +856,8 @@ async function overviewView() {
   const replyFilters = replyReportFilters(dates)
   const requestedRoutingDays = dates.get('routingDays')
   const routingDays = reportPeriods.includes(requestedRoutingDays) ? requestedRoutingDays : '30'
+  const requestedRoutingService = dates.get('routingService')
+  const routingService = services.includes(requestedRoutingService) ? requestedRoutingService : ''
   const [data, list, extra, appointmentData, operations, aging, replyStats, routingReport] = await Promise.all([
     request('/api/overview'), request('/api/referrals'),
     isPatient ? request('/api/inbox').catch(() => null) : null,
@@ -855,7 +867,7 @@ async function overviewView() {
       .catch(error => ({ error: error.message === 'invalid_filter' ? 'invalidReceivedRange' : 'server_error' })) : null,
     operationsStaff() ? request('/api/referrals/reply-performance?' + new URLSearchParams({ days: replyFilters.replyDays || '30', service: replyFilters.replyService }))
       .catch(() => null) : null,
-    clinicalReviewer() ? request('/api/referral-routing/report?' + new URLSearchParams({ days: routingDays })).catch(() => null) : null
+    clinicalReviewer() ? request('/api/referral-routing/report?' + new URLSearchParams({ days: routingDays, service: routingService })).catch(() => null) : null
   ])
   const counts = new Map(data.counts.map(row => [row.status, row.count]))
   const total = data.counts.reduce((sum, row) => sum + row.count, 0)
@@ -875,7 +887,7 @@ async function overviewView() {
           <div><h2>${referralStatus(key)}</h2><strong>${number(value)}</strong></div></a>`).join('')}
     </div>
     ${operationsStaff() ? operationsCenter(operations, appointmentReportScope(dates), counts.get('needs_info') ?? 0) : ''}
-    ${clinicalReviewer() ? routingReportPanel(routingReport, routingDays, { ...filters, ...replyFilters }) : ''}
+    ${clinicalReviewer() ? routingReportPanel(routingReport, routingDays, routingService, { ...filters, ...replyFilters }) : ''}
     ${operationsStaff() ? replyPerformancePanel(replyStats, replyFilters, filters, operations?.overdueByService) : ''}
     ${aging ? agingPanel(aging, filters, replyFilters) : ''}
     <section class="card"><div class="card-head"><h2>${t('activity')}</h2><a class="button text" href="#queue">${t('browseAll')}</a></div>
@@ -2787,6 +2799,7 @@ async function render({ clarificationOutcome } = {}) {
       if (section === 'appointment-backlog') view.querySelector('#appointment-service-title')?.focus()
       if (section === 'next-appointment') view.querySelector('#next-appointment-title')?.focus()
       if (section === 'routing-report') view.querySelector('[data-routing-period][aria-current="page"]')?.focus()
+      if (section === 'routing-service') view.querySelector('#routing-report-filters select')?.focus()
     }
     if (route === 'demo-guide') view.querySelector('#guide-step-title')?.focus()
     if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()
@@ -2822,6 +2835,15 @@ async function render({ clarificationOutcome } = {}) {
     if (!validateReceivedDates(form)) return
     const replyFilters = replyReportFilters(new URLSearchParams(location.hash.split('?')[1]))
     go(overviewHash({ ...Object.fromEntries(new FormData(form)), ...replyFilters }))
+  })
+  view.querySelector('#routing-report-filters')?.addEventListener('submit', event => {
+    event.preventDefault()
+    const query = new URLSearchParams(location.hash.split('?')[1])
+    const routingService = new FormData(event.currentTarget).get('routingService')
+    go(overviewHash({
+      receivedFrom: query.get('receivedFrom'), receivedThrough: query.get('receivedThrough'),
+      ...replyReportFilters(query), routingService, section: 'routing-service'
+    }))
   })
   view.querySelector('#reply-service-filters')?.addEventListener('submit', event => {
     event.preventDefault()

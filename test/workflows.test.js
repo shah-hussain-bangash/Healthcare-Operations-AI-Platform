@@ -1059,6 +1059,10 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   assert.deepEqual(firstReport.previousRows, [])
   assert.equal(firstReport.asOf, '2026-12-08T12:00:00.000Z')
   assert.deepEqual(firstReport.rows, [{ service, routed: 1, missed: 2, open: 2 }])
+  const byService = async selected => (await call(endpoint + '/report?days=30&service=' + selected, reviewer)).json
+  assert.deepEqual((await byService('cardiology')).rows, firstReport.rows)
+  assert.deepEqual((await byService('neurology')).rows, [])
+  await call(endpoint + '/report?service=unknown', { ...reviewer, expected: 400 })
   assert.deepEqual((await report(otherReviewer)).rows, [])
   const correctedMissed = (await summary(reviewer)).rows
   assert.equal(correctedMissed.find(row => row.service === service).missed, 1)
@@ -1141,6 +1145,10 @@ test('referral routing scopes rules to a facility and assigns only new referrals
   const previousPeriod = await report(renewed)
   assert.deepEqual(previousPeriod.rows, [])
   assert.deepEqual(previousPeriod.previousRows, [{ service, missed: 2 }])
+  const filtered = (await call(endpoint + '/report?service=cardiology', renewed)).json
+  assert.equal(filtered.service, 'cardiology')
+  assert.deepEqual(filtered.previousRows, previousPeriod.previousRows)
+  assert.deepEqual((await call(endpoint + '/report?service=neurology', renewed)).json.previousRows, [])
 })
 
 test('staff can claim a routing miss once, with the selected queue scope enforced', async t => {

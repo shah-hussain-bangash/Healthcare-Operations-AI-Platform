@@ -1708,6 +1708,35 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
       const expectedCsv = [header, ...selection.records].join('\r\n') + '\r\n'
       await verifyDownload(exported, filename, expectedCsv)
     }
+    const serviceForm = '#routing-report-filters'
+    const servicePicker = serviceForm + ' select'
+    const general = `${report} ${reportRows}:has([data-routing-report-service=general])`
+    await fill(servicePicker, 'general')
+    await submit(serviceForm)
+    await wait(`location.hash.includes('routingService=general') && document.activeElement === ${query(servicePicker)}`)
+    await visible(general)
+    assert.equal(await page(`document.querySelectorAll(${quote(report + ' ' + reportRows)}).length`), 1)
+    const csvLink = '[data-routing-report-csv]'
+    const selected = await page(`(() => {
+      const link = ${query(csvLink)}
+      const [from, asOf, previousFrom] = Array.from(${query(report)}.querySelectorAll('time'), item => item.dateTime)
+      return { filename: link.download, from, asOf, previousFrom }
+    })()`)
+    const header = 'service,routed_at_intake,missed_at_intake,misses_cleared,misses_open,period_days,from_utc,as_of_utc,previous_missed_at_intake,change_in_misses,previous_from_utc,previous_until_utc_exclusive'
+    const generalCsv = [header, ['general', 0, 0, 0, 0, 30, selected.from, selected.asOf, 1, -1,
+      selected.previousFrom, selected.from].join(',')].join('\r\n') + '\r\n'
+    assert.equal(selected.filename, 'careops-routing-outcomes-30d-general.csv')
+    await verifyDownload(csvLink, selected.filename, generalCsv)
+    await checkpoint('routing-report-service-en', true, report)
+    const quarter = '[data-routing-period="90"]'
+    await click(quarter)
+    await wait(`${query(quarter)}?.getAttribute('aria-current') === 'page'`)
+    assert.equal(await page(`${query(servicePicker)}.value`), 'general')
+    assert.equal(await page(`${query(csvLink)}.download`), 'careops-routing-outcomes-90d-general.csv')
+    await fill(servicePicker, '')
+    await submit(serviceForm)
+    await visible(entry)
+    assert.equal(await page(`${query(servicePicker)}.value`), '')
   }
   const reportValue = key => page(`${query(entry + ' [data-routing-report-' + key + ']')}.textContent.trim()`)
   const localized = value => page(`new Intl.NumberFormat(document.documentElement.lang).format(${value})`)

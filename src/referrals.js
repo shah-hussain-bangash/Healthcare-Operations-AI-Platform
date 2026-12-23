@@ -673,7 +673,10 @@ export function referralRoutingSummary(db, user) {
 export function referralRoutingReport(db, user, query) {
   allow(user, 'reviewer')
   const days = query.get('days') ?? '30'
-  if (!['7', '30', '90'].includes(days)) throw new HttpError(400, 'invalid_filter')
+  const service = query.get('service') || ''
+  if (!['7', '30', '90'].includes(days) || (service && !services.includes(service))) {
+    throw new HttpError(400, 'invalid_filter')
+  }
   const periodDays = Number(days)
   const now = Date.now()
   const from = responseCutoff(periodDays * 24, now)
@@ -687,11 +690,12 @@ export function referralRoutingReport(db, user, query) {
     FROM audit intake JOIN referrals r ON r.id=intake.referral AND r.facility=intake.facility
     WHERE intake.facility=? AND intake.action IN ('referral_owner_routed','referral_routing_missed')
       AND intake.occurred BETWEEN ? AND ?
+      ${service ? 'AND intake.service=?' : ''}
     GROUP BY intake.service,current ORDER BY current DESC,open DESC,missed DESC,intake.service`)
-    .all(from, from, user.facility, previousFrom, asOf)
+    .all(from, from, user.facility, previousFrom, asOf, ...(service ? [service] : []))
   const rows = periods.filter(row => row.current).map(({ service, routed, missed, open }) => ({ service, routed, missed, open }))
   const previousRows = periods.filter(row => !row.current).map(({ service, missed }) => ({ service, missed }))
-  return { periodDays, from, asOf, previousFrom, rows, previousRows }
+  return { periodDays, service, from, asOf, previousFrom, rows, previousRows }
 }
 
 export function changeReferralRouting(db, user, { service, assignee, version }) {
