@@ -40,6 +40,13 @@ export function openDatabase(path, mode) {
           version INTEGER NOT NULL CHECK(version>0), updated TEXT NOT NULL,
           PRIMARY KEY(facility,service)
         );
+        CREATE TABLE IF NOT EXISTS directory_providers (
+          id TEXT PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id), service TEXT NOT NULL,
+          name_en TEXT NOT NULL, name_ar TEXT NOT NULL, role_en TEXT NOT NULL, role_ar TEXT NOT NULL,
+          published INTEGER NOT NULL CHECK(published IN (0,1)),
+          version INTEGER NOT NULL CHECK(version>0), updated TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS directory_providers_by_facility ON directory_providers(facility,service);
         CREATE TABLE IF NOT EXISTS users (
           id TEXT PRIMARY KEY, issuer TEXT NOT NULL, subject TEXT NOT NULL,
           facility TEXT NOT NULL REFERENCES facilities(id), name TEXT NOT NULL,
@@ -47,6 +54,12 @@ export function openDatabase(path, mode) {
           patient_identifier TEXT, active INTEGER NOT NULL DEFAULT 1,
           UNIQUE(issuer,subject), UNIQUE(facility,patient_identifier),
           UNIQUE(id, facility)
+        );
+        CREATE TABLE IF NOT EXISTS referral_routing_rules (
+          facility TEXT NOT NULL REFERENCES facilities(id), service TEXT NOT NULL, assignee TEXT,
+          version INTEGER NOT NULL CHECK(version>0),
+          PRIMARY KEY(facility,service),
+          FOREIGN KEY(assignee,facility) REFERENCES users(id,facility)
         );
         CREATE TABLE IF NOT EXISTS sessions (
           digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
@@ -67,12 +80,23 @@ export function openDatabase(path, mode) {
         CREATE TABLE IF NOT EXISTS referral_submissions (
           referral TEXT PRIMARY KEY REFERENCES referrals(id), fingerprint TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS referral_clarifications (
+          referral TEXT NOT NULL REFERENCES referrals(id), request_version INTEGER NOT NULL,
+          request TEXT NOT NULL, response TEXT NOT NULL, responded TEXT NOT NULL,
+          PRIMARY KEY(referral,request_version)
+        );
+        CREATE TABLE IF NOT EXISTS referral_service_corrections (
+          referral TEXT NOT NULL REFERENCES referrals(id), version INTEGER NOT NULL,
+          prior_service TEXT NOT NULL, service TEXT NOT NULL, rationale TEXT NOT NULL, corrected TEXT NOT NULL,
+          PRIMARY KEY(referral,version)
+        );
         CREATE TABLE IF NOT EXISTS referral_ownership (
           referral TEXT PRIMARY KEY REFERENCES referrals(id),
           assignee TEXT REFERENCES users(id),
           escalated INTEGER NOT NULL CHECK(escalated IN (0,1)),
           version INTEGER NOT NULL CHECK(version>0)
         );
+        CREATE INDEX IF NOT EXISTS referral_received ON referrals(facility,status,created,id);
         CREATE INDEX IF NOT EXISTS referral_queue ON referrals(facility,updated DESC,id);
         CREATE INDEX IF NOT EXISTS patient_queue ON referrals(facility,patient,updated DESC,id);
         CREATE TABLE IF NOT EXISTS appointment_slots (
@@ -97,6 +121,14 @@ export function openDatabase(path, mode) {
           text TEXT NOT NULL, created TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS referral_message_order ON referral_messages(referral,created DESC,id DESC);
+        CREATE TABLE IF NOT EXISTS referral_message_requests (
+          message TEXT PRIMARY KEY REFERENCES referral_messages(id),
+          request_version INTEGER NOT NULL CHECK(request_version>0)
+        );
+        CREATE TABLE IF NOT EXISTS referral_message_appointments (
+          message TEXT PRIMARY KEY REFERENCES referral_messages(id),
+          appointment TEXT NOT NULL REFERENCES appointments(id)
+        );
         CREATE TABLE IF NOT EXISTS referral_sharing_consent (
           referral TEXT NOT NULL REFERENCES referrals(id), recipient TEXT NOT NULL,
           state TEXT NOT NULL CHECK(state IN ('granted','withdrawn')),
@@ -117,7 +149,8 @@ export function openDatabase(path, mode) {
         );
         CREATE TABLE IF NOT EXISTS patient_inbox_preferences (
           patient TEXT PRIMARY KEY REFERENCES users(id),
-          appointment_reminders INTEGER NOT NULL CHECK(appointment_reminders IN (0,1))
+          appointment_reminders INTEGER NOT NULL CHECK(appointment_reminders IN (0,1)),
+          appointment_reminder_hours INTEGER NOT NULL DEFAULT 48 CHECK(appointment_reminder_hours IN (2,24,48))
         );
         CREATE TABLE IF NOT EXISTS complaints (
           id TEXT PRIMARY KEY, facility TEXT NOT NULL, patient TEXT NOT NULL,
@@ -166,10 +199,16 @@ export function openDatabase(path, mode) {
         CREATE TABLE IF NOT EXISTS audit (
           id INTEGER PRIMARY KEY, facility TEXT NOT NULL REFERENCES facilities(id),
           actor TEXT NOT NULL, action TEXT NOT NULL, referral TEXT, occurred TEXT NOT NULL, service TEXT, complaint TEXT,
-          incident TEXT, corrective_action TEXT, audit_sample TEXT
+          incident TEXT, corrective_action TEXT, audit_sample TEXT, directory_provider TEXT
         );
         CREATE INDEX IF NOT EXISTS referral_activity ON audit(referral,occurred DESC);
         CREATE INDEX IF NOT EXISTS facility_audit ON audit(facility,id DESC);
+        CREATE INDEX IF NOT EXISTS facility_audit_action ON audit(facility,action);
+        CREATE INDEX IF NOT EXISTS facility_audit_date ON audit(facility,occurred);
+        CREATE TABLE IF NOT EXISTS appointment_audit_events (
+          audit_event INTEGER PRIMARY KEY REFERENCES audit(id),
+          appointment TEXT NOT NULL REFERENCES appointments(id)
+        );
         CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
         BEGIN SELECT RAISE(ABORT,'Audit records are append-only'); END;
         CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
@@ -181,6 +220,25 @@ export function openDatabase(path, mode) {
       if (!auditColumns.includes('incident')) db.exec('ALTER TABLE audit ADD COLUMN incident TEXT')
       if (!auditColumns.includes('corrective_action')) db.exec('ALTER TABLE audit ADD COLUMN corrective_action TEXT')
       if (!auditColumns.includes('audit_sample')) db.exec('ALTER TABLE audit ADD COLUMN audit_sample TEXT')
+      if (!auditColumns.includes('directory_provider')) db.exec('ALTER TABLE audit ADD COLUMN directory_provider TEXT')
+      const messageContextColumns = db.prepare('PRAGMA table_info(referral_message_appointments)').all()
+      if (!messageContextColumns.some(column => column.name === 'audit_event')) {
+        db.exec('ALTER TABLE referral_message_appointments ADD COLUMN audit_event INTEGER REFERENCES audit(id)')
+      }
+      if (!messageContextColumns.some(column => column.name === 'reply_to_question')) {
+        db.exec('ALTER TABLE referral_message_appointments ADD COLUMN reply_to_question TEXT REFERENCES referral_messages(id)')
+      }
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS appointment_message_audit ON referral_message_appointments(audit_event)')
+      const complaintColumns = db.prepare('PRAGMA table_info(complaints)').all().map(column => column.name)
+      if (!complaintColumns.includes('channel')) db.exec("ALTER TABLE complaints ADD COLUMN channel TEXT NOT NULL DEFAULT 'portal'")
+      if (!complaintColumns.includes('language')) db.exec("ALTER TABLE complaints ADD COLUMN language TEXT NOT NULL DEFAULT 'unknown'")
+      if (!complaintColumns.includes('intake_actor')) db.exec('ALTER TABLE complaints ADD COLUMN intake_actor TEXT REFERENCES users(id)')
+      db.exec('CREATE INDEX IF NOT EXISTS facility_complaint_intake ON complaints(facility,created)')
+      const inboxPreferenceColumns = db.prepare('PRAGMA table_info(patient_inbox_preferences)').all()
+      if (!inboxPreferenceColumns.some(column => column.name === 'appointment_reminder_hours')) {
+        db.exec(`ALTER TABLE patient_inbox_preferences ADD COLUMN appointment_reminder_hours
+          INTEGER NOT NULL DEFAULT 48 CHECK(appointment_reminder_hours IN (2,24,48))`)
+      }
       const instance = db.prepare('SELECT mode FROM instance').get()
       if (instance && instance.mode !== mode) throw new Error('Database was initialized for a different application mode')
       if (!instance) db.prepare('INSERT INTO instance VALUES (?)').run(mode)
@@ -192,10 +250,10 @@ export function openDatabase(path, mode) {
   return db
 }
 
-export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null, correctiveAction = null, auditSample = null) {
-  db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident,corrective_action,audit_sample)
-    VALUES(?,?,?,?,?,?,?,?,?,?)`)
-    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident, correctiveAction, auditSample)
+export function audit(db, user, action, referral = null, service = null, complaint = null, incident = null, correctiveAction = null, auditSample = null, directoryProvider = null) {
+  return db.prepare(`INSERT INTO audit(facility,actor,action,referral,occurred,service,complaint,incident,corrective_action,audit_sample,directory_provider)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(user.facility, user.id, action, referral, new Date().toISOString(), service, complaint, incident, correctiveAction, auditSample, directoryProvider).lastInsertRowid
 }
 
 export function seedDemo(db) {

@@ -1,0 +1,59 @@
+{
+  "suite": "development",
+  "model": "careops-qwen",
+  "results": [
+    {
+      "name": "initial referral",
+      "status": "submitted",
+      "events": [
+        "referral_submitted"
+      ],
+      "required": [
+        1
+      ],
+      "selections": [],
+      "omittedRequired": [
+        1
+      ],
+      "recorded": [
+        1
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [],
+      "arabic": [],
+      "abstained": true,
+      "durationMs": 2697,
+      "error": null
+    },
+    {
+      "name": "booking after approval",
+      "status": "approved",
+      "events": [
+        "appointment_booked",
+        "referral_approved",
+        "referral_submitted"
+      ],
+      "required": [
+        1,
+        2
+      ],
+      "selections": [],
+      "omittedRequired": [
+        1,
+        2
+      ],
+      "recorded": [
+        1,
+        2
+      ],
+      "omittedFromCombined": [],
+      "repeatedTypes": 0,
+      "english": [],
+      "arabic": [],
+      "abstained": true,
+      "durationMs": 961,
+      "error": null
+    }
+  ]
+}
