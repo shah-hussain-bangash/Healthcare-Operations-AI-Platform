@@ -1770,6 +1770,23 @@ async function routingRecovery(demoDb, lang, width, height, useClaim = false) {
     assert.equal(await page(`getComputedStyle(${query('[data-routing-rate=current]')}).direction`), 'rtl')
   }
   await checkpoint(`routing-report-${lang}`, lang === 'en' && !useClaim, report)
+  const drilldown = entry + ' a[data-routing-report-open]'
+  const reportWindow = await page(`Array.from(${query('[data-routing-current-window]')}.querySelectorAll('time'), time => time.dateTime)`)
+  await click(drilldown)
+  const queueWindow = '[data-routing-queue-window]'
+  await visible(queueWindow)
+  assert.deepEqual(await page(`Array.from(${query(queueWindow)}.querySelectorAll('time'), time => time.dateTime)`), reportWindow)
+  assert.equal(await page('document.activeElement.id'), 'routing-recovery-title')
+  const queueReference = `${rows} [data-queue-referral="${reference}"]`
+  await visible(queueReference)
+  await click(queueReference)
+  await visible('[data-back-to-queue]')
+  await click('[data-back-to-queue]')
+  await visible(queueReference)
+  await checkpoint(`routing-report-open-misses-${lang}`, lang === 'en' && !useClaim)
+  await click('[data-back-to-routing-report]')
+  await visible(drilldown)
+  assert.equal(await page(`${query('#routing-report-filters select')}.value`), service)
   await visible('[data-routing-count=missed]')
   const agedCount = '[data-routing-count=missed24h]'
   assert.ok(await page(`${query(agedCount)}.textContent.trim() === new Intl.NumberFormat(document.documentElement.lang).format(1)`))

@@ -131,6 +131,7 @@ export function patientFollowUpCount(db, user) {
 }
 
 const routingRecoveryWaitHours = 24
+const routingReportPeriods = ['7', '30', '90']
 const routingUnresolvedCriteria = `r.status<>'approved'
   AND NOT EXISTS (SELECT 1 FROM audit WHERE referral=r.id AND action IN ('referral_owner_assigned','referral_owner_recovered'))`
 const routingRecoveryCriteria = `${routingUnresolvedCriteria}
@@ -495,6 +496,10 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   const patientFollowUp = attention === 'patient-followup'
   const routingRecovery24h = attention === 'routing-missed-24h'
   const routingRecovery = attention === 'routing-missed' || routingRecovery24h
+  const routingDays = query.get('routingDays') || ''
+  const routingAsOf = query.get('routingAsOf') || ''
+  const intakeService = query.get('intakeService') || ''
+  const reportScope = Boolean(routingDays || routingAsOf || intakeService)
   const clarification24h = attention === 'clarification-24h'
   const clarificationOnly = attention === 'clarification' || clarification24h
   const overdueOnly = attention === 'overdue' || attention === 'appointment-overdue'
@@ -518,9 +523,22 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
   if (service) { constraints.push('r.service=?'); parameters.push(service) }
   if (search) { constraints.push('r.id LIKE ?'); parameters.push(search + '%') }
   if (ownership) constraints.push(ownershipFilter[ownership])
-  if (routingRecovery) constraints.push(routingRecoveryCriteria)
+  if (routingRecovery) constraints.push(reportScope ? routingUnresolvedCriteria : routingRecoveryCriteria)
   if (ownership === 'mine') parameters.push(user.id)
   const now = Date.now()
+  let routingWindow
+  if (reportScope) {
+    allow(user, 'reviewer')
+    const end = new Date(routingAsOf)
+    if (attention !== 'routing-missed' || !routingReportPeriods.includes(routingDays) || !services.includes(intakeService) ||
+        !Number.isFinite(end.valueOf()) || end.valueOf() > now || end.toISOString() !== routingAsOf ||
+        !/^\d{4}-/.test(routingAsOf)) throw new HttpError(400, 'invalid_filter')
+    const from = responseCutoff(Number(routingDays) * 24, end.valueOf())
+    routingWindow = { from, asOf: routingAsOf, service: intakeService }
+    constraints.push(`EXISTS (SELECT 1 FROM audit intake WHERE intake.facility=r.facility AND intake.referral=r.id
+      AND intake.action='referral_routing_missed' AND intake.service=? AND intake.occurred BETWEEN ? AND ?)`)
+    parameters.push(intakeService, from, routingAsOf)
+  }
   if (routingRecovery24h) {
     constraints.push('r.created<=?')
     parameters.push(responseCutoff(routingRecoveryWaitHours, now))
@@ -575,6 +593,7 @@ export function queue(db, user, query, responseHours, dueSoonHours) {
     }
   }
   return { rows: pageRows, hasNext: rows.length > 12, ...(awaitingReply ? { responseHours } : {}),
+    ...(routingWindow ? { routingWindow } : {}),
     ...(dueSoonOnly ? { dueSoonHours } : {}),
     ...(clarificationOnly || waitingForPatient ? { asOf: new Date(now).toISOString() } : {}) }
 }
@@ -674,7 +693,7 @@ export function referralRoutingReport(db, user, query) {
   allow(user, 'reviewer')
   const days = query.get('days') ?? '30'
   const service = query.get('service') || ''
-  if (!['7', '30', '90'].includes(days) || (service && !services.includes(service))) {
+  if (!routingReportPeriods.includes(days) || (service && !services.includes(service))) {
     throw new HttpError(400, 'invalid_filter')
   }
   const periodDays = Number(days)

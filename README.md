@@ -55,7 +55,7 @@ Reviewers can set a default owner for new referrals under **Service directory â†
 
 The reviewer dashboardâ€™s **Referral routing** report shows intake attempts with a configured default owner over the last 7, 30, or 90 elapsed days. Compare miss counts and rates with the preceding period of the same length. Each rate divides missed assignments by all attempts with a configured owner. The report shows the counts behind the rates and distinguishes periods with zero misses from periods with no attempts. [Miss-rate comparison](docs/evidence/after/en-staff-routing-miss-rates.jpg)
 
-Filter by original service to compare and export one specialty. The CSV includes per-service rates, assignment counts, and exact UTC windows. Results also show which missed assignments are still open. [Service filter](docs/evidence/after/en-staff-routing-report-service.jpg)
+Filter by original service to compare and export one specialty. The CSV includes per-service rates, assignment counts, and exact UTC windows. Select an open-miss count to review referrals still needing action for that original specialty and report window. [Recovery queue from the routing report](docs/evidence/after/en-staff-routing-open-misses.jpg)
 
 ## Current scheduling workflows
 

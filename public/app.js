@@ -312,13 +312,21 @@ function signIn() {
   })
 }
 
-function queueHash({ q = '', status = '', service = '', ownership = '', attention = '', receivedFrom = '', receivedThrough = '', sort = 'newest', page = 1, referral = '' } = {}) {
+function queueHash({
+  q = '', status = '', service = '', ownership = '', attention = '', receivedFrom = '', receivedThrough = '',
+  sort = 'newest', page = 1, referral = '', routingDays = '', routingAsOf = '', intakeService = ''
+} = {}) {
   const query = new URLSearchParams()
   if (q) query.set('q', q)
   if (status) query.set('status', status)
   if (service) query.set('service', service)
   if (ownership) query.set('ownership', ownership)
   if (attention) query.set('attention', attention)
+  if (attention === 'routing-missed' && routingAsOf) {
+    query.set('routingDays', routingDays)
+    query.set('routingAsOf', routingAsOf)
+    query.set('intakeService', intakeService)
+  }
   if (receivedFrom) query.set('receivedFrom', receivedFrom)
   if (receivedThrough) query.set('receivedThrough', receivedThrough)
   if (sort !== 'newest') query.set('sort', sort)
@@ -340,6 +348,7 @@ function currentQueueFilters(hash = location.hash) {
   return {
     q: query.get('q') ?? '', status: query.get('status') ?? '',
     service: query.get('service') ?? '', ownership: query.get('ownership') ?? '', attention: query.get('attention') ?? '',
+    routingDays: query.get('routingDays') ?? '', routingAsOf: query.get('routingAsOf') ?? '', intakeService: query.get('intakeService') ?? '',
     receivedFrom: query.get('receivedFrom') ?? '', receivedThrough: query.get('receivedThrough') ?? '', sort: query.get('sort') || 'newest', page: Number(query.get('page') ?? 1)
   }
 }
@@ -555,7 +564,7 @@ function filtersBar(filters) {
     <form class="filters queue-filters" id="queue-filters">
     <label>${t('searchRef')}<input name="q" type="search" maxlength="36" pattern="[A-Fa-f0-9\\-]*" dir="ltr" value="${escape(filters.q)}" placeholder="3d7a"></label>
     <input type="hidden" name="status" value="${escape(filters.status)}">
-    <label>${t('service')}<select name="service">${option('', t('allServices'), filters.service)}${services.map(key => option(key, t(key), filters.service)).join('')}</select></label>
+    <label>${t(filters.intakeService ? 'routingQueueCurrentService' : 'service')}<select name="service">${option('', t('allServices'), filters.service)}${services.map(key => option(key, t(key), filters.service)).join('')}</select></label>
     ${operationsStaff() ? `<label>${t('referralOwnership')}<select name="ownership">
       ${option('', t('allOwnership'), filters.ownership)}
       ${Object.entries(ownershipQueues).map(([value, label]) => option(value, t(label), filters.ownership)).join('')}
@@ -786,6 +795,12 @@ function replyPerformancePanel(performance, replyFilters, referralDates, liveOve
   </section>`
 }
 
+function routingWindowLabel(from, asOf) {
+  const utc = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+  const time = value => `<time datetime="${escape(value)}">${utc.format(new Date(value))}</time>`
+  return `${time(from)} – ${time(asOf)} <bdi>UTC</bdi>`
+}
+
 function routingReportPanel(report, routingDays, routingService, filters) {
   const period = Number(routingDays)
   const navigation = `<nav class="queue-tabs" aria-label="${t('routingReportPeriod')}">
@@ -840,11 +855,18 @@ function routingReportPanel(report, routingDays, routingService, filters) {
         .replace('{attempts}', number(routed + missed))}</span>`}</dd></div>`
   }
   const signedNumber = new Intl.NumberFormat(lang, { signDisplay: 'exceptZero' })
-  const metrics = ({ routed, missed, open, previousMissed }) => [
+  const openMisses = ({ service, open }) => {
+    if (!open) return `<span data-routing-report-open>${number(open)}</span>`
+    const href = queueHash({ attention: 'routing-missed', sort: 'receivedOldest',
+      routingDays, routingAsOf: report.asOf, intakeService: service })
+    const label = t('routingReportOpenLink').replace('{count}', number(open)).replace('{service}', t(service))
+    return `<a href="#${escape(href)}" data-routing-report-open aria-label="${escape(label)}">${number(open)}</a>`
+  }
+  const metrics = ({ service, routed, missed, open, previousMissed }) => [
     `<span data-routing-report-routed>${number(routed)}</span>`,
     `<span data-routing-report-missed>${number(missed)}</span>`,
     `<span data-routing-report-cleared>${number(missed - open)}</span>`,
-    `<span data-routing-report-open>${number(open)}</span>`,
+    openMisses({ service, open }),
     `<span data-routing-report-previous>${number(previousMissed)}</span>`,
     `<bdi data-routing-report-change>${signedNumber.format(missed - previousMissed)}</bdi>`
   ]
@@ -857,15 +879,13 @@ function routingReportPanel(report, routingDays, routingService, filters) {
       ${t('routingReportPreviousRate')}: <span data-service-rate="previous">${previous === null
         ? t('routingReportNoAttempts') : percent.format(previous)}</span></small>`
   }
-  const utcDateTime = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
-  const time = value => `<time datetime="${escape(value)}">${utcDateTime.format(new Date(value))}</time>`
   return `<section class="card routing-report" aria-labelledby="routing-report-title" data-routing-report>
     <div class="card-head"><div>
       <h2 id="routing-report-title">${t('routingReportTitle').replace('{days}', number(period))}</h2>
       <p>${t('routingReportIntro')}</p>
-      ${report ? `<p class="muted" data-routing-current-window>${time(report.from)} – ${time(report.asOf)} <bdi>UTC</bdi></p>
+      ${report ? `<p class="muted" data-routing-current-window>${routingWindowLabel(report.from, report.asOf)}</p>
         <p class="muted" data-routing-previous-window>${t('routingReportPreviousWindow')} ·
-          ${time(report.previousFrom)} – ${time(report.from)} <bdi>UTC</bdi></p>` : ''}
+          ${routingWindowLabel(report.previousFrom, report.from)}</p>` : ''}
     </div>${download}</div>
     ${navigation}
     ${serviceFilter}
@@ -1640,7 +1660,7 @@ async function queueView(outcome) {
   if (previousPage !== filters.page && frame === renderId && hash === location.hash) {
     history.replaceState(null, '', '#' + queueHash({ ...filters, referral: selected }))
   }
-  const { rows, responseHours, dueSoonHours, asOf } = result
+  const { rows, responseHours, dueSoonHours, asOf, routingWindow } = result
   const overdueIntro = filters.ownership === 'mine' ? 'myOverdueReplyQueueIntro' : 'overdueReplyQueueIntro'
   const replyIntro = dueSoonHours ? dueSoonAppointmentIntro(dueSoonHours) : t(filters.attention === 'overdue' ? overdueIntro
     : filters.attention === 'appointment-overdue' ? 'overdueAppointmentQuestionsIntro'
@@ -1666,6 +1686,11 @@ async function queueView(outcome) {
       ${filters.attention === 'patient-followup' ? `<h2 id="request-follow-up-title">${t('patientFollowUpQueue')}</h2>` : ''}
       ${routingRecovery ? `<h2 id="routing-recovery-title" tabindex="-1">${t(routingAged ? 'routingRecovery24hTitle' : 'routingRecoveryQueue')}${filters.service ? ` · ${escape(t(filters.service))}` : ''}</h2>` : ''}
       <p class="page-intro">${intro}</p>
+      ${routingWindow ? `<p class="muted" data-routing-queue-window>${t('routingQueueIntakeService')} · ${escape(t(routingWindow.service))}<br>
+        ${routingWindowLabel(routingWindow.from, routingWindow.asOf)}</p>
+        <p><a class="button secondary" href="#${escape(overviewHash({
+          routingDays: filters.routingDays, routingService: routingWindow.service, section: 'routing-report'
+        }))}" data-back-to-routing-report>${t('backToRoutingReport')}</a></p>` : ''}
       ${routingRecovery && filters.service && clinicalReviewer() ? `<p><a class="button secondary" href="#directory?section=routing"
         data-back-to-routing-rules>${t('backToRoutingRules')}</a></p>` : ''}
       ${responseHours ? `<p class="muted">${t('replyTargetHours').replace('{hours}', number(responseHours))}</p>` : ''}
@@ -2834,6 +2859,9 @@ async function render({ clarificationOutcome } = {}) {
       if (section === 'routing-service') view.querySelector('#routing-report-filters select')?.focus()
     }
     if (route === 'demo-guide') view.querySelector('#guide-step-title')?.focus()
+    if (route === 'queue' && view.querySelector('[data-routing-queue-window]') && !view.querySelector('[data-referral-panel]')) {
+      view.querySelector('#routing-recovery-title')?.focus()
+    }
     if (route === 'appointments') view.querySelector('#selected-appointment-title')?.focus()
     if (route === 'waitlist') view.querySelector('#selected-waitlist-title')?.focus()
     if (route === 'directory' && new URLSearchParams(location.hash.split('?')[1]).get('section') === 'routing') {
@@ -2889,7 +2917,9 @@ async function render({ clarificationOutcome } = {}) {
   }
   view.querySelector('#queue-filters')?.addEventListener('submit', event => {
     event.preventDefault()
-    if (validateReceivedDates(event.currentTarget)) go(queueHash(Object.fromEntries(new FormData(event.currentTarget))))
+    if (!validateReceivedDates(event.currentTarget)) return
+    const { routingDays, routingAsOf, intakeService } = currentQueueFilters()
+    go(queueHash({ routingDays, routingAsOf, intakeService, ...Object.fromEntries(new FormData(event.currentTarget)) }))
   })
   view.querySelector('#catalog-filters')?.addEventListener('submit', event => {
     event.preventDefault()
